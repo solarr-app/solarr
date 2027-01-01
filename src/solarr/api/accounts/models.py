@@ -365,6 +365,8 @@ class RequestAllowanceResponse(BaseModel):
     kind: str
     allowed: bool
     weekly_limit: int | None
+    #: True when this media type inherits the host-wide default allowance (ADR-0102).
+    inherited: bool = False
 
 
 class UserResponse(BaseModel):
@@ -373,9 +375,15 @@ class UserResponse(BaseModel):
     role: Role
     created_at: datetime
     updated_at: datetime
-    #: The allowances for the media types that are on: a requester's, or what a
-    #: former requester kept, which is not in use. Null if it never was one.
+    #: Effective allowances for enabled media types: a requester's (inheriting
+    #: host defaults for any kind without a per-user override), or a former
+    #: requester's kept custom overrides (not currently in use). Null for a
+    #: non-requester with no stored custom overrides.
     requests: list[RequestAllowanceResponse] | None
+    #: True for a requester with zero stored override rows across all kinds
+    #: (disabled included), False when any stored override exists (requester or
+    #: former requester), and None for a non-requester with no overrides.
+    uses_default_requests: bool | None = None
     auth_source: Literal["local", "external"] = "local"
     auth_server_key: str | None = None
     auth_server_name: str | None = None

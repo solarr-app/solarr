@@ -1698,7 +1698,7 @@ test('Admin and Editor see default add destinations prompt when defaults are uns
   expect(await screen.findByText('Default add destinations are not set.')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Set default add destinations' })).toHaveAttribute(
     'href',
-    '/settings/general#requests',
+    '/settings/requests#destinations',
   )
   expect(screen.queryByRole('button', { name: /^Add\b/i })).toBeNull()
   expect(screen.queryByRole('checkbox')).toBeNull()

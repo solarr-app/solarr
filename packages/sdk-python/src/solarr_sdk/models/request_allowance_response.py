@@ -18,11 +18,13 @@ class RequestAllowanceResponse:
         allowed (bool):
         kind (str):
         weekly_limit (int | None):
+        inherited (bool | Unset):  Default: False.
     """
 
     allowed: bool
     kind: str
     weekly_limit: int | None
+    inherited: bool | Unset = False
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -33,6 +35,8 @@ class RequestAllowanceResponse:
         weekly_limit: int | None
         weekly_limit = self.weekly_limit
 
+        inherited = self.inherited
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -42,6 +46,8 @@ class RequestAllowanceResponse:
                 "weekly_limit": weekly_limit,
             }
         )
+        if inherited is not UNSET:
+            field_dict["inherited"] = inherited
 
         return field_dict
 
@@ -59,10 +65,13 @@ class RequestAllowanceResponse:
 
         weekly_limit = _parse_weekly_limit(d.pop("weekly_limit"))
 
+        inherited = d.pop("inherited", UNSET)
+
         request_allowance_response = cls(
             allowed=allowed,
             kind=kind,
             weekly_limit=weekly_limit,
+            inherited=inherited,
         )
 
         request_allowance_response.additional_properties = d

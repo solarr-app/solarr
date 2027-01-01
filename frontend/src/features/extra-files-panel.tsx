@@ -3,10 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { extraFilesQuery, useUpdateExtraFiles, type ExtraFiles } from '../api/extra-files'
 import { useTranslate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
-import { Button, Checkbox, Panel, TextField } from '../ui'
+import { Button, Checkbox, TextField } from '../ui'
 import { ReadState } from './read-state'
 import { useSavedDraft } from './saved-draft'
 import { Facts, Row } from './settings-form'
+import { SettingsSplitSection } from './settings-layout'
 import { WriteState } from './write-state'
 
 /**
@@ -18,7 +19,7 @@ export function ExtraFilesPanel() {
   const t = useTranslate()
   const query = useQuery(extraFilesQuery())
   return (
-    <Panel description={t('extraFiles.description')} title={t('extraFiles.title')}>
+    <SettingsSplitSection description={t('extraFiles.description')} title={t('extraFiles.title')}>
       <ReadState
         data={query.data}
         error={query.error}
@@ -28,7 +29,7 @@ export function ExtraFilesPanel() {
       >
         {(settings) => <ExtraFilesForm settings={settings} />}
       </ReadState>
-    </Panel>
+    </SettingsSplitSection>
   )
 }
 

@@ -44,6 +44,7 @@ import { Route as SettingsParseRouteImport } from './routes/settings.parse'
 import { Route as SettingsProfilesRouteImport } from './routes/settings.profiles'
 import { Route as SettingsProvidersRouteImport } from './routes/settings.providers'
 import { Route as SettingsQualitySizesRouteImport } from './routes/settings.quality-sizes'
+import { Route as SettingsRequestsRouteImport } from './routes/settings.requests'
 import { Route as SettingsRootFoldersRouteImport } from './routes/settings.root-folders'
 import { Route as SettingsSearchSweepRouteImport } from './routes/settings.search-sweep'
 import { Route as SettingsTagsRouteImport } from './routes/settings.tags'
@@ -268,6 +269,13 @@ const SettingsQualitySizesRoute = SettingsQualitySizesRouteImport.update({
 } as any).lazy(() =>
   import('./routes/settings.quality-sizes.lazy').then((d) => d.Route),
 )
+const SettingsRequestsRoute = SettingsRequestsRouteImport.update({
+  id: '/requests',
+  path: '/requests',
+  getParentRoute: () => SettingsRoute,
+} as any).lazy(() =>
+  import('./routes/settings.requests.lazy').then((d) => d.Route),
+)
 const SettingsRootFoldersRoute = SettingsRootFoldersRouteImport.update({
   id: '/root-folders',
   path: '/root-folders',
@@ -381,6 +389,7 @@ export interface FileRoutesByFullPath {
   '/settings/profiles': typeof SettingsProfilesRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/quality-sizes': typeof SettingsQualitySizesRoute
+  '/settings/requests': typeof SettingsRequestsRoute
   '/settings/root-folders': typeof SettingsRootFoldersRoute
   '/settings/search-sweep': typeof SettingsSearchSweepRoute
   '/settings/tags': typeof SettingsTagsRoute
@@ -427,6 +436,7 @@ export interface FileRoutesByTo {
   '/settings/profiles': typeof SettingsProfilesRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/quality-sizes': typeof SettingsQualitySizesRoute
+  '/settings/requests': typeof SettingsRequestsRoute
   '/settings/root-folders': typeof SettingsRootFoldersRoute
   '/settings/search-sweep': typeof SettingsSearchSweepRoute
   '/settings/tags': typeof SettingsTagsRoute
@@ -478,6 +488,7 @@ export interface FileRoutesById {
   '/settings/profiles': typeof SettingsProfilesRoute
   '/settings/providers': typeof SettingsProvidersRoute
   '/settings/quality-sizes': typeof SettingsQualitySizesRoute
+  '/settings/requests': typeof SettingsRequestsRoute
   '/settings/root-folders': typeof SettingsRootFoldersRoute
   '/settings/search-sweep': typeof SettingsSearchSweepRoute
   '/settings/tags': typeof SettingsTagsRoute
@@ -529,6 +540,7 @@ export interface FileRouteTypes {
     | '/settings/profiles'
     | '/settings/providers'
     | '/settings/quality-sizes'
+    | '/settings/requests'
     | '/settings/root-folders'
     | '/settings/search-sweep'
     | '/settings/tags'
@@ -575,6 +587,7 @@ export interface FileRouteTypes {
     | '/settings/profiles'
     | '/settings/providers'
     | '/settings/quality-sizes'
+    | '/settings/requests'
     | '/settings/root-folders'
     | '/settings/search-sweep'
     | '/settings/tags'
@@ -625,6 +638,7 @@ export interface FileRouteTypes {
     | '/settings/profiles'
     | '/settings/providers'
     | '/settings/quality-sizes'
+    | '/settings/requests'
     | '/settings/root-folders'
     | '/settings/search-sweep'
     | '/settings/tags'
@@ -913,6 +927,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsQualitySizesRouteImport
       parentRoute: typeof SettingsRoute
     }
+    '/settings/requests': {
+      id: '/settings/requests'
+      path: '/requests'
+      fullPath: '/settings/requests'
+      preLoaderRoute: typeof SettingsRequestsRouteImport
+      parentRoute: typeof SettingsRoute
+    }
     '/settings/root-folders': {
       id: '/settings/root-folders'
       path: '/root-folders'
@@ -1053,6 +1074,7 @@ interface SettingsRouteChildren {
   SettingsProfilesRoute: typeof SettingsProfilesRoute
   SettingsProvidersRoute: typeof SettingsProvidersRoute
   SettingsQualitySizesRoute: typeof SettingsQualitySizesRoute
+  SettingsRequestsRoute: typeof SettingsRequestsRoute
   SettingsRootFoldersRoute: typeof SettingsRootFoldersRoute
   SettingsSearchSweepRoute: typeof SettingsSearchSweepRoute
   SettingsTagsRoute: typeof SettingsTagsRoute
@@ -1075,6 +1097,7 @@ const SettingsRouteChildren: SettingsRouteChildren = {
   SettingsProfilesRoute: SettingsProfilesRoute,
   SettingsProvidersRoute: SettingsProvidersRoute,
   SettingsQualitySizesRoute: SettingsQualitySizesRoute,
+  SettingsRequestsRoute: SettingsRequestsRoute,
   SettingsRootFoldersRoute: SettingsRootFoldersRoute,
   SettingsSearchSweepRoute: SettingsSearchSweepRoute,
   SettingsTagsRoute: SettingsTagsRoute,

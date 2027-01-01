@@ -381,10 +381,15 @@ when it is changed. `off` keeps the limit for when the kind is allowed again.
 
 ```bash
 solarr request enable                     # turn household requests on (disable turns them off)
+solarr request default-limits movie=10 series=unlimited audiobook=off
 solarr user add sam --role requester --request movie=2 --request series=off
 solarr user set-requests sam series=4
+solarr user set-requests sam --reset-kind movie
+solarr user set-requests sam --use-defaults
+solarr user bulk-requests --user sam --user kim movie=4
+solarr user bulk-requests --user sam --user kim --use-defaults
 solarr request list                       # who asked for what, and its status
-solarr request defaults                   # folder and profile per media kind
+solarr request defaults                   # folder, profile and default limits per media kind
 solarr request defaults movie --root-folder /media/movies --profile hd
 ```
 

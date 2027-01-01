@@ -370,6 +370,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.selection.count"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.total"
 msgstr ""
 
@@ -485,7 +490,17 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.defaultLimits.summaryAllInheriting"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "organization.apply"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.description"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -545,6 +560,21 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.bulk.reset.question"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.reset.saved"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.reset.confirm"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "organization.retrySelection"
 msgstr ""
 
@@ -586,6 +616,16 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "blocklist.selection.question"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.submit"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.saved"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -780,7 +820,22 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.defaultLimits.summaryWithCustom"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.items.files.failedItem"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.summary.seasonsPerWeek"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.summary.perWeek"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -800,12 +855,22 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.summary.off"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.kindNotAllowed"
 msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "requests.notSetUp"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.summary.unlimited"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -1530,6 +1595,16 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "settings.group.acquisition"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.selection.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "wanted.selection.title"
 msgstr ""
 
@@ -2026,6 +2101,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "providers.tags.unrestricted"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.allowed.label"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -2945,6 +3025,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.bulk.kindAction.label"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "import.change"
 msgstr ""
 
@@ -3195,6 +3280,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.selection.clear"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "unusedDownloads.selection.clear"
 msgstr ""
 
@@ -3241,6 +3331,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "formats.export.clear"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.reset.description"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -3565,6 +3660,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.bulk.reset.failed"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "searchSweep.save.failed"
 msgstr ""
 
@@ -3626,6 +3726,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "users.external.autoSignIn.failed"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.failed"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -3696,6 +3801,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "account.password.current"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.mode.custom"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -3830,6 +3940,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.mode.default"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.defaults.title"
 msgstr ""
 
@@ -3841,6 +3956,26 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "requests.operator.defaultsUnset"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaultLimits.pending"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaultLimits.save.subject"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaultLimits.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaultLimits.save.failed"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4335,6 +4470,16 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.external.autoSignIn.defaultsLink"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "users.requests.edit"
 msgstr ""
 
@@ -4366,6 +4511,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "role.editor"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "general.optionalMedia.description"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4511,11 +4661,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "system.log.filter.error"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "settings.group.essentials"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -5080,6 +5225,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "settings.group.general"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "page.settings.general.title"
 msgstr ""
 
@@ -5255,11 +5405,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "settings.group.host"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "system.host.pending"
 msgstr ""
 
@@ -5270,7 +5415,22 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "settings.group.household"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.beta.label"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "settings.section.requests.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "settings.group.household.description"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -5580,6 +5740,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "settings.group.acquisition.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "system.logFiles.level.info"
 msgstr ""
 
@@ -5591,6 +5756,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "target.profile.default"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.inheritingHint"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -5701,6 +5871,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "cleanup.connector"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.mode.unchanged"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -6085,6 +6260,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.defaultLimits.manageUsers"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.remove.deleteFiles.warning"
 msgstr ""
 
@@ -6140,6 +6320,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "settings.group.media"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "formats.test.mediaKind"
 msgstr ""
 
@@ -6186,6 +6371,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "providers.kind.mediaServer"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "settings.group.integrations.description"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -7210,6 +7400,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.notApplicable"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.calendar.notAvailable"
 msgstr ""
 
@@ -7610,11 +7805,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "users.external.autoSignIn.requestsLink"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "queue.empty.unfinished.history"
 msgstr ""
 
@@ -7646,6 +7836,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "requests.trailer.openExternal"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.external.autoSignIn.requestsLink"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -7691,6 +7886,21 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "mediaKind.pending"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "general.optionalMedia.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "settings.section.general.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "settings.group.general.description"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -7766,11 +7976,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "wanted.ungrouped"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "settings.group.integrations.description"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -9060,6 +9265,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.column.requests"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "users.requests.editTitle"
 msgstr ""
 
@@ -9101,6 +9311,16 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "requests.job.submitting"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "settings.section.requests"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "page.settings.requests.title"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -9155,6 +9375,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.resetAll"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "qualitySizes.resetAll"
 msgstr ""
 
@@ -9176,6 +9401,16 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "qualitySizes.reset"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.reset.action"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.reset.subject"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -9435,6 +9670,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.defaultLimits.save"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "unmonitorDeleted.save"
 msgstr ""
 
@@ -9511,6 +9751,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "target.aliases.save"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaultLimits.saved"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10045,12 +10290,22 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.selection.select"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.title.selectMissing"
 msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "blocklist.selection.selectAll"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.selection.selectAll"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10210,7 +10465,17 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.bulk.mode.custom"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.operator.setDefaults"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.action"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10850,6 +11115,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.defaultLimits.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.state"
 msgstr ""
 
@@ -11085,11 +11355,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "settings.group.host.description"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "library.tags.count"
 msgstr ""
 
@@ -11185,11 +11450,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "settings.section.general.description"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "apiKey.regenerate.failed"
 msgstr ""
 
@@ -11211,6 +11471,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "library.selection.failed"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.subject"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -12885,6 +13150,21 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "users.requests.useDefault"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.bulk.mode.default"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.requests.useDefault.label"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "login.quickConnect.usePassword"
 msgstr ""
 
@@ -13170,11 +13450,6 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "settings.group.essentials.description"
-msgstr ""
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "system.guidance.indexersSharedSource.steps"
 msgstr ""
 
@@ -13231,6 +13506,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "interface.startPage.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "settings.group.media.description"
 msgstr ""
 
 #. js-lingui-explicit-id

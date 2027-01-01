@@ -14,12 +14,12 @@ import {
   ConfirmAction,
   ModalDialog,
   ModalFooter,
-  Panel,
   RangeSlider,
   RowActions,
   TextField,
 } from '../ui'
 import { ReadState } from './read-state'
+import { SettingsListSection } from './settings-layout'
 import { WriteState } from './write-state'
 
 /** The media kinds the host enforces sizes for, in the order they are shown. */
@@ -262,7 +262,7 @@ export function QualitySizesPage() {
   }
 
   return (
-    <Panel
+    <SettingsListSection
       actions={
         canManage ? (
           <ConfirmAction
@@ -289,6 +289,7 @@ export function QualitySizesPage() {
       }
       description={t('qualitySizes.description')}
       title={t('qualitySizes.title')}
+      titleHidden
     >
       <WriteState
         error={resetAll.error}
@@ -438,7 +439,7 @@ export function QualitySizesPage() {
           </div>
         </ModalDialog>
       ) : null}
-    </Panel>
+    </SettingsListSection>
   )
 }
 

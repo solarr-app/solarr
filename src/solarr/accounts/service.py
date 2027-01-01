@@ -38,6 +38,8 @@ from solarr_plugin_api import MediaServerUser
 __all__ = [
     "ADMIN_PERMISSIONS",
     "EXTERNAL_ROLES",
+    "MAX_BULK_USERS",
+    "MAX_WEEKLY_LIMIT",
     "ROLES",
     "ROLE_PERMISSIONS",
     "Account",
@@ -45,6 +47,7 @@ __all__ = [
     "AccountService",
     "AllowanceChoice",
     "AllowancePersistence",
+    "EffectiveAllowance",
     "InitialAdmin",
     "LastAdminError",
     "LoginAttempt",
@@ -95,6 +98,8 @@ PASSWORD_MAX_LENGTH = 1024
 USERNAME_MAX_LENGTH = 64
 #: The most a weekly limit can be and still be stored.
 MAX_WEEKLY_LIMIT = 2**31 - 1
+#: At most this many accounts updated in one bulk request-allowance write.
+MAX_BULK_USERS = MAX_IMPORT_BATCH
 
 #: A session nobody has used for this long is gone (ADR-0054 Sessions).
 SESSION_IDLE_LIFETIME = timedelta(days=30)
@@ -259,6 +264,13 @@ class RequestAllowance:
     weekly_limit: int | None
 
 
+@dataclass(frozen=True, slots=True)
+class EffectiveAllowance(RequestAllowance):
+    """An allowance resolved for a user, noting whether it inherits the host default."""
+
+    inherited: bool = False
+
+
 class Unstated(Enum):
     """What nobody said, where None means something of its own."""
 
@@ -405,18 +417,27 @@ class AllowancePersistence(Protocol):
         """Store these media types' allowances; the others keep theirs."""
         ...
 
+    def delete_allowances(self, user_id: int, kinds: Sequence[str] | None = None) -> None:
+        """Remove per-user overrides for ``user_id`` (all kinds when ``kinds`` is None)."""
+        ...
+
 
 @dataclass(frozen=True, slots=True)
 class RequestPolicy:
     """What accounts need to keep each requester's allowances."""
 
     store: AllowancePersistence
-    #: Every media type an allowance can name, with its default weekly limit.
-    limits: Mapping[str, int | None]
-    #: A new requester's allowances: one for each media type that is on now.
+    #: Every media type an allowance can name, with its current host default weekly limit.
+    limits: Mapping[str, int | None] | Callable[[], Mapping[str, int | None]]
+    #: Live host defaults for each media type that is on now.
     defaults: Callable[[], Sequence[RequestAllowance]]
     #: Whether requests are switched on for this host.
     enabled: Callable[[], bool] = lambda: True
+
+    def current_limits(self) -> Mapping[str, int | None]:
+        if isinstance(self.limits, Mapping):
+            return self.limits
+        return self.limits()
 
 
 class AccountService:
@@ -452,32 +473,77 @@ class AccountService:
     def request_allowances(self, account: Account) -> tuple[RequestAllowance, ...] | None:
         """What a requester may ask for, one entry per media type that is on.
 
-        A media type with nothing stored is not allowed. None for another role.
+        Any media type without a per-user override inherits the live host
+        default (ADR-0102). None for another role.
         """
 
-        return self._by_media_type(account) if account.role == "requester" else None
+        if account.role != "requester":
+            return None
+        resolved, _ = self.effective_allowances(account)
+        if resolved is None:
+            return ()
+        return tuple(
+            RequestAllowance(entry.kind, entry.allowed, entry.weekly_limit) for entry in resolved
+        )
 
     def kept_allowances(self, account: Account) -> tuple[RequestAllowance, ...] | None:
         """What an account is answered to keep, in use or not.
 
-        A requester's allowances, or what a former requester chose, which counts
-        again once it is one again. None for an account that keeps none.
+        A requester's effective allowances, or what a former requester kept as
+        custom overrides (which count again once it becomes a requester again).
+        None for a non-requester with no stored overrides.
         """
 
-        if account.role != "requester" and (
-            self._requests is None or not self._requests.store.allowances(account.id)
-        ):
+        resolved, _ = self.effective_allowances(account)
+        if resolved is None:
             return None
-        return self._by_media_type(account)
-
-    def _by_media_type(self, account: Account) -> tuple[RequestAllowance, ...]:
-        if self._requests is None:
-            return ()
-        held = {entry.kind: entry for entry in self._requests.store.allowances(account.id)}
         return tuple(
-            held.get(default.kind) or RequestAllowance(default.kind, False, default.weekly_limit)
-            for default in self._requests.defaults()
+            RequestAllowance(entry.kind, entry.allowed, entry.weekly_limit) for entry in resolved
         )
+
+    def default_allowances(self) -> tuple[RequestAllowance, ...]:
+        """Current host defaults for every media type that is on now."""
+
+        return () if self._requests is None else tuple(self._requests.defaults())
+
+    def effective_allowances(
+        self,
+        account: Account,
+        *,
+        stored: Sequence[RequestAllowance] | None = None,
+        defaults: Sequence[RequestAllowance] | None = None,
+    ) -> tuple[tuple[EffectiveAllowance, ...] | None, bool | None]:
+        """Resolved allowances (with ``inherited`` flags) and ``uses_default_requests``.
+
+        ``uses_default_requests`` is derived across *all* stored rows for the
+        account (including disabled media kinds): ``True`` for a requester with
+        zero stored overrides, ``False`` when any stored override exists, and
+        ``None`` for a non-requester with zero stored overrides.
+        """
+
+        if self._requests is None:
+            if account.role == "requester":
+                return (), True
+            return None, None
+        raw_stored = (
+            self._requests.store.allowances(account.id) if stored is None else tuple(stored)
+        )
+        has_overrides = bool(raw_stored)
+        if account.role != "requester" and not has_overrides:
+            return None, None
+        held = {entry.kind: entry for entry in raw_stored}
+        active_defaults = self._requests.defaults() if defaults is None else defaults
+        resolved = tuple(
+            EffectiveAllowance(
+                override.kind, override.allowed, override.weekly_limit, inherited=False
+            )
+            if (override := held.get(default.kind)) is not None
+            else EffectiveAllowance(
+                default.kind, default.allowed, default.weekly_limit, inherited=True
+            )
+            for default in active_defaults
+        )
+        return resolved, (not has_overrides)
 
     def find(self, username: str) -> Account | None:
         key = username_key(username)
@@ -527,7 +593,7 @@ class AccountService:
                 raise FileExistsError("an account with this username already exists")
             account = self._store.add(name, key, encoded, chosen, self._clock())
             if chosen == "requester":
-                self._keep_allowances(account.id, requests, becoming=True)
+                self._keep_allowances(account.id, requests)
             return account
 
         return self._writes.run(add)
@@ -554,11 +620,16 @@ class AccountService:
         password: str | None = None,
         keeping: str | None = None,
         requests: Sequence[RequestAllowance | AllowanceChoice] | None = None,
+        reset_request_kinds: Sequence[str] | None = None,
+        reset_all_requests: bool = False,
     ) -> Account:
-        """Change a role and/or password and sign that account out elsewhere.
+        """Change a role, password, and/or request allowances.
 
-        ``requests`` changes a requester's allowances for the media types it
-        names; alone, it signs nobody out.
+        ``requests`` upserts overrides for the media types it names;
+        ``reset_request_kinds`` deletes overrides for the media types it names;
+        ``reset_all_requests`` deletes every stored override (including disabled
+        kinds) so the account inherits all host defaults. Allowance-only edits
+        and resets sign nobody out.
 
         ``keeping`` is the caller's own session token when it is this account
         changing itself, so the person making the change stays signed in. An
@@ -567,10 +638,17 @@ class AccountService:
         """
 
         chosen = None if role is None else _role(role)
-        if requests is not None and not self._requests_enabled():
+        has_request_mutation = (
+            requests is not None or reset_request_kinds is not None or reset_all_requests
+        )
+        if has_request_mutation and not self._requests_enabled():
             raise ValueError(_REQUESTS_OFF)
-        if requests is not None:
-            self._check_allowances(requests)
+        if has_request_mutation:
+            self._check_allowance_mutation(
+                requests,
+                reset_request_kinds=reset_request_kinds,
+                reset_all_requests=reset_all_requests,
+            )
         encoded = None
         if password is not None:
             validate_password(password)
@@ -585,7 +663,7 @@ class AccountService:
             if current.is_external and password is not None:
                 raise ValueError("use unlink to switch this account to a local password")
             if (
-                requests is not None or (chosen == "requester" and current.role != "requester")
+                has_request_mutation or (chosen == "requester" and current.role != "requester")
             ) and not self._requests_enabled():
                 raise ValueError(_REQUESTS_OFF)
             if (
@@ -596,9 +674,9 @@ class AccountService:
             ):
                 raise LastAdminError("the last admin cannot be demoted")
             after = chosen or current.role
-            if requests is not None:
+            if has_request_mutation:
                 _require_requester(after)
-            if chosen is None and encoded is None and requests is None:
+            if chosen is None and encoded is None and not has_request_mutation:
                 return current
             # These writes are one transaction: a failure leaves the
             # password and its sessions as they were, never the old sessions
@@ -607,16 +685,102 @@ class AccountService:
             if chosen is not None or encoded is not None:
                 kept = None if narrowed else self._own(keeping, user_id)
                 self._store.remove_sessions(user_id, keeping=kept)
-            if after == "requester":
-                self._keep_allowances(user_id, requests, becoming=narrowed)
+            if after == "requester" and has_request_mutation:
+                self._keep_allowances(
+                    user_id,
+                    requests,
+                    reset_kinds=reset_request_kinds,
+                    reset_all=reset_all_requests,
+                )
             return self._store.update(
                 user_id, role=chosen, password_hash=encoded, now=self._clock()
             )
 
         return self._writes.run(change)
 
+    def bulk_update_requests(
+        self,
+        user_ids: Sequence[int],
+        *,
+        requests: Sequence[RequestAllowance | AllowanceChoice] | None = None,
+        reset_request_kinds: Sequence[str] | None = None,
+        reset_all_requests: bool = False,
+    ) -> tuple[Account, ...]:
+        """Atomically update or reset request allowances for multiple requesters.
+
+        Never revokes sessions. Rejects the entire batch if requests are off,
+        any target account does not exist, or any target is not a requester.
+        """
+
+        ids = tuple(dict.fromkeys(user_ids))
+        if not ids:
+            raise ValueError("choose at least one requester to update")
+        if len(ids) > MAX_BULK_USERS:
+            raise ValueError(f"at most {MAX_BULK_USERS} users can be updated at once")
+        if not self._requests_enabled():
+            raise ValueError(_REQUESTS_OFF)
+        if not (requests or reset_request_kinds or reset_all_requests):
+            raise ValueError("choose at least one allowance change or reset")
+        self._check_allowance_mutation(
+            requests,
+            reset_request_kinds=reset_request_kinds,
+            reset_all_requests=reset_all_requests,
+        )
+
+        def apply_batch() -> tuple[Account, ...]:
+            if not self._requests_enabled():
+                raise ValueError(_REQUESTS_OFF)
+            accounts = [self._store.get(user_id) for user_id in ids]
+            for account in accounts:
+                if account.role != "requester":
+                    raise ValueError(
+                        f"requests can only be set for a requester ({account.username} is {account.role})"
+                    )
+            now = self._clock()
+            updated: list[Account] = []
+            for account in accounts:
+                self._keep_allowances(
+                    account.id,
+                    requests,
+                    reset_kinds=reset_request_kinds,
+                    reset_all=reset_all_requests,
+                )
+                updated.append(
+                    self._store.update(account.id, role=None, password_hash=None, now=now)
+                )
+            return tuple(updated)
+
+        return self._writes.run(apply_batch)
+
+    def _check_allowance_mutation(
+        self,
+        allowances: Sequence[RequestAllowance | AllowanceChoice] | None,
+        *,
+        reset_request_kinds: Sequence[str] | None,
+        reset_all_requests: bool,
+    ) -> None:
+        if reset_all_requests and (allowances is not None or reset_request_kinds is not None):
+            raise ValueError("cannot combine reset_all_requests with per-kind allowance changes")
+        kinds = {} if self._requests is None else self._requests.current_limits()
+        allowance_kinds: set[str] = set()
+        if allowances is not None:
+            self._check_allowances(allowances)
+            allowance_kinds = {entry.kind for entry in allowances}
+        if reset_request_kinds is not None:
+            seen_reset: set[str] = set()
+            for kind in reset_request_kinds:
+                if kind not in kinds:
+                    raise ValueError(f"unknown media type: {kind!r}")
+                if kind in seen_reset:
+                    raise ValueError("a media type may be listed once")
+                if kind in allowance_kinds:
+                    raise ValueError(
+                        f"cannot both set and reset allowances for media type {kind!r}"
+                    )
+                seen_reset.add(kind)
+
     def _check_allowances(self, allowances: Sequence[RequestAllowance | AllowanceChoice]) -> None:
-        kinds = {} if self._requests is None else self._requests.limits
+        kinds = {} if self._requests is None else self._requests.current_limits()
         named: set[str] = set()
         for entry in allowances:
             if entry.kind not in kinds:
@@ -633,26 +797,33 @@ class AccountService:
         user_id: int,
         given: Sequence[RequestAllowance | AllowanceChoice] | None,
         *,
-        becoming: bool,
+        reset_kinds: Sequence[str] | None = None,
+        reset_all: bool = False,
     ) -> None:
-        """Store what was chosen, inside the write that stores the account.
+        """Apply explicit allowance overrides or resets inside the account write.
 
-        An account becoming a requester with nothing stored starts from the
-        defaults; one that has allowances from before keeps them.
+        When ``given`` is None and no reset is requested, nothing is written so
+        the account continues inheriting live host defaults (ADR-0102).
         """
 
         policy = self._requests
         if policy is None:
             return
+        if reset_all:
+            policy.store.delete_allowances(user_id)
+            return
+        if reset_kinds:
+            policy.store.delete_allowances(user_id, reset_kinds)
+        if not given:
+            return
         stored = {entry.kind: entry for entry in policy.store.allowances(user_id)}
+        limits = policy.current_limits()
         chosen: dict[str, RequestAllowance] = {}
-        if becoming and not stored:
-            chosen = {entry.kind: entry for entry in policy.defaults()}
-        for entry in given or ():
+        for entry in given:
             limit = entry.weekly_limit
             if isinstance(limit, Unstated):
                 held = stored.get(entry.kind)
-                limit = policy.limits[entry.kind] if held is None else held.weekly_limit
+                limit = limits[entry.kind] if held is None else held.weekly_limit
             chosen[entry.kind] = RequestAllowance(entry.kind, entry.allowed, limit)
         if chosen:
             policy.store.set_allowances(user_id, tuple(chosen.values()))
@@ -904,7 +1075,7 @@ class AccountService:
             for ext_id, name, key in validated:
                 account = self._store.add_external(name, key, server_key, ext_id, chosen_role, now)
                 if chosen_role == "requester":
-                    self._keep_allowances(account.id, requests, becoming=True)
+                    self._keep_allowances(account.id, requests)
                 created.append(account)
             return tuple(created)
 
@@ -1009,7 +1180,7 @@ class AccountService:
             account = self._store.add_external(
                 name, key, server_key, remote_user.id, "requester", now
             )
-            self._keep_allowances(account.id, None, becoming=True)
+            self._keep_allowances(account.id, None)
             self._store.remove_idle_sessions(now - SESSION_IDLE_LIFETIME)
             self._store.add_session(_digest(token), account.id, now)
             return account

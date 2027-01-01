@@ -7,5 +7,5 @@ export const Route = createLazyFileRoute('/settings/media-servers')({
 })
 
 function MediaServersRoute() {
-  return <ProvidersPage kind="media-server" />
+  return <ProvidersPage kind="media-server" titleHidden />
 }

@@ -8,10 +8,11 @@ import {
 } from '../api/stalled-downloads'
 import { useTranslate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
-import { Button, Checkbox, Panel, TextField } from '../ui'
+import { Button, Checkbox, TextField } from '../ui'
 import { ReadState } from './read-state'
 import { useSavedDraft } from './saved-draft'
 import { Facts, parsedWithin, rangeError, Row } from './settings-form'
+import { SettingsSplitSection } from './settings-layout'
 import { WriteState } from './write-state'
 
 /**
@@ -23,7 +24,10 @@ export function StalledDownloadsPanel() {
   const t = useTranslate()
   const query = useQuery(stalledDownloadsQuery())
   return (
-    <Panel description={t('stalledDownloads.description')} title={t('stalledDownloads.title')}>
+    <SettingsSplitSection
+      description={t('stalledDownloads.description')}
+      title={t('stalledDownloads.title')}
+    >
       <ReadState
         data={query.data}
         error={query.error}
@@ -33,7 +37,7 @@ export function StalledDownloadsPanel() {
       >
         {(settings) => <StalledForm settings={settings} />}
       </ReadState>
-    </Panel>
+    </SettingsSplitSection>
   )
 }
 

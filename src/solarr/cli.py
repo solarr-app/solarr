@@ -26,9 +26,11 @@ from solarr.accounts.service import (
     AccountService,
     AllowanceChoice,
     InitialAdmin,
+    RequestAllowance,
     RequestPolicy,
     Unstated,
     normalize_username,
+    username_key,
     validate_password,
 )
 from solarr.acquisition.upgrades import ItemFileService
@@ -50,7 +52,7 @@ from solarr.compat.importers import (
 from solarr.host import DatabaseLease, DatabaseOwnedError, WriteCoordinator
 from solarr.imports.unit import unfinished_import
 from solarr.library.catalog_repair import EpisodeNote, open_source_database, repair_catalogs
-from solarr.library.media_types import OPTIONAL_OWNERS, REQUEST_DEFAULTS, allowances_of, limits_of
+from solarr.library.media_types import OPTIONAL_OWNERS, REQUEST_DEFAULTS
 from solarr.library.naming import NamingService
 from solarr.library.service import LibraryDetailService, RootFolderService
 from solarr.library.target_removal import TargetRemovalService
@@ -84,7 +86,7 @@ from solarr.quality.definitions import (
     QualityRegistry,
 )
 from solarr.queue import ImportUnfinishedError
-from solarr.requests.settings import requests_saved_on
+from solarr.requests.settings import RequesterAllowanceDefaults, requests_saved_on
 from solarr.storage.accounts import AccountStore
 from solarr.storage.database import LibraryStore, create_library_engine, migrate
 from solarr.storage.details import ItemMonitoringStore, TargetDetails, TargetDetailStore
@@ -629,16 +631,27 @@ def _offline_accounts(engine: Engine) -> AccountService:
     """Accounts as the host keeps them, allowances included, without composing one."""
 
     settings = HostSettingsStore(engine)
+    writes = WriteCoordinator()
+    allowance_defaults = RequesterAllowanceDefaults(
+        settings,
+        writes,
+        {
+            kind.value: RequestAllowance(kind.value, default.allowed, default.weekly_limit)
+            for kind, default in REQUEST_DEFAULTS.values()
+        },
+    )
     return AccountService(
         AccountStore(engine),
-        WriteCoordinator(),
+        writes,
         requests=RequestPolicy(
             RequestStore(engine),
-            limits_of(REQUEST_DEFAULTS.values()),
-            lambda: allowances_of(
-                pair
-                for owner, pair in REQUEST_DEFAULTS.items()
-                if owner not in OPTIONAL_OWNERS or saved_on(settings, owner)
+            allowance_defaults.all_limits,
+            lambda: allowance_defaults.for_kinds(
+                tuple(
+                    kind.value
+                    for owner, (kind, _default) in REQUEST_DEFAULTS.items()
+                    if owner not in OPTIONAL_OWNERS or saved_on(settings, owner)
+                )
             ),
             enabled=lambda: requests_saved_on(settings),
         ),
@@ -651,15 +664,15 @@ def _user_payload(accounts: AccountService, account: Account) -> dict[str, objec
     def when(moment: datetime) -> str:
         return moment.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
+    effective, uses_defaults = accounts.effective_allowances(account)
     return {
         "id": account.id,
         "username": account.username,
         "role": account.role,
         "created_at": when(account.created_at),
         "updated_at": when(account.updated_at),
-        "requests": None
-        if (kept := accounts.kept_allowances(account)) is None
-        else [asdict(entry) for entry in kept],
+        "requests": None if effective is None else [asdict(entry) for entry in effective],
+        "uses_default_requests": uses_defaults,
         "auth_source": "external" if account.is_external else "local",
         "auth_server_key": account.auth_server_key,
         "auth_server_name": (
@@ -678,6 +691,19 @@ def _allowance_choices(arguments: argparse.Namespace) -> list[AllowanceChoice]:
         AllowanceChoice(kind, allowed, limit if allowed else Unstated.LIMIT)
         for kind, allowed, limit in allowances(arguments)
     ]
+
+
+def _request_mutation_choices(
+    arguments: argparse.Namespace,
+) -> tuple[list[AllowanceChoice] | None, list[str] | None, bool]:
+    use_defaults = argument(arguments, "use_defaults") is True
+    reset_kinds = list(strings(arguments, "reset_kind")) or None
+    changed = _allowance_choices(arguments) or None
+    if use_defaults and (changed is not None or reset_kinds is not None):
+        raise CliUsageError("cannot combine --use-defaults with --reset-kind or KIND=LIMIT")
+    if not use_defaults and changed is None and reset_kinds is None:
+        raise CliUsageError("give --use-defaults, --reset-kind KIND, or at least one KIND=LIMIT")
+    return changed, reset_kinds, use_defaults
 
 
 def _user_offline(
@@ -703,6 +729,29 @@ def _user_offline(
         return {"auto_create": external_switch.auto_create()}
     if action in ("import-list", "import", "link"):
         raise CliUsageError(f"user {action} requires a running host (--server)")
+    if action == "bulk-requests":
+        usernames = list(strings(arguments, "user"))
+        seen_keys: set[str] = set()
+        target_ids: list[int] = []
+        for raw_name in usernames:
+            key = username_key(raw_name)
+            if key is None:
+                raise LookupError(f"unknown user: {raw_name!r}")
+            if key in seen_keys:
+                raise CliUsageError(f"duplicate user: {raw_name!r}")
+            seen_keys.add(key)
+            found = accounts.find(raw_name)
+            if found is None:
+                raise LookupError(f"unknown user: {raw_name!r}")
+            target_ids.append(found.id)
+        changed, reset_kinds, use_defaults = _request_mutation_choices(arguments)
+        updated = accounts.bulk_update_requests(
+            target_ids,
+            requests=changed,
+            reset_request_kinds=reset_kinds,
+            reset_all_requests=use_defaults,
+        )
+        return [_user_payload(accounts, account) for account in updated]
     username = required_string(arguments, "username")
     if action in ("add", "create"):
         asked = _allowance_choices(arguments)
@@ -725,8 +774,16 @@ def _user_offline(
         role = required_string(arguments, "role")
         return _user_payload(accounts, accounts.update(account.id, role=role))
     if action == "set-requests":
-        changed = _allowance_choices(arguments)
-        return _user_payload(accounts, accounts.update(account.id, requests=changed))
+        changed, reset_kinds, use_defaults = _request_mutation_choices(arguments)
+        return _user_payload(
+            accounts,
+            accounts.update(
+                account.id,
+                requests=changed,
+                reset_request_kinds=reset_kinds,
+                reset_all_requests=use_defaults,
+            ),
+        )
     if action == "unlink":
         password = read_password(arguments)
         return _user_payload(accounts, accounts.unlink_external(account.id, password))

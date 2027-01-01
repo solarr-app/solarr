@@ -18,11 +18,8 @@ export const Route = createLazyFileRoute('/settings/media-management')({
  */
 function MediaManagementRoute() {
   return (
-    <div className="grid gap-4">
-      {/* System's storage guidance links here by name; clear of the sticky bar. */}
-      <div className="scroll-mt-[calc(var(--shell-bar-h,3.5rem)+1rem)]" id="root-folders">
-        <RootFoldersPage />
-      </div>
+    <div className="grid min-w-0 gap-6">
+      <RootFoldersPage />
       <NamingPage />
       <UnmonitorDeletedPanel />
       <SeasonPacksPanel />

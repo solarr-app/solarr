@@ -36,6 +36,7 @@ class UserResponse:
         auth_server_name (None | str | Unset):
         auth_source (UserResponseAuthSource | Unset):  Default: 'local'.
         external_user_id (None | str | Unset):
+        uses_default_requests (bool | None | Unset):
     """
 
     created_at: datetime.datetime
@@ -49,6 +50,7 @@ class UserResponse:
     auth_server_name: None | str | Unset = UNSET
     auth_source: UserResponseAuthSource | Unset = "local"
     external_user_id: None | str | Unset = UNSET
+    uses_default_requests: bool | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -102,6 +104,12 @@ class UserResponse:
         else:
             external_user_id = self.external_user_id
 
+        uses_default_requests: bool | None | Unset
+        if isinstance(self.uses_default_requests, Unset):
+            uses_default_requests = UNSET
+        else:
+            uses_default_requests = self.uses_default_requests
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -124,6 +132,8 @@ class UserResponse:
             field_dict["auth_source"] = auth_source
         if external_user_id is not UNSET:
             field_dict["external_user_id"] = external_user_id
+        if uses_default_requests is not UNSET:
+            field_dict["uses_default_requests"] = uses_default_requests
 
         return field_dict
 
@@ -209,6 +219,17 @@ class UserResponse:
 
         external_user_id = _parse_external_user_id(d.pop("external_user_id", UNSET))
 
+        def _parse_uses_default_requests(data: object) -> bool | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            return cast(bool | None | Unset, data)
+
+        uses_default_requests = _parse_uses_default_requests(
+            d.pop("uses_default_requests", UNSET)
+        )
+
         user_response = cls(
             created_at=created_at,
             id=id,
@@ -221,6 +242,7 @@ class UserResponse:
             auth_server_name=auth_server_name,
             auth_source=auth_source,
             external_user_id=external_user_id,
+            uses_default_requests=uses_default_requests,
         )
 
         user_response.additional_properties = d

@@ -14,6 +14,7 @@ import {
 import { hostBaseUrl } from './deployment'
 import { HostError, installHostErrors } from './host-error'
 import {
+  bulkUpdateUserRequests,
   changeOwnPassword,
   createUser,
   deleteSession,
@@ -45,10 +46,14 @@ function calling() {
   }
 }
 
-export type RequestAllowance = {
+export type RequestAllowanceWrite = {
   kind: string
   allowed: boolean
   weeklyLimit: number | null
+}
+
+export type RequestAllowance = RequestAllowanceWrite & {
+  inherited: boolean
 }
 
 export type UserRow = {
@@ -57,6 +62,7 @@ export type UserRow = {
   role: Role
   created: string
   requests: readonly RequestAllowance[] | null
+  usesDefaultRequests: boolean | null
   authSource: 'local' | 'external'
   authServerKey: string | null
   authServerName: string | null
@@ -78,11 +84,13 @@ function toUser(body: UserResponse): UserRow {
         ? null
         : body.requests.map((entry) => ({
             allowed: entry.allowed,
+            inherited: entry.inherited ?? false,
             kind: entry.kind,
             weeklyLimit: entry.weekly_limit,
           })),
     role: body.role,
     username: body.username,
+    usesDefaultRequests: body.uses_default_requests ?? null,
   }
 }
 
@@ -128,7 +136,7 @@ function toImportCandidate(body: ImportCandidateResponse): ImportCandidate {
   }
 }
 
-function toAllowanceBody(allowances: readonly RequestAllowance[]) {
+function toAllowanceBody(allowances: readonly RequestAllowanceWrite[]) {
   return allowances.map((entry) => ({
     allowed: entry.allowed,
     kind: entry.kind,
@@ -136,7 +144,7 @@ function toAllowanceBody(allowances: readonly RequestAllowance[]) {
   }))
 }
 
-const usersKey = ['users'] as const
+export const usersKey = ['users'] as const
 
 export const usersQuery = () =>
   queryOptions({
@@ -194,7 +202,7 @@ export type ImportUsersInput = {
   serverKey: string
   externalUserIds: readonly string[]
   role?: 'requester' | 'viewer' | 'editor'
-  requests?: readonly RequestAllowance[]
+  requests?: readonly RequestAllowanceWrite[]
 }
 
 export function useImportUsers(): UseMutationResult<readonly UserRow[], Error, ImportUsersInput> {
@@ -274,7 +282,7 @@ export type NewUser = {
   password: string
   role: Role
   setupCode?: string
-  requests?: readonly RequestAllowance[]
+  requests?: readonly RequestAllowanceWrite[]
 }
 
 /** Add an account; by an administrator, or with the setup code for the first admin. */
@@ -308,7 +316,9 @@ export type UserChange = {
   id: number
   role?: Role
   password?: string
-  requests?: readonly RequestAllowance[]
+  requests?: readonly RequestAllowanceWrite[]
+  resetRequestKinds?: readonly string[]
+  resetAllRequests?: boolean
   isSelf?: boolean
 }
 
@@ -316,7 +326,7 @@ export type UserChange = {
 export function useUpdateUser(): UseMutationResult<UserRow, Error, UserChange> {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, password, requests, role }) =>
+    mutationFn: async ({ id, password, requests, resetAllRequests, resetRequestKinds, role }) =>
       toUser(
         (
           await updateUser({
@@ -324,6 +334,10 @@ export function useUpdateUser(): UseMutationResult<UserRow, Error, UserChange> {
             body: {
               ...(password === undefined ? {} : { password }),
               ...(requests === undefined ? {} : { requests: toAllowanceBody(requests) }),
+              ...(resetRequestKinds === undefined
+                ? {}
+                : { reset_request_kinds: [...resetRequestKinds] }),
+              ...(resetAllRequests === true ? { reset_all_requests: true } : {}),
               ...(role === undefined ? {} : { role }),
             },
             path: { user_id: id },
@@ -337,6 +351,42 @@ export function useUpdateUser(): UseMutationResult<UserRow, Error, UserChange> {
       // removing oneself, the list would only earn a 401.
       if (isSelf === true && role === 'requester') announceSignIn()
       else void queryClient.invalidateQueries({ queryKey: usersKey })
+    },
+    retry: false,
+  })
+}
+
+export type BulkUserRequestsInput = {
+  userIds: readonly number[]
+  requests?: readonly RequestAllowanceWrite[]
+  resetRequestKinds?: readonly string[]
+  resetAllRequests?: boolean
+}
+
+/** Atomically update or reset request allowances across several Requesters. */
+export function useBulkUpdateUserRequests(): UseMutationResult<
+  readonly UserRow[],
+  Error,
+  BulkUserRequestsInput
+> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ requests, resetAllRequests, resetRequestKinds, userIds }) =>
+      (
+        await bulkUpdateUserRequests({
+          ...calling(),
+          body: {
+            user_ids: [...userIds],
+            ...(requests === undefined ? {} : { requests: toAllowanceBody(requests) }),
+            ...(resetRequestKinds === undefined
+              ? {}
+              : { reset_request_kinds: [...resetRequestKinds] }),
+            ...(resetAllRequests === true ? { reset_all_requests: true } : {}),
+          },
+        })
+      ).data.map(toUser),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: usersKey })
     },
     retry: false,
   })

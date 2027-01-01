@@ -19,7 +19,7 @@ from solarr.accounts.external import (
     QuickConnectStore,
 )
 from solarr.accounts.preferences import InterfacePreferenceService
-from solarr.accounts.service import AccountService, InitialAdmin, RequestPolicy
+from solarr.accounts.service import AccountService, InitialAdmin, RequestAllowance, RequestPolicy
 from solarr.acquisition.availability import AvailabilityGate
 from solarr.acquisition.blocklist import BlocklistEntry, BlocklistService
 from solarr.acquisition.completed_downloads import CompletedDownloads, CompletedDownloadSettings
@@ -144,7 +144,11 @@ from solarr.requests.browsing import (
 from solarr.requests.identity import HeldTitleFinder
 from solarr.requests.resolve import OperatorResolveService
 from solarr.requests.service import RequestService
-from solarr.requests.settings import RequestDefaultSettings, RequestSwitch
+from solarr.requests.settings import (
+    RequestDefaultSettings,
+    RequesterAllowanceDefaults,
+    RequestSwitch,
+)
 from solarr.requests.status import RequestStatusService
 from solarr.storage.accounts import AccountStore
 from solarr.storage.acquisitions import AcquisitionStore
@@ -1031,14 +1035,33 @@ def build_services(
         writes,
         lambda: events.publish(RequestsSwitched()),
     )
+    allowance_defaults = RequesterAllowanceDefaults(
+        HostSettingsStore(engine),
+        writes,
+        {
+            descriptor.metadata_kind.value: RequestAllowance(
+                descriptor.metadata_kind.value,
+                descriptor.request_default.allowed,
+                descriptor.request_default.weekly_limit,
+            )
+            for descriptor in media_types.descriptors
+        },
+        lambda: events.publish(RequestsSwitched()),
+    )
     external_sign_in_switch = ExternalSignInSwitch(HostSettingsStore(engine), writes)
     accounts = AccountService(
         AccountStore(engine),
         writes,
         requests=RequestPolicy(
             request_store,
-            media_types.request_limits(),
-            media_types.request_defaults,
+            allowance_defaults.all_limits,
+            lambda: allowance_defaults.for_kinds(
+                tuple(
+                    descriptor.metadata_kind.value
+                    for descriptor in media_types.descriptors
+                    if media_types.enabled(descriptor.owner)
+                )
+            ),
             enabled=request_switch.enabled,
         ),
         external=ExternalAuthPolicy(
@@ -1209,6 +1232,7 @@ def build_services(
         quick_connect=quick_connect,
         requests=request_store,
         request_switch=request_switch,
+        allowance_defaults=allowance_defaults,
         title_requests=title_requests,
         request_status=request_status,
         request_browser=request_browser,

@@ -2191,20 +2191,44 @@ def test_a_requester_is_set_up_and_followed_through_the_cli(host: Host) -> None:
         stdin="correct horse\n",
     )
     # Audiobooks are off on this host, so their allowance is kept but not listed.
+    assert added["uses_default_requests"] is False
     assert added["requests"] == [
-        {"kind": "movie", "allowed": True, "weekly_limit": 2},
-        {"kind": "series", "allowed": False, "weekly_limit": 3},
+        {"kind": "movie", "allowed": True, "weekly_limit": 2, "inherited": False},
+        {"kind": "series", "allowed": False, "weekly_limit": 3, "inherited": False},
     ]
     changed = host.json("user", "set-requests", "SAM", "series=4", "movie=off")
     assert changed["requests"] == [
         # Off keeps the limit, for when the type is ticked again.
-        {"kind": "movie", "allowed": False, "weekly_limit": 2},
-        {"kind": "series", "allowed": True, "weekly_limit": 4},
+        {"kind": "movie", "allowed": False, "weekly_limit": 2, "inherited": False},
+        {"kind": "series", "allowed": True, "weekly_limit": 4, "inherited": False},
     ]
     table = host.cli("user", "list", "--output", "text")
     assert "movie off, series 4" in table.stdout, table.stderr
     for wrong in ("movie", "movie=0", "movie=many", "=3"):
         assert host.cli("user", "set-requests", "sam", wrong).returncode == 1, wrong
+
+    # Host-wide default limits, per-user reset, and bulk requester updates over HTTP.
+    host.json(
+        "user", "add", "kim", "--role", "requester", "--password-stdin", stdin="correct horse\n"
+    )
+    updated_defaults = host.json("request", "default-limits", "movie=9", "series=unlimited")
+    assert {entry["kind"]: entry["new_requester"] for entry in updated_defaults} == {
+        "movie": {"allowed": True, "weekly_limit": 9},
+        "series": {"allowed": True, "weekly_limit": None},
+    }
+    bulk = host.json("user", "bulk-requests", "--user", "sam", "--user", "kim", "movie=4")
+    assert [entry["requests"][0] for entry in bulk] == [
+        {"kind": "movie", "allowed": True, "weekly_limit": 4, "inherited": False},
+        {"kind": "movie", "allowed": True, "weekly_limit": 4, "inherited": False},
+    ]
+    reset_sam = host.json("user", "set-requests", "sam", "--use-defaults")
+    assert reset_sam["uses_default_requests"] is True
+    assert reset_sam["requests"] == [
+        {"kind": "movie", "allowed": True, "weekly_limit": 9, "inherited": True},
+        {"kind": "series", "allowed": True, "weekly_limit": None, "inherited": True},
+    ]
+    # Restore built-in default movie limit before downstream assertions below.
+    host.json("request", "default-limits", "movie=5", "series=3")
 
     unset = host.json("request", "defaults")
     assert [(entry["kind"], entry["set_up"]) for entry in unset] == [

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import asdict, replace
 
 from solarr.accounts.preferences import (
@@ -13,7 +14,7 @@ from solarr.accounts.preferences import (
     LibraryViewOptions,
     PageViews,
 )
-from solarr.accounts.service import Account, Principal
+from solarr.accounts.service import Account, Principal, RequestAllowance
 from solarr.api.accounts.models import (
     AddPageViewModel,
     BlocklistPageViewModel,
@@ -173,8 +174,16 @@ def session_payload(host: Runtime, principal: Principal | None) -> SessionRespon
     )
 
 
-def user_payload(host: Runtime, account: Account) -> UserResponse:
-    allowances = host.accounts.kept_allowances(account)
+def user_payload(
+    host: Runtime,
+    account: Account,
+    *,
+    stored_allowances: Sequence[RequestAllowance] | None = None,
+    defaults: Sequence[RequestAllowance] | None = None,
+) -> UserResponse:
+    allowances, uses_defaults = host.accounts.effective_allowances(
+        account, stored=stored_allowances, defaults=defaults
+    )
     is_external = account.is_external
     return UserResponse(
         id=account.id,
@@ -187,11 +196,15 @@ def user_payload(host: Runtime, account: Account) -> UserResponse:
             if allowances is None
             else [
                 RequestAllowanceResponse(
-                    kind=entry.kind, allowed=entry.allowed, weekly_limit=entry.weekly_limit
+                    kind=entry.kind,
+                    allowed=entry.allowed,
+                    weekly_limit=entry.weekly_limit,
+                    inherited=entry.inherited,
                 )
                 for entry in allowances
             ]
         ),
+        uses_default_requests=uses_defaults,
         auth_source="external" if is_external else "local",
         auth_server_key=account.auth_server_key,
         auth_server_name=host.accounts.server_display_name(account.auth_server_key),
@@ -200,3 +213,21 @@ def user_payload(host: Runtime, account: Account) -> UserResponse:
         ),
         external_user_id=account.external_user_id,
     )
+
+
+def user_payloads(host: Runtime, accounts: Sequence[Account]) -> list[UserResponse]:
+    """Project multiple accounts using one allowance batch read and one default snapshot."""
+
+    if not accounts:
+        return []
+    by_user = host.requests.all_allowances()
+    defaults = host.accounts.default_allowances()
+    return [
+        user_payload(
+            host,
+            account,
+            stored_allowances=by_user.get(account.id, ()),
+            defaults=defaults,
+        )
+        for account in accounts
+    ]

@@ -10,11 +10,17 @@ can be used; it never decides whether the type can be requested.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from threading import Lock
 from typing import Protocol
 
+from solarr.accounts.service import (
+    MAX_WEEKLY_LIMIT,
+    AllowanceChoice,
+    RequestAllowance,
+    Unstated,
+)
 from solarr.host import WriteCoordinator
 from solarr.quality.definitions import QualityProfile
 from solarr.storage.folders import RootFolder
@@ -26,6 +32,7 @@ __all__ = [
     "RequestDefaultSettings",
     "RequestDefaults",
     "RequestSwitch",
+    "RequesterAllowanceDefaults",
     "requests_saved_on",
 ]
 
@@ -34,6 +41,7 @@ logger = logging.getLogger(__name__)
 REQUESTS_ENABLED_SETTING = "requests.enabled"
 _FOLDER_SETTING = "requests.root_folder."
 _PROFILE_SETTING = "requests.profile."
+_DEFAULT_ALLOWANCE_SETTING = "requests.default_allowance."
 
 
 def requests_saved_on(settings: SettingValues) -> bool:
@@ -222,3 +230,126 @@ class RequestDefaultSettings:
 
 def _key(prefix: str, kind: str, variant: str | None) -> str:
     return prefix + kind if variant is None else f"{prefix}{kind}.{variant}"
+
+
+def _allowance_allowed_key(kind: str) -> str:
+    return f"{_DEFAULT_ALLOWANCE_SETTING}{kind}.allowed"
+
+
+def _allowance_limit_key(kind: str) -> str:
+    return f"{_DEFAULT_ALLOWANCE_SETTING}{kind}.weekly_limit"
+
+
+def _parse_stored_limit(raw: str | None, fallback: int | None) -> int | None:
+    if raw is None:
+        return fallback
+    if raw == "":
+        return None
+    try:
+        parsed = int(raw)
+    except ValueError:
+        return fallback
+    return parsed if 1 <= parsed <= MAX_WEEKLY_LIMIT else fallback
+
+
+class RequesterAllowanceDefaults:
+    """Host-wide default request allowances per media kind (ADR-0102).
+
+    Stored in ``host_settings`` keyed by ``MetadataKind`` value, falling back to
+    built-in ``REQUEST_DEFAULTS`` when a key was never saved. Held in memory once
+    loaded and updated on commit inside the write lock so listing users never
+    multiplies SQLite reads.
+    """
+
+    def __init__(
+        self,
+        settings: SettingValues,
+        writes: WriteCoordinator,
+        fallbacks: Mapping[str, RequestAllowance],
+        updated: Callable[[], None] = lambda: None,
+    ) -> None:
+        self._settings = settings
+        self._writes = writes
+        self._fallbacks = dict(fallbacks)
+        self._updated = updated
+        self._lock = Lock()
+        self._cached: Mapping[str, RequestAllowance] = self._load_all()
+
+    def _load_all(self) -> dict[str, RequestAllowance]:
+        loaded: dict[str, RequestAllowance] = {}
+        for kind, fallback in self._fallbacks.items():
+            raw_allowed = self._settings.get(_allowance_allowed_key(kind))
+            allowed = fallback.allowed if raw_allowed is None else raw_allowed == "true"
+            weekly_limit = _parse_stored_limit(
+                self._settings.get(_allowance_limit_key(kind)), fallback.weekly_limit
+            )
+            loaded[kind] = RequestAllowance(kind, allowed, weekly_limit)
+        return loaded
+
+    def get(self, kind: str) -> RequestAllowance:
+        try:
+            return self._cached[kind]
+        except KeyError as error:
+            raise LookupError(f"unknown media type: {kind!r}") from error
+
+    def for_kinds(self, kinds: Sequence[str]) -> tuple[RequestAllowance, ...]:
+        snapshot = self._cached
+        return tuple(snapshot[kind] for kind in kinds if kind in snapshot)
+
+    def all_limits(self) -> Mapping[str, int | None]:
+        """Every known kind (disabled included) with its current host default limit."""
+
+        return {kind: entry.weekly_limit for kind, entry in self._cached.items()}
+
+    def set(self, choices: Sequence[RequestAllowance | AllowanceChoice]) -> None:
+        """Atomically save host default allowances for one or more media kinds."""
+
+        if not choices:
+            raise ValueError("choose at least one media type to update")
+        named: set[str] = set()
+        for entry in choices:
+            if entry.kind not in self._fallbacks:
+                raise LookupError(f"unknown media type: {entry.kind!r}")
+            if entry.kind in named:
+                raise ValueError("a media type may be listed once")
+            limit = entry.weekly_limit
+            if isinstance(limit, int) and not 1 <= limit <= MAX_WEEKLY_LIMIT:
+                raise ValueError(f"a weekly limit is 1 to {MAX_WEEKLY_LIMIT}, or null for no limit")
+            named.add(entry.kind)
+
+        def save() -> list[RequestAllowance]:
+            updated_map = dict(self._cached)
+            saved_entries: list[RequestAllowance] = []
+            for entry in choices:
+                current = updated_map[entry.kind]
+                limit = (
+                    current.weekly_limit
+                    if isinstance(entry.weekly_limit, Unstated)
+                    else entry.weekly_limit
+                )
+                resolved = RequestAllowance(entry.kind, entry.allowed, limit)
+                self._settings.set(
+                    _allowance_allowed_key(entry.kind), "true" if resolved.allowed else "false"
+                )
+                self._settings.set(
+                    _allowance_limit_key(entry.kind),
+                    "" if resolved.weekly_limit is None else str(resolved.weekly_limit),
+                )
+                updated_map[entry.kind] = resolved
+                saved_entries.append(resolved)
+            frozen = dict(updated_map)
+            if not after_commit(lambda: self._apply(frozen)):
+                self._apply(frozen)
+            return saved_entries
+
+        with self._lock:
+            saved = self._writes.run(save)
+        summary = ", ".join(
+            f"{entry.kind}={'off' if not entry.allowed else (entry.weekly_limit or 'unlimited')}"
+            for entry in saved
+        )
+        logger.info("default request allowances updated: %s", summary)
+        self._updated()
+
+    def _apply(self, next_map: Mapping[str, RequestAllowance]) -> None:
+        self._cached = next_map

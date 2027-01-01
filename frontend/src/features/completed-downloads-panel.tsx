@@ -7,10 +7,11 @@ import {
 } from '../api/completed-downloads'
 import { useTranslate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
-import { Button, Checkbox, Panel } from '../ui'
+import { Button, Checkbox } from '../ui'
 import { ReadState } from './read-state'
 import { useSavedDraft } from './saved-draft'
 import { Facts, Row } from './settings-form'
+import { SettingsSplitSection } from './settings-layout'
 import { WriteState } from './write-state'
 
 /**
@@ -22,7 +23,10 @@ export function CompletedDownloadsPanel() {
   const t = useTranslate()
   const query = useQuery(completedDownloadsQuery())
   return (
-    <Panel description={t('completedDownloads.description')} title={t('completedDownloads.title')}>
+    <SettingsSplitSection
+      description={t('completedDownloads.description')}
+      title={t('completedDownloads.title')}
+    >
       <ReadState
         data={query.data}
         error={query.error}
@@ -32,7 +36,7 @@ export function CompletedDownloadsPanel() {
       >
         {(settings) => <CompletedForm settings={settings} />}
       </ReadState>
-    </Panel>
+    </SettingsSplitSection>
   )
 }
 

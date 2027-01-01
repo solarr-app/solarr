@@ -7,10 +7,11 @@ import {
 } from '../api/media-analysis'
 import { useTranslate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
-import { Button, Checkbox, Panel } from '../ui'
+import { Button, Checkbox } from '../ui'
 import { ReadState } from './read-state'
 import { useSavedDraft } from './saved-draft'
 import { Facts, Row } from './settings-form'
+import { SettingsSplitSection } from './settings-layout'
 import { WriteState } from './write-state'
 
 /**
@@ -23,7 +24,10 @@ export function MediaAnalysisPanel() {
   const t = useTranslate()
   const query = useQuery(mediaAnalysisQuery())
   return (
-    <Panel description={t('mediaAnalysis.description')} title={t('mediaAnalysis.title')}>
+    <SettingsSplitSection
+      description={t('mediaAnalysis.description')}
+      title={t('mediaAnalysis.title')}
+    >
       <ReadState
         data={query.data}
         error={query.error}
@@ -33,7 +37,7 @@ export function MediaAnalysisPanel() {
       >
         {(settings) => <MediaAnalysisForm settings={settings} />}
       </ReadState>
-    </Panel>
+    </SettingsSplitSection>
   )
 }
 

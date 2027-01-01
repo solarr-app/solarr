@@ -42,7 +42,6 @@ import {
   EmptyState,
   ModalDialog,
   ModalFooter,
-  Panel,
   RowActions,
   Select,
   StatusLabel,
@@ -51,6 +50,7 @@ import {
   type Column,
   type SelectOption,
 } from '../ui'
+import { SettingsListSection } from './settings-layout'
 
 /**
  * The stored custom formats, and the one question a person asks about them.
@@ -105,7 +105,7 @@ export function FormatsPage() {
     setSelected(toggle(selected, key, isSelected))
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-6">
       <div className="contents" ref={region} {...held}>
         {isGrouped && formats.data !== undefined ? (
           <>
@@ -124,7 +124,7 @@ export function FormatsPage() {
               return (
                 <>
                   {enabledDomains.map((domain) => (
-                    <Panel key={domain} title={domainFormatsTitle(t, domain)}>
+                    <SettingsListSection key={domain} title={domainFormatsTitle(t, domain)}>
                       <FormatList
                         canManage={canManage}
                         knownKinds={knownKinds}
@@ -135,10 +135,10 @@ export function FormatsPage() {
                         selected={selected}
                         testId={`formats-list-${domain}`}
                       />
-                    </Panel>
+                    </SettingsListSection>
                   ))}
                   {grouped.shared.length === 0 ? null : (
-                    <Panel title={t('formats.shared.title')}>
+                    <SettingsListSection title={t('formats.shared.title')}>
                       <FormatList
                         canManage={canManage}
                         knownKinds={knownKinds}
@@ -149,7 +149,7 @@ export function FormatsPage() {
                         selected={selected}
                         testId="formats-list-shared"
                       />
-                    </Panel>
+                    </SettingsListSection>
                   )}
                 </>
               )
@@ -157,10 +157,11 @@ export function FormatsPage() {
             {savedNotice}
           </>
         ) : (
-          <Panel
+          <SettingsListSection
             actions={createAction}
             description={t('formats.description')}
             title={t('formats.title')}
+            titleHidden
           >
             <ReadState
               data={formats.data}
@@ -182,7 +183,7 @@ export function FormatsPage() {
               )}
             </ReadState>
             {savedNotice}
-          </Panel>
+          </SettingsListSection>
         )}
       </div>
       {draft === null ? null : (
@@ -781,7 +782,10 @@ function ReleaseTester() {
   const ready = title.trim().length > 0
 
   return (
-    <Panel description={t('formats.test.description')} title={t('formats.test.title')}>
+    <SettingsListSection
+      description={t('formats.test.description')}
+      title={t('formats.test.title')}
+    >
       <form
         className="grid gap-3"
         data-testid="format-tester"
@@ -862,7 +866,7 @@ function ReleaseTester() {
           subject={t('formats.test.subject')}
         />
       </form>
-    </Panel>
+    </SettingsListSection>
   )
 }
 
@@ -1454,7 +1458,10 @@ function FormatTransfer({
   const [surface, setSurface] = useState<UpstreamSurface>('radarr')
 
   return (
-    <Panel description={t('formats.transfer.description')} title={t('formats.transfer.title')}>
+    <SettingsListSection
+      description={t('formats.transfer.description')}
+      title={t('formats.transfer.title')}
+    >
       <Select
         className="max-w-md"
         description={t('formats.transfer.surface.hint')}
@@ -1470,7 +1477,7 @@ function FormatTransfer({
         selected={selected}
         surface={surface}
       />
-    </Panel>
+    </SettingsListSection>
   )
 }
 

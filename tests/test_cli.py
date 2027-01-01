@@ -1471,19 +1471,21 @@ def test_an_offline_requester_is_stored_as_the_host_stores_it(
     _, lee = add("lee", "requester", "--request", "movie=off", "--request", "series=unlimited")
 
     defaults = [
-        {"kind": "movie", "allowed": True, "weekly_limit": 5},
-        {"kind": "series", "allowed": True, "weekly_limit": 3},
+        {"kind": "movie", "allowed": True, "weekly_limit": 5, "inherited": True},
+        {"kind": "series", "allowed": True, "weekly_limit": 3, "inherited": True},
     ]
     assert sam["requests"] == kim["requests"] == defaults
+    assert sam["uses_default_requests"] is True
+    assert lee["uses_default_requests"] is False
     assert lee["requests"] == [
-        {"kind": "movie", "allowed": False, "weekly_limit": 5},
-        {"kind": "series", "allowed": True, "weekly_limit": None},
+        {"kind": "movie", "allowed": False, "weekly_limit": 5, "inherited": False},
+        {"kind": "series", "allowed": True, "weekly_limit": None, "inherited": False},
     ]
     _, listed = offline("user", "list")
     assert [user["username"] for user in listed] == ["ada", "kim", "lee", "sam"]
     with TestClient(create_app(database, "key")) as client:
         served = client.get("/api/v1/users", headers={"X-Api-Key": "key"}).json()
-        # Stored, not filled in on read: switching audiobooks on lists it as off.
+        # Switching audiobooks on lists its inherited host default (off).
         client.put(
             "/api/v1/media-kinds/audiobook", headers={"X-Api-Key": "key"}, json={"enabled": True}
         ).raise_for_status()
@@ -1498,11 +1500,46 @@ def test_an_offline_requester_is_stored_as_the_host_stores_it(
 
     status, changed = offline("user", "set-requests", "sam", "movie=off", "audiobook=2")
     assert status == 0
-    assert changed["requests"][0] == {"kind": "movie", "allowed": False, "weekly_limit": 5}
-    assert changed["requests"][2] == {"kind": "audiobook", "allowed": True, "weekly_limit": 2}
+    assert changed["uses_default_requests"] is False
+    assert changed["requests"][0] == {
+        "kind": "movie",
+        "allowed": False,
+        "weekly_limit": 5,
+        "inherited": False,
+    }
+    assert changed["requests"][2] == {
+        "kind": "audiobook",
+        "allowed": True,
+        "weekly_limit": 2,
+        "inherited": False,
+    }
 
     status, changed = offline("user", "set-requests", "sam", "audiobook=off")
-    assert changed["requests"][2] == {"kind": "audiobook", "allowed": False, "weekly_limit": 2}
+    assert changed["requests"][2] == {
+        "kind": "audiobook",
+        "allowed": False,
+        "weekly_limit": 2,
+        "inherited": False,
+    }
+
+    # Offline per-kind reset and bulk reset.
+    status, reset_movie = offline("user", "set-requests", "sam", "--reset-kind", "movie")
+    assert status == 0
+    assert reset_movie["requests"][0]["inherited"] is True
+    assert reset_movie["requests"][2]["inherited"] is False
+    status, bulk_updated = offline(
+        "user", "bulk-requests", "--user", "sam", "--user", "kim", "movie=7"
+    )
+    assert status == 0
+    assert [u["requests"][0] for u in bulk_updated] == [
+        {"kind": "movie", "allowed": True, "weekly_limit": 7, "inherited": False},
+        {"kind": "movie", "allowed": True, "weekly_limit": 7, "inherited": False},
+    ]
+    status, bulk_reset = offline(
+        "user", "bulk-requests", "--user", "sam", "--user", "kim", "--use-defaults"
+    )
+    assert status == 0
+    assert all(u["uses_default_requests"] is True for u in bulk_reset)
     for limit in ("0", str(2**31), "1" + "0" * 30):
         monkeypatch.setattr(sys, "stdin", io.StringIO(""))
         refused = cli.main(

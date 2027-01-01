@@ -58,8 +58,13 @@ function SectionTitle() {
 
 function StateSectionTitle({ group, section }: Readonly<CurrentSettingsSection>) {
   const t = useTranslate()
-  useStatePageTitle(t(group.titleKey), {
-    tab: t('settings.tabTitle', { group: t(group.titleKey), section: t(section.titleKey) }),
+  const groupTitle = t(group.titleKey)
+  const sectionTitle = t(section.titleKey)
+  useStatePageTitle(groupTitle, {
+    tab:
+      group.sections.length === 1 && groupTitle === sectionTitle
+        ? groupTitle
+        : t('settings.tabTitle', { group: groupTitle, section: sectionTitle }),
   })
   return null
 }

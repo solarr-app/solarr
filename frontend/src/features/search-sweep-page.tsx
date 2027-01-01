@@ -11,9 +11,10 @@ import {
 } from '../api/search-sweep'
 import { useI18n, useTranslate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
-import { Button, Checkbox, Panel, TextField } from '../ui'
+import { Button, Checkbox, TextField } from '../ui'
 import { ReadState } from './read-state'
 import { Facts, parsedWithin, rangeError, Row } from './settings-form'
+import { SettingsSplitSection } from './settings-layout'
 import { WriteState } from './write-state'
 
 /**
@@ -32,8 +33,11 @@ export function SearchSweepPage() {
   const t = useTranslate()
   const query = useQuery(searchSweepQuery())
   return (
-    <Panel description={t('searchSweep.description')} title={t('searchSweep.title')}>
-      <div className="grid gap-8">
+    <>
+      <SettingsSplitSection
+        description={t('searchSweep.description')}
+        title={t('searchSweep.title')}
+      >
         <ReadState
           data={query.data}
           error={query.error}
@@ -48,9 +52,9 @@ export function SearchSweepPage() {
             </div>
           )}
         </ReadState>
-        <RssSection />
-      </div>
-    </Panel>
+      </SettingsSplitSection>
+      <RssSection />
+    </>
   )
 }
 
@@ -185,13 +189,7 @@ function RssSection() {
   const t = useTranslate()
   const query = useQuery(rssSyncQuery())
   return (
-    <section aria-labelledby="rss-sync-title" className="grid gap-4">
-      <div className="grid gap-1">
-        <h2 className="text-title" id="rss-sync-title">
-          {t('rssSync.title')}
-        </h2>
-        <p className="text-body-sm text-fg-secondary">{t('rssSync.description')}</p>
-      </div>
+    <SettingsSplitSection description={t('rssSync.description')} title={t('rssSync.title')}>
       <ReadState
         data={query.data}
         error={query.error}
@@ -206,7 +204,7 @@ function RssSection() {
           </div>
         )}
       </ReadState>
-    </section>
+    </SettingsSplitSection>
   )
 }
 

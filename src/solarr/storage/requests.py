@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import Engine, func, or_, select, update
+from sqlalchemy import Engine, delete, func, or_, select, update
 
 from solarr.accounts.service import RequestAllowance
 from solarr.media import LibraryTarget
@@ -208,6 +208,20 @@ class RequestStore:
                 for row in session.scalars(statement)
             )
 
+    def all_allowances(self) -> Mapping[int, tuple[RequestAllowance, ...]]:
+        """Every stored per-user override row, grouped by user ID."""
+
+        statement = select(RequestAllowanceRow).order_by(
+            RequestAllowanceRow.user_id, RequestAllowanceRow.kind
+        )
+        grouped: dict[int, list[RequestAllowance]] = {}
+        with store_session(self._engine) as session:
+            for row in session.scalars(statement):
+                grouped.setdefault(row.user_id, []).append(
+                    RequestAllowance(row.kind, row.allowed, row.weekly_limit)
+                )
+        return {user_id: tuple(rows) for user_id, rows in grouped.items()}
+
     def set_allowances(self, user_id: int, allowances: Sequence[RequestAllowance]) -> None:
         """Store these media types' allowances; the others keep theirs."""
 
@@ -221,3 +235,14 @@ class RequestStore:
                         weekly_limit=entry.weekly_limit,
                     )
                 )
+
+    def delete_allowances(self, user_id: int, kinds: Sequence[str] | None = None) -> None:
+        """Delete stored overrides for ``user_id`` (all kinds when ``kinds`` is None)."""
+
+        statement = delete(RequestAllowanceRow).where(RequestAllowanceRow.user_id == user_id)
+        if kinds is not None:
+            if not kinds:
+                return
+            statement = statement.where(RequestAllowanceRow.kind.in_(kinds))
+        with store_session(self._engine) as session, session.begin():
+            session.execute(statement)

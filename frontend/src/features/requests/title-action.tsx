@@ -62,8 +62,8 @@ export function DefaultsUnsetNotice({ canConfigure }: Readonly<{ canConfigure: b
       {canConfigure ? (
         <Link
           className="text-body-sm font-medium text-accent underline underline-offset-2"
-          hash="requests"
-          to="/settings/general"
+          hash="destinations"
+          to="/settings/requests"
         >
           {t('requests.operator.setDefaults')}
         </Link>

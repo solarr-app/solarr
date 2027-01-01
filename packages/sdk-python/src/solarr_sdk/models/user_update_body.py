@@ -26,11 +26,15 @@ class UserUpdateBody:
     Attributes:
         password (None | str | Unset):
         requests (list[RequestAllowanceBody] | None | Unset):
+        reset_all_requests (bool | Unset):  Default: False.
+        reset_request_kinds (list[str] | None | Unset):
         role (None | Unset | UserUpdateBodyRoleType0):
     """
 
     password: None | str | Unset = UNSET
     requests: list[RequestAllowanceBody] | None | Unset = UNSET
+    reset_all_requests: bool | Unset = False
+    reset_request_kinds: list[str] | None | Unset = UNSET
     role: None | Unset | UserUpdateBodyRoleType0 = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -55,6 +59,17 @@ class UserUpdateBody:
         else:
             requests = self.requests
 
+        reset_all_requests = self.reset_all_requests
+
+        reset_request_kinds: list[str] | None | Unset
+        if isinstance(self.reset_request_kinds, Unset):
+            reset_request_kinds = UNSET
+        elif isinstance(self.reset_request_kinds, list):
+            reset_request_kinds = self.reset_request_kinds
+
+        else:
+            reset_request_kinds = self.reset_request_kinds
+
         role: None | str | Unset
         if isinstance(self.role, Unset):
             role = UNSET
@@ -70,6 +85,10 @@ class UserUpdateBody:
             field_dict["password"] = password
         if requests is not UNSET:
             field_dict["requests"] = requests
+        if reset_all_requests is not UNSET:
+            field_dict["reset_all_requests"] = reset_all_requests
+        if reset_request_kinds is not UNSET:
+            field_dict["reset_request_kinds"] = reset_request_kinds
         if role is not UNSET:
             field_dict["role"] = role
 
@@ -114,6 +133,27 @@ class UserUpdateBody:
 
         requests = _parse_requests(d.pop("requests", UNSET))
 
+        reset_all_requests = d.pop("reset_all_requests", UNSET)
+
+        def _parse_reset_request_kinds(data: object) -> list[str] | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, list):
+                    raise TypeError()
+                reset_request_kinds_type_0 = cast(list[str], data)
+
+                return reset_request_kinds_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(list[str] | None | Unset, data)
+
+        reset_request_kinds = _parse_reset_request_kinds(
+            d.pop("reset_request_kinds", UNSET)
+        )
+
         def _parse_role(data: object) -> None | Unset | UserUpdateBodyRoleType0:
             if data is None:
                 return data
@@ -134,6 +174,8 @@ class UserUpdateBody:
         user_update_body = cls(
             password=password,
             requests=requests,
+            reset_all_requests=reset_all_requests,
+            reset_request_kinds=reset_request_kinds,
             role=role,
         )
 

@@ -133,6 +133,7 @@ def test_every_request_route_refuses_while_off_after_permission_check(
         ("GET", "/api/v1/requests"): "requests.view",
         ("GET", "/api/v1/requests/defaults"): "library.manage",
         ("PUT", "/api/v1/requests/defaults"): "settings.manage",
+        ("PUT", "/api/v1/requests/default-allowances"): "settings.manage",
     }
 
     with running_host(tmp_path, monkeypatch) as host:

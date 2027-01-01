@@ -851,7 +851,7 @@ test('QuickInspect shows default add destinations prompt when defaults are unset
   ).toBeInTheDocument()
   expect(within(panel).getByRole('link', { name: 'Set default add destinations' })).toHaveAttribute(
     'href',
-    '/settings/general#requests',
+    '/settings/requests#destinations',
   )
   expect(within(panel).queryByRole('button', { name: 'Add movie' })).toBeNull()
   adminView.unmount()
