@@ -891,6 +891,38 @@ export const messageDescriptors = {
     id: 'profiles.domain.is',
     message: 'Quality type: {domain}',
   }),
+  'profiles.domain.title': defineMessage({
+    id: 'profiles.domain.title',
+    message: '{domain} profiles',
+  }),
+  'profiles.domain.video': defineMessage({
+    id: 'profiles.domain.video',
+    message: 'Video profiles',
+  }),
+  'profiles.domain.audiobook': defineMessage({
+    id: 'profiles.domain.audiobook',
+    message: 'Audio profiles',
+  }),
+  'profiles.add.domain': defineMessage({
+    id: 'profiles.add.domain',
+    message: 'Add a profile for {domain}',
+  }),
+  'formats.domain.title': defineMessage({
+    id: 'formats.domain.title',
+    message: '{domain} formats',
+  }),
+  'formats.domain.video': defineMessage({
+    id: 'formats.domain.video',
+    message: 'Video formats',
+  }),
+  'formats.domain.audiobook': defineMessage({
+    id: 'formats.domain.audiobook',
+    message: 'Audio formats',
+  }),
+  'formats.shared.title': defineMessage({
+    id: 'formats.shared.title',
+    message: 'Shared formats',
+  }),
   'profiles.definitions.caption.domain': defineMessage({
     id: 'profiles.definitions.caption.domain',
     message: '{domain} qualities',

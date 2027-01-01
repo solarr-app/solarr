@@ -14,7 +14,7 @@ import { profileStarts, startTerms } from './profile-starts'
 import { ReadState } from './read-state'
 import { comparableName } from './subject'
 import { WriteState } from './write-state'
-import { qualityDomainLabel } from '../i18n/host-words'
+import { domainProfilesTitle, qualityDomainLabel } from '../i18n/host-words'
 import { useTranslate, type Translate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
 import {
@@ -65,55 +65,67 @@ export function ProfilesPage() {
   const region = useRef<HTMLDivElement>(null)
   const held = useHeldRowFocus(region)
 
+  const loaded =
+    profiles.data === undefined ||
+    definitions.data === undefined ||
+    formats.data === undefined ||
+    kinds.data === undefined
+      ? undefined
+      : {
+          definitions: definitions.data,
+          formats: formats.data,
+          hiddenFormats: formats.hiddenKeys,
+          kinds: kinds.data,
+          profiles: profiles.data,
+        }
+  const domains = loaded === undefined ? [] : domainsOf(loaded.definitions)
+  const isGrouped = domains.length > 1
+
   return (
     <div className="grid gap-4">
       <div className="contents" ref={region} {...held}>
-        <Panel
-          actions={
-            canManage ? (
-              <Button
-                onPress={() => setEditing({ profile: null, source: null, start: null })}
-                variant="primary"
-              >
-                {t('profiles.add')}
-              </Button>
-            ) : undefined
-          }
-          description={t('profiles.description')}
-          title={t('profiles.title')}
-        >
-          <ReadState
-            data={
-              profiles.data === undefined ||
-              definitions.data === undefined ||
-              formats.data === undefined ||
-              kinds.data === undefined
-                ? undefined
-                : {
-                    definitions: definitions.data,
-                    formats: formats.data,
-                    hiddenFormats: formats.hiddenKeys,
-                    kinds: kinds.data,
-                    profiles: profiles.data,
-                  }
+        {isGrouped && loaded !== undefined ? (
+          <>
+            <p className="max-w-prose text-body-sm text-pretty text-fg-muted">
+              {t('profiles.description')}
+            </p>
+            <Profiles {...loaded} canManage={canManage} editing={editing} onEdit={setEditing} />
+          </>
+        ) : (
+          <Panel
+            actions={
+              canManage && loaded !== undefined ? (
+                <Button
+                  onPress={() => setEditing({ profile: null, source: null, start: null })}
+                  variant="primary"
+                >
+                  {t('profiles.add')}
+                </Button>
+              ) : undefined
             }
-            error={profiles.error ?? definitions.error ?? formats.error ?? kinds.error}
-            isPending={
-              profiles.isPending || definitions.isPending || formats.isPending || kinds.isPending
-            }
-            onRetry={() => {
-              void profiles.refetch()
-              void definitions.refetch()
-              void formats.refetch()
-              void kinds.refetch()
-            }}
-            subject={t('profiles.pending')}
+            description={t('profiles.description')}
+            title={t('profiles.title')}
           >
-            {(loaded) => (
-              <Profiles {...loaded} canManage={canManage} editing={editing} onEdit={setEditing} />
-            )}
-          </ReadState>
-        </Panel>
+            <ReadState
+              data={loaded}
+              error={profiles.error ?? definitions.error ?? formats.error ?? kinds.error}
+              isPending={
+                profiles.isPending || definitions.isPending || formats.isPending || kinds.isPending
+              }
+              onRetry={() => {
+                void profiles.refetch()
+                void definitions.refetch()
+                void formats.refetch()
+                void kinds.refetch()
+              }}
+              subject={t('profiles.pending')}
+            >
+              {(ready) => (
+                <Profiles {...ready} canManage={canManage} editing={editing} onEdit={setEditing} />
+              )}
+            </ReadState>
+          </Panel>
+        )}
       </div>
       <Disclosure
         hint={t('profiles.definitions.description')}
@@ -182,6 +194,13 @@ function definitionsForDomain(
   return definitions.filter((definition) => definition.domain === domain)
 }
 
+function profilesForDomain(
+  profiles: readonly QualityProfileRow[],
+  domain: string,
+): readonly QualityProfileRow[] {
+  return profiles.filter((profile) => profile.domain === domain)
+}
+
 function Profiles({
   canManage,
   definitions,
@@ -213,53 +232,87 @@ function Profiles({
     editing?.domain ??
     firstDomain
 
+  const renderProfilesList = (
+    rows: readonly QualityProfileRow[],
+    domain: string,
+    listLabel: string,
+  ) =>
+    rows.length === 0 ? (
+      <EmptyState
+        action={
+          canManage ? (
+            <StartingPoints
+              definitions={definitionsForDomain(definitions, domain)}
+              domain={domain}
+              onChoose={(start) => setEditing({ profile: null, source: null, start })}
+            />
+          ) : undefined
+        }
+        description={t('profiles.empty.description')}
+        title={t('profiles.empty')}
+      />
+    ) : (
+      <ul
+        aria-label={listLabel}
+        className="grid list-none gap-3 p-0 md:grid-cols-2 2xl:grid-cols-3"
+      >
+        {rows.map((row) => (
+          <ProfileCard
+            hiddenFormats={hiddenFormats}
+            actions={
+              canManage ? (
+                <ProfileActions
+                  isRemoving={remove.isPending && remove.variables === row.key}
+                  onClone={() => setEditing({ profile: null, source: row, start: null })}
+                  onEdit={() => setEditing({ profile: row, source: null, start: null })}
+                  onRemove={() => {
+                    setRemovedName(row.name)
+                    remove.mutate(row.key)
+                  }}
+                  row={row}
+                />
+              ) : null
+            }
+            definitions={definitionsForDomain(definitions, row.domain)}
+            // Each card sits inside its domain's panel when multiple domains are shown.
+            domain={null}
+            key={row.key}
+            row={row}
+          />
+        ))}
+      </ul>
+    )
+
   return (
     <>
-      {profiles.length === 0 ? (
-        <EmptyState
-          action={
-            canManage ? (
-              <StartingPoints
-                definitions={definitionsForDomain(definitions, firstDomain)}
-                domain={firstDomain}
-                onChoose={(start) => setEditing({ profile: null, source: null, start })}
-              />
-            ) : undefined
-          }
-          description={t('profiles.empty.description')}
-          title={t('profiles.empty')}
-        />
-      ) : (
-        <ul
-          aria-label={t('profiles.caption')}
-          className="grid list-none gap-3 p-0 md:grid-cols-2 2xl:grid-cols-3"
-        >
-          {profiles.map((row) => (
-            <ProfileCard
-              hiddenFormats={hiddenFormats}
-              actions={
-                canManage ? (
-                  <ProfileActions
-                    isRemoving={remove.isPending && remove.variables === row.key}
-                    onClone={() => setEditing({ profile: null, source: row, start: null })}
-                    onEdit={() => setEditing({ profile: row, source: null, start: null })}
-                    onRemove={() => {
-                      setRemovedName(row.name)
-                      remove.mutate(row.key)
-                    }}
-                    row={row}
-                  />
-                ) : null
-              }
-              definitions={definitionsForDomain(definitions, row.domain)}
-              // Said only where there is more than one to be.
-              domain={domains.length > 1 ? row.domain : null}
-              key={row.key}
-              row={row}
-            />
-          ))}
-        </ul>
-      )}
+      {domains.length > 1
+        ? domains.map((domain) => {
+            const title = domainProfilesTitle(t, domain)
+            return (
+              <Panel
+                actions={
+                  canManage ? (
+                    <Button
+                      aria-label={t('profiles.add.domain', {
+                        domain: qualityDomainLabel(t, domain),
+                      })}
+                      onPress={() =>
+                        setEditing({ domain, profile: null, source: null, start: null })
+                      }
+                      variant="primary"
+                    >
+                      {t('profiles.add')}
+                    </Button>
+                  ) : undefined
+                }
+                key={domain}
+                title={title}
+              >
+                {renderProfilesList(profilesForDomain(profiles, domain), domain, title)}
+              </Panel>
+            )
+          })
+        : renderProfilesList(profiles, firstDomain, t('profiles.caption'))}
       <WriteState
         error={remove.error}
         about={removedName}

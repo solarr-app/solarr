@@ -6,6 +6,7 @@ import type { MessageKey } from '../i18n/catalog'
 import { createI18n, type MessageValues } from '../i18n/i18n-context'
 import { sourceLocale } from '../i18n/locales'
 import { expectNoAccessibilityViolations } from '../test/axe'
+import { mediaKinds, mediaKindsWithoutAudiobooks } from '../test/media-kinds'
 import { renderApp } from '../test/render'
 import { FormatsPage } from './formats-page'
 
@@ -1468,5 +1469,156 @@ test('formats do not badge video-domain formats', async () => {
   await screen.findByTestId('format-import-report')
   expect(await sent(requests, 'POST', '/api/v1/custom-formats/translate')).toMatchObject({
     media_kinds: ['movie', 'tv'],
+  })
+})
+
+test('renders flat list when only one quality domain is enabled (audiobooks off)', async () => {
+  stubHost({
+    '/api/v1/custom-formats': json([hdBloat, remux]),
+    '/api/v1/media-kinds': json(mediaKindsWithoutAudiobooks),
+    '/api/v1/quality-profiles': json(profiles),
+  })
+
+  renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
+
+  expect((await screen.findByTestId('formats-list')).children).toHaveLength(2)
+  expect(screen.getByRole('heading', { name: label('formats.title') })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Video formats' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Audio formats' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Shared formats' })).not.toBeInTheDocument()
+})
+
+test('groups custom formats into Video formats, Audio formats, and Shared formats when audiobooks is enabled', async () => {
+  const videoFormat = {
+    ...hdBloat,
+    id: 1,
+    key: 'video-only',
+    media_kinds: ['movie', 'tv'],
+    name: 'HDR10',
+  }
+  const audioFormat = {
+    ...movieLq,
+    id: 2,
+    key: 'audio-only',
+    media_kinds: ['audiobook'],
+    name: 'Unabridged',
+  }
+  const bothFormat = {
+    ...movieLq,
+    id: 3,
+    key: 'both-domains',
+    media_kinds: ['movie', 'audiobook'],
+    name: 'Preferred Group',
+  }
+  const globalFormat = {
+    ...movieLq,
+    id: 4,
+    key: 'global-format',
+    media_kinds: [],
+    name: 'Global Rule',
+  }
+
+  stubHost({
+    '/api/v1/custom-formats': json([videoFormat, audioFormat, bothFormat, globalFormat]),
+    '/api/v1/media-kinds': json(mediaKinds),
+    '/api/v1/quality-profiles': json(profiles),
+  })
+
+  const { container } = renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
+
+  const videoPanel = await screen.findByRole('region', { name: 'Video formats' })
+  const audioPanel = screen.getByRole('region', { name: 'Audio formats' })
+  const sharedPanel = screen.getByRole('region', { name: 'Shared formats' })
+
+  expect(within(videoPanel).getByTestId('format-video-only')).toBeInTheDocument()
+  expect(within(videoPanel).queryByTestId('format-audio-only')).not.toBeInTheDocument()
+  expect(within(videoPanel).queryByTestId('format-both-domains')).not.toBeInTheDocument()
+
+  expect(within(audioPanel).getByTestId('format-audio-only')).toBeInTheDocument()
+  expect(within(audioPanel).queryByTestId('format-video-only')).not.toBeInTheDocument()
+
+  expect(within(sharedPanel).getByTestId('format-both-domains')).toBeInTheDocument()
+  expect(within(sharedPanel).getByTestId('format-global-format')).toBeInTheDocument()
+  expect(within(sharedPanel).queryByTestId('format-video-only')).not.toBeInTheDocument()
+  expect(within(sharedPanel).queryByTestId('format-audio-only')).not.toBeInTheDocument()
+
+  await expectNoAccessibilityViolations(container)
+})
+
+test('omits Shared formats panel when no format spans both domains', async () => {
+  const videoFormat = {
+    ...hdBloat,
+    id: 1,
+    key: 'video-only',
+    media_kinds: ['movie', 'tv'],
+    name: 'HDR10',
+  }
+  const audioFormat = {
+    ...movieLq,
+    id: 2,
+    key: 'audio-only',
+    media_kinds: ['audiobook'],
+    name: 'Unabridged',
+  }
+
+  stubHost({
+    '/api/v1/custom-formats': json([videoFormat, audioFormat]),
+    '/api/v1/media-kinds': json(mediaKinds),
+    '/api/v1/quality-profiles': json(profiles),
+  })
+
+  renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
+
+  const videoPanel = await screen.findByRole('region', { name: 'Video formats' })
+  const audioPanel = screen.getByRole('region', { name: 'Audio formats' })
+
+  expect(within(videoPanel).getByTestId('format-video-only')).toBeInTheDocument()
+  expect(within(audioPanel).getByTestId('format-audio-only')).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Shared formats' })).not.toBeInTheDocument()
+})
+
+test('preserves disabled audiobook scope member when editing a shared format while audiobooks is switched off', async () => {
+  const sharedFormat = {
+    ...hdBloat,
+    id: 1,
+    key: 'shared-format',
+    media_kinds: ['movie', 'tv', 'audiobook'],
+    name: 'Shared Rule',
+  }
+  const { requests } = stubHost({
+    '/api/v1/custom-formats': json([sharedFormat]),
+    '/api/v1/custom-formats/shared-format': json({
+      ...sharedFormat,
+      media_kinds: ['movie', 'audiobook'],
+      name: 'Shared Rule v2',
+    }),
+    '/api/v1/media-kinds': json(mediaKindsWithoutAudiobooks),
+    '/api/v1/quality-profiles': json(profiles),
+  })
+  const user = userEvent.setup()
+
+  renderApp(<FormatsPage />, { initialPath: '/settings/formats' })
+
+  expect(await screen.findByTestId('format-shared-format')).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Shared formats' })).not.toBeInTheDocument()
+
+  await user.click(
+    screen.getByRole('button', { name: label('formats.edit.label', { name: 'Shared Rule' }) }),
+  )
+  const fields = within(await screen.findByTestId('format-media-kinds'))
+  expect(fields.queryByRole('checkbox', { name: 'Audiobooks' })).not.toBeInTheDocument()
+  const name = screen.getByLabelText(label('formats.name'), { exact: false })
+  await user.clear(name)
+  await user.type(name, 'Shared Rule v2')
+  await user.click(fields.getByRole('checkbox', { name: label('mediaKind.tv') }))
+  await user.click(screen.getByRole('button', { name: label('formats.save') }))
+
+  expect(
+    await screen.findByText(label('formats.saved', { name: 'Shared Rule v2' })),
+  ).toBeInTheDocument()
+  expect(await sent(requests, 'PUT', '/api/v1/custom-formats/shared-format')).toMatchObject({
+    key: 'shared-format',
+    media_kinds: ['movie', 'audiobook'],
+    name: 'Shared Rule v2',
   })
 })

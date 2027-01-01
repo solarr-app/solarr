@@ -115,7 +115,11 @@ test('profiles of a kind that is on are listed with a type picker', async () => 
   renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
 
   expect(await screen.findByText('Spoken')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Add a profile' }))
+  await userEvent.click(
+    within(screen.getByRole('region', { name: 'Video profiles' })).getByRole('button', {
+      name: /Add a profile/,
+    }),
+  )
   const dialog = within(await screen.findByRole('dialog', { name: 'New profile' }))
   expect(dialog.getByRole('button', { name: /Quality type/ })).toBeInTheDocument()
 })
