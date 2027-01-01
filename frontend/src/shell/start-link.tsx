@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { DOMAttributes, Ref } from 'react'
 
-import { sessionQuery } from '../api/queries'
+import { resolvedStartPage, sessionQuery } from '../api/queries'
 import { localIsoDate } from '../routing/search'
 import {
   acquisitionSearchDefaults,
@@ -15,6 +15,12 @@ import { usePermission } from './permissions'
 type StartLinkProps = Omit<DOMAttributes<HTMLAnchorElement>, 'onClick'> & {
   className: string
   onClick: (() => void) | undefined
+  /**
+   * Always land inside the operator shell (falling back to Library when the
+   * reader's start page is Requests), so the Admin return link in RequestsShell
+   * always leaves Requests.
+   */
+  operatorOnly?: boolean | undefined
   ref?: Ref<HTMLAnchorElement>
 }
 
@@ -23,14 +29,15 @@ type StartLinkProps = Omit<DOMAttributes<HTMLAnchorElement>, 'onClick'> & {
  * another on Preferences; a Requester's is their requests. Linked directly rather than through `/`, which would
  * only redirect, and asking no question so each page opens as remembered.
  */
-export function StartLink({ onClick, ...passed }: StartLinkProps) {
+export function StartLink({ onClick, operatorOnly = false, ...passed }: StartLinkProps) {
   // React Aria's handlers are typed for any element; the link is an anchor.
   const anchor = passed as object
   const session = useQuery(sessionQuery()).data
   if (usePermission('requests.own')) {
     return <Link {...anchor} onClick={onClick} to="/requests" />
   }
-  const start = session?.preferences?.startPage ?? 'library'
+  const chosen = session === undefined ? 'library' : resolvedStartPage(session)
+  const start = operatorOnly && chosen === 'requests' ? 'library' : chosen
   switch (start) {
     case 'wanted':
       return <Link {...anchor} onClick={onClick} search={wantedSearchDefaults} to="/wanted" />
@@ -45,6 +52,8 @@ export function StartLink({ onClick, ...passed }: StartLinkProps) {
       )
     case 'queue':
       return <Link {...anchor} onClick={onClick} search={acquisitionSearchDefaults} to="/queue" />
+    case 'requests':
+      return <Link {...anchor} onClick={onClick} to="/requests" />
     case 'library':
       return <Link {...anchor} onClick={onClick} search={librarySearchDefaults} to="/library" />
   }

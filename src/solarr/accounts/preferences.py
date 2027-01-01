@@ -166,7 +166,7 @@ SortDirection = Literal["asc", "desc"]
 #: Rows per page a paged list offers; the host's reads cap at 200.
 PageSize = Literal[10, 25, 50, 100, 200]
 #: Where `/`, the brand link and signing in land.
-StartPage = Literal["library", "wanted", "calendar", "queue"]
+StartPage = Literal["library", "wanted", "calendar", "queue", "requests"]
 #: How many days the calendar's agenda shows from its first.
 AgendaDays = Literal[7, 14, 30]
 #: The day a week opens on, 1 (Monday) through 7 (Sunday), as `Intl.Locale`

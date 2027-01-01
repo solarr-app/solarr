@@ -2,15 +2,25 @@ import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, redirect, useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
 
-import { isRequester, sessionKey, sessionQuery, type Session, type StartPage } from '../api/queries'
+import {
+  isRequester,
+  resolvedStartPage,
+  sessionKey,
+  sessionQuery,
+  type Session,
+  type StartPage,
+} from '../api/queries'
 import { isLocaleTag, type LocaleTag } from '../i18n/locales'
 import { librarySearchDefaults } from '../routing/state'
 
 /** Where each start page a reader may choose lives. */
-const startPaths: Readonly<Record<StartPage, '/library' | '/wanted' | '/calendar' | '/queue'>> = {
+const startPaths: Readonly<
+  Record<StartPage, '/library' | '/wanted' | '/calendar' | '/queue' | '/requests'>
+> = {
   calendar: '/calendar',
   library: '/library',
   queue: '/queue',
+  requests: '/requests',
   wanted: '/wanted',
 }
 
@@ -38,7 +48,7 @@ export const Route = createFileRoute('/')({
     if (isRequester(session)) {
       throw redirect({ href: `/requests${localeQuery(search.locale)}`, replace: true })
     }
-    const start = session.preferences?.startPage ?? 'library'
+    const start = resolvedStartPage(session)
     if (start === 'library') {
       throw redirect({
         replace: true,

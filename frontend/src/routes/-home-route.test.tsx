@@ -86,6 +86,43 @@ test('the root opens the start page the reader chose, keeping a shared locale', 
   expect(thrown).toMatchObject({ options: { href: '/calendar?locale=en-XA', replace: true } })
 })
 
+test('the root opens Requests when chosen by an admin with requests enabled, else falls back to Library', async () => {
+  const beforeLoad = IndexRoute.options.beforeLoad
+  if (beforeLoad === undefined) throw new Error('the root route redirects nowhere')
+
+  const enabledAdmin = {
+    ...sessionFor('admin'),
+    preferences: { libraryLayout: null, startPage: 'requests' as const },
+    requestsEnabled: true,
+  }
+  const toRequests = await thrownBy(() =>
+    beforeLoad({
+      context: { queryClient: { getQueryData: () => enabledAdmin } },
+      search: { locale: 'en-XA' },
+    } as never),
+  )
+  expect(isRedirect(toRequests)).toBe(true)
+  expect(toRequests).toMatchObject({ options: { href: '/requests?locale=en-XA', replace: true } })
+
+  for (const fallbackSession of [
+    { ...enabledAdmin, requestsEnabled: false },
+    {
+      ...sessionFor('viewer'),
+      preferences: { libraryLayout: null, startPage: 'requests' as const },
+      requestsEnabled: true,
+    },
+  ]) {
+    const toLibrary = await thrownBy(() =>
+      beforeLoad({
+        context: { queryClient: { getQueryData: () => fallbackSession } },
+        search: {},
+      } as never),
+    )
+    expect(isRedirect(toLibrary)).toBe(true)
+    expect(toLibrary).toMatchObject({ options: { replace: true, to: '/library' } })
+  }
+})
+
 test('a shared pseudo-locale link to the root keeps its locale in the library', async () => {
   const { beforeLoad, validateSearch } = IndexRoute.options
   if (beforeLoad === undefined || typeof validateSearch !== 'function') {

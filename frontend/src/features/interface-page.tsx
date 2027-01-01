@@ -1,5 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
+
 import { useInterfacePreferences, useSavePreferences } from '../api/preferences'
 import {
+  canOpenRequests,
+  sessionQuery,
   type InterfacePreferences,
   type MutableNotice,
   type StartPage,
@@ -19,6 +23,7 @@ const startPageKeys: Readonly<Record<StartPage, MessageKey>> = {
   wanted: 'nav.wanted',
   calendar: 'nav.calendar',
   queue: 'nav.queue',
+  requests: 'nav.requests',
 }
 
 const startPages = Object.keys(startPageKeys) as StartPage[]
@@ -69,6 +74,13 @@ export function InterfacePage() {
 function StartPageChoice({ preferences }: Readonly<{ preferences: InterfacePreferences }>) {
   const t = useTranslate()
   const save = useSavePreferences()
+  const session = useQuery(sessionQuery()).data
+  const requestsAvailable = session !== undefined && canOpenRequests(session)
+  const availablePages = requestsAvailable
+    ? startPages
+    : startPages.filter((page) => page !== 'requests')
+  const chosen = preferences.startPage ?? 'library'
+  const value = chosen === 'requests' && !requestsAvailable ? 'library' : chosen
   return (
     <div className="grid max-w-md gap-2">
       <Select
@@ -77,8 +89,8 @@ function StartPageChoice({ preferences }: Readonly<{ preferences: InterfacePrefe
         isPending={save.isPending}
         label={t('interface.startPage')}
         onChange={(page: StartPage) => save.mutate({ startPage: page === 'library' ? null : page })}
-        options={startPages.map((page) => ({ id: page, label: t(startPageKeys[page]) }))}
-        value={preferences.startPage ?? 'library'}
+        options={availablePages.map((page) => ({ id: page, label: t(startPageKeys[page]) }))}
+        value={value}
       />
       <WriteState
         error={save.error}

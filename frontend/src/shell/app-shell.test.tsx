@@ -1069,6 +1069,36 @@ test('the brand leads to the start page the reader chose', async () => {
   expect(new URL(home.getAttribute('href') ?? '', 'http://solarr.invalid').pathname).toBe('/wanted')
 })
 
+test('the brand leads to Requests when chosen and available, otherwise falls back to Library', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  const enabled = renderApp(shell(), {
+    initialPath: '/queue',
+    session: {
+      ...sessionFor('admin'),
+      preferences: { libraryLayout: null, startPage: 'requests' },
+      requestsEnabled: true,
+    },
+  })
+  const toRequests = await screen.findByRole('link', { name: 'Solarr' })
+  expect(new URL(toRequests.getAttribute('href') ?? '', 'http://solarr.invalid').pathname).toBe(
+    '/requests',
+  )
+  enabled.unmount()
+
+  renderApp(shell(), {
+    initialPath: '/queue',
+    session: {
+      ...sessionFor('admin'),
+      preferences: { libraryLayout: null, startPage: 'requests' },
+      requestsEnabled: false,
+    },
+  })
+  const toLibrary = await screen.findByRole('link', { name: 'Solarr' })
+  expect(new URL(toLibrary.getAttribute('href') ?? '', 'http://solarr.invalid').pathname).toBe(
+    '/library',
+  )
+})
+
 test('in the folded rail the mark alone names the way home, by keyboard too', async () => {
   setMedia({ [wideLayoutQuery]: true })
   localStorage.setItem(sidebarStorageKey, 'collapsed')

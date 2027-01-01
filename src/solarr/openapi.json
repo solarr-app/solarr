@@ -12885,7 +12885,8 @@
                   "library",
                   "wanted",
                   "calendar",
-                  "queue"
+                  "queue",
+                  "requests"
                 ],
                 "type": "string"
               },

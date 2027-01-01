@@ -7536,7 +7536,7 @@ export type ShellPreferencesModel = {
     /**
      * Start Page
      */
-    start_page?: 'library' | 'wanted' | 'calendar' | 'queue' | null;
+    start_page?: 'library' | 'wanted' | 'calendar' | 'queue' | 'requests' | null;
 };
 
 /**
