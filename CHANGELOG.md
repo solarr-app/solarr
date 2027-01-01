@@ -5,6 +5,35 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.18.0b1] - 2027-01-01
+
+### Added
+
+- **Discover** (`/discover`) now supports unified operator intake for Admins and Editors: unheld titles open a compact Add modal pre-filled with configured **Default add destinations** (root folder, domain-filtered quality profile, movie minimum availability, or series numbering), held unmonitored titles add in one click even when defaults are unset, and held titles show **Open in Library**.
+- Discovery cards, search results, and spotlight slides now display live local library status overlays for Admins, Editors, and Viewers via chunked batch resolution (`POST /api/v1/library/resolve/batch`). Requesters never call library resolution endpoints.
+- Operators can now browse **Discover** across enabled media types without requiring household defaults to be set first: Viewers browse read-only (no request button or weekly quota), Editors can submit and view/remove their own requests, and Admins keep full access.
+- **Preferences → Start page** now offers **Automatic** (lands on **Discover** once local setup is complete, or **Library** before setup finishes) alongside explicit **Discover** and **Library** choices, and universal search (`Ctrl`/`Cmd+K`) finds Preferences by searching for "start page" or "starting page". Existing `version: 1` preferences upgrade automatically to `version: 2`, rewriting a saved `requests` start page to `discover`.
+- Library view options (poster facts, list facts, and table columns) are now remembered separately per media type, and audiobooks include **Author**, **Narrator**, and **Duration** fields and sort options.
+- Added `GET /api/v1/library/resolve`, `POST /api/v1/library/resolve/batch`, and the `solarr library resolve` CLI command (`--media-kind`, `--namespace`, `--value`). `POST /api/v1/requests` accepts optional operator-only override fields (`root_folder`, `profile`, `minimum_availability`, `numbering`; refused with `403` for Requesters), and `GET /api/v1/requests/defaults` is now readable by Editors as well as Admins.
+- For unclear usenet audiobook releases, Solarr reads the release's NFO (`t=getnfo`, falling back to `t=info`) to check explicitly labeled narrator, running time, abridgement, and ASIN metadata before grabbing. Requests are cached, rate-limited, skipped for indexers that do not support them, and never block searches when a lookup fails.
+
+### Changed
+
+- **Breaking:** Bare `/requests` now opens the requests list (**My requests** for Requesters and Editors, **Requests** for Admins), while `/discover` is the discovery home. Title and person pages moved to `/discover/{kind}/{namespace}/{value}` and `/discover/people/{namespace}/{value}`. Legacy `/requests?tab=discover` links and `/requests` links carrying discovery query parameters (`kind`, `query`, `feed`, `hideAvailable`) redirect automatically to `/discover`; update bookmarks that expected bare `/requests` to open discovery.
+- The standalone **Add** entry has been retired from the Manage sidebar. Existing `/add` links and bookmarks redirect (`replace`) to `/discover` while preserving `kind` and `query` for Admins, Editors, and Viewers; Requesters visiting `/add` continue to receive `404`. The Command Palette stays available inside the Manage console using the shared Add modal, and its fallback search action — along with empty-library and Library-tab add links — now opens `/discover`.
+- The **Requests (beta)** toggle in **Settings → General** is now labeled **Household requests** and gates Requester accounts, automatic external Requester sign-in, and weekly limits only. Admins, Editors, and Viewers can always browse **Discover** (`/discover`), and Admins and Editors keep `/requests` open even when Household requests is switched off. The destination panel is now labeled **Default add destinations** and stays visible regardless of the toggle.
+- The Frontend header now shows a clean **Solarr** brand mark with no `[Requests]` pill. Operators switch between **Discover** (in the Manage sidebar and phone drawer) and **Manage** (in the Frontend top bar and phone drawer), and clicking a title row in Admin's `/requests` list stays in the Frontend on `/discover/...` with a secondary **Library** link on held titles.
+- Both **Discover** and **Library** now use single-select underline tabs (**Movies**, **TV**, and **Audiobooks** when enabled) without an "All" option, keeping the active media type visible on desktop and mobile. On phones, **Hide available** is now a direct toggle beside the Discover search box; **My requests** and **Requests** keep an "All" option as a simple single-select filter.
+- The Discover spotlight now highlights one unique title from each discovery feed (Trending, Coming soon, Top rated, and Popular) rather than repeating Trending cards, prefers titles not yet available or requested, labels each slide with its feed, adds smooth pauseable 8-second auto-rotation (pausing on hover, focus, hidden tabs, and reduced motion), and navigates **View details** directly to the title's full page while preserving back-link state.
+- **Settings → Quality profiles** and **Custom formats** now group entries by media domain (**Video profiles** / **Audio profiles**, and **Video formats** / **Shared formats** / **Audio formats**) when more than one quality domain is enabled on the host.
+- Square cover artwork (`1:1`) is now preserved across Library, title pages, and Discover/Requests surfaces for media types that use square covers (such as audiobooks), while movies and TV continue to render as `2:3` posters.
+
+### Fixed
+
+- When `ffprobe` exits non-zero without stderr at `-v error` (for example, older FFmpeg builds that report unsupported codecs only at warning level), Solarr retries once at `-v warning` to surface the real diagnostic message instead of only `ffprobe exited 1`.
+- Repeated pre-import `ffprobe` failures on an unchanged file now back off exponentially instead of re-probing and logging a warning every minute, while retrying immediately if the file or `ffprobe` changes and keeping the held status visible in the queue.
+- Disconnecting from `/api/v1/events` while events or keepalives are in flight no longer logs an unhandled `ExceptionGroup` (`anyio.BrokenResourceError`) or leaks the change-feed subscription.
+
 ## [0.17.1] - 2026-12-31
 
 ### Fixed
