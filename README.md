@@ -46,7 +46,7 @@ breaking ones. Read the [known limitations](#known-limitations) before you switc
 ```bash
 git clone https://github.com/solarr-app/solarr
 cd solarr
-git checkout "$(git describe --tags --abbrev=0 --match 'v[0-9]*' origin/main)"   # the newest release
+git checkout "$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*[a-z]*' origin/main)"   # the newest stable release
 docker compose up --build -d
 docker compose logs solarr      # shows the setup code
 ```
