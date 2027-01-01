@@ -12,6 +12,8 @@ import {
   toCleanupScan,
   toCustomFormat,
   toHistoryRow,
+  toLibraryResolve,
+  toLibraryResolveBatch,
   toLibraryRow,
   toListedRequest,
   toMediaKind,
@@ -46,9 +48,12 @@ import {
   type CleanupScan,
   type CustomFormatRow,
   type HistoryRow,
+  type LibraryResolve,
+  type LibraryResolveBatchEntry,
   type LibraryRow,
   type ListedRequest,
   type MediaKindRow,
+  type OperatorTarget,
   type OwnRequest,
   type PageEnvelope,
   type PluginInstanceRow,
@@ -114,6 +119,8 @@ import {
   readQueue,
   listTargetItemDescriptions,
   readTarget,
+  resolveLibraryBatch,
+  resolveLibraryTitle,
   listQualitySizes,
   listTags,
   pollQuickConnect as pollQuickConnectRequest,
@@ -1520,3 +1527,79 @@ export const requestsEnabledQuery = () =>
     queryFn: async (): Promise<boolean> => (await readRequestsEnabled(reading())).data.enabled,
     staleTime: Infinity,
   })
+
+export const libraryResolveKey = ['library-resolve'] as const
+
+export const libraryResolveBatchKey = ['library-resolve', 'batch'] as const
+
+export async function readLibraryResolve(
+  kind: string,
+  namespace: string,
+  value: string,
+  signal?: AbortSignal,
+): Promise<LibraryResolve> {
+  const result = await resolveLibraryTitle({
+    ...reading(),
+    query: { kind, namespace, value },
+    ...(signal === undefined ? {} : { signal }),
+  })
+  return toLibraryResolve(result.data)
+}
+
+export async function readLibraryResolveBatch(
+  items: readonly LibraryResolveBatchEntry[],
+  signal?: AbortSignal,
+): Promise<readonly OperatorTarget[]> {
+  if (items.length === 0) return []
+  const result = await resolveLibraryBatch({
+    ...reading(),
+    body: {
+      items: items.map((item) => ({
+        kind: item.kind,
+        namespace: item.namespace,
+        value: item.value,
+      })),
+    },
+    ...(signal === undefined ? {} : { signal }),
+  })
+  return toLibraryResolveBatch(result.data)
+}
+
+function canonicalResolveBatchItems(
+  items: readonly LibraryResolveBatchEntry[],
+): readonly LibraryResolveBatchEntry[] {
+  const unique = new Map<string, LibraryResolveBatchEntry>()
+  for (const item of items) {
+    unique.set(JSON.stringify([item.kind, item.namespace, item.value]), {
+      kind: item.kind,
+      namespace: item.namespace,
+      value: item.value,
+    })
+  }
+  return [...unique.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([, entry]) => entry)
+}
+
+/** Resolve one external identifier to native identity, held target, and refusals (`library.read`). */
+export const libraryResolveQuery = (kind: string, namespace: string, value: string) =>
+  queryOptions({
+    meta: { routeProgress: false },
+    queryFn: ({ signal }) => readLibraryResolve(kind, namespace, value, signal),
+    queryKey: [...libraryResolveKey, 'single', kind, namespace, value] as const,
+    retry: false,
+    staleTime: 30_000,
+  })
+
+/** Match up to 50 external identifiers locally with zero outbound provider calls (`library.read`). */
+export const libraryResolveBatchQuery = (items: readonly LibraryResolveBatchEntry[]) => {
+  const canonical = canonicalResolveBatchItems(items)
+  return queryOptions({
+    enabled: canonical.length > 0,
+    meta: { routeProgress: false },
+    queryFn: ({ signal }) => readLibraryResolveBatch(canonical, signal),
+    queryKey: [...libraryResolveBatchKey, canonical] as const,
+    retry: false,
+    staleTime: 30_000,
+  })
+}

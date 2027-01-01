@@ -14,7 +14,7 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 import { hostBaseUrl } from './deployment'
 import { codedRefusal, installHostErrors, retryTransient } from './host-error'
 import { changeQueryKeys } from './live'
-import { requestsEnabledKey, sessionKey } from './queries'
+import { libraryResolveKey, requestsEnabledKey, sessionKey } from './queries'
 
 import { recordSubmittedSearch } from './submitted-searches'
 import { providerOperations, type ProviderKind } from './providers'
@@ -356,6 +356,7 @@ export function useAddTarget(): UseMutationResult<AddedTarget, Error, AddTargetI
             },
       )
       invalidateTarget(queryClient, added)
+      void queryClient.invalidateQueries({ queryKey: libraryResolveKey })
     },
     retry: retryTransient,
   })
@@ -738,6 +739,7 @@ export function useStartSearchOperations(): UseMutationResult<
     onSettled: (_operations, _error, { key, owner }) => {
       invalidateAcquisition(queryClient, { key, owner })
       void queryClient.invalidateQueries({ queryKey: ['search-operations'] })
+      void queryClient.invalidateQueries({ queryKey: libraryResolveKey })
     },
     retry: false,
   })
@@ -2019,10 +2021,15 @@ export type TitleRequestInput = {
   namespace: string
   value: string
   parts: readonly string[]
+  rootFolder?: string | undefined
+  profile?: string | undefined
+  minimumAvailability?: string | undefined
+  numbering?: string | undefined
 }
 
 /**
- * Ask for a movie, audiobook or one or more TV seasons as a Requester.
+ * Ask for a movie, audiobook or one or more TV seasons as a Requester, or add
+ * with optional destination/option overrides as an operator.
  *
  * On `already_available` (a stale page), the title read is invalidated so the
  * page refreshes to show what is already there.
@@ -2043,12 +2050,19 @@ export function useRequestTitle(): UseMutationResult<
             namespace: input.namespace,
             parts: [...input.parts],
             value: input.value,
+            ...(input.rootFolder === undefined ? {} : { root_folder: input.rootFolder }),
+            ...(input.profile === undefined ? {} : { profile: input.profile }),
+            ...(input.minimumAvailability === undefined
+              ? {}
+              : { minimum_availability: input.minimumAvailability }),
+            ...(input.numbering === undefined ? {} : { numbering: input.numbering }),
           },
         })
       ).data.map(toOwnRequest),
     onError: (error) => {
       if (codedRefusal(error, 'already_available') !== null) {
         void queryClient.invalidateQueries({ queryKey: ['requests'] })
+        void queryClient.invalidateQueries({ queryKey: libraryResolveKey })
       }
     },
     onSuccess: (created, input) => {
@@ -2070,6 +2084,7 @@ export function useRequestTitle(): UseMutationResult<
         return [...byId.values()]
       })
       void queryClient.invalidateQueries({ queryKey: ['requests'] })
+      void queryClient.invalidateQueries({ queryKey: libraryResolveKey })
     },
     retry: false,
   })
@@ -2090,6 +2105,7 @@ export function useRemoveRequest(): UseMutationResult<void, Error, number> {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['requests'] })
+      void queryClient.invalidateQueries({ queryKey: libraryResolveKey })
     },
     retry: false,
   })

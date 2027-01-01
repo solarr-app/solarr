@@ -5767,6 +5767,192 @@
         "title": "LibraryRemovalTitleResponse",
         "type": "object"
       },
+      "LibraryResolveBatchBody": {
+        "additionalProperties": false,
+        "description": "Bounded local-only batch lookup of external identifiers.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryResolveBatchItem"
+            },
+            "maxItems": 50,
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "LibraryResolveBatchBody",
+        "type": "object"
+      },
+      "LibraryResolveBatchItem": {
+        "additionalProperties": false,
+        "description": "One external identifier to match locally against the library.",
+        "properties": {
+          "kind": {
+            "maxLength": 32,
+            "title": "Kind",
+            "type": "string"
+          },
+          "namespace": {
+            "maxLength": 64,
+            "title": "Namespace",
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 256,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "namespace",
+          "value"
+        ],
+        "title": "LibraryResolveBatchItem",
+        "type": "object"
+      },
+      "LibraryResolveBatchMatchResponse": {
+        "description": "One unambiguous local library match and its operator status.",
+        "properties": {
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "items": {
+            "title": "Items",
+            "type": "integer"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "namespace": {
+            "title": "Namespace",
+            "type": "string"
+          },
+          "so_far": {
+            "title": "So Far",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "removing",
+              "downloading",
+              "searching",
+              "partly_available",
+              "available",
+              "monitored",
+              "unmonitored"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "namespace",
+          "value",
+          "target",
+          "status",
+          "so_far",
+          "files",
+          "items"
+        ],
+        "title": "LibraryResolveBatchMatchResponse",
+        "type": "object"
+      },
+      "LibraryResolveBatchResponse": {
+        "description": "Matches found locally with zero outbound provider calls.",
+        "properties": {
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/LibraryResolveBatchMatchResponse"
+            },
+            "title": "Matches",
+            "type": "array"
+          }
+        },
+        "required": [
+          "matches"
+        ],
+        "title": "LibraryResolveBatchResponse",
+        "type": "object"
+      },
+      "LibraryResolveResponse": {
+        "description": "Operator identity resolution for one external identifier.",
+        "properties": {
+          "addable": {
+            "title": "Addable",
+            "type": "boolean"
+          },
+          "native": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetadataIdentifierResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "refused_parts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Refused Parts",
+            "type": "array"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unbridged",
+                  "ambiguous",
+                  "removing",
+                  "kind_off",
+                  "refused"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          }
+        },
+        "required": [
+          "target",
+          "native",
+          "addable",
+          "unavailable_reason",
+          "refused_parts"
+        ],
+        "title": "LibraryResolveResponse",
+        "type": "object"
+      },
       "LibraryRowResponse": {
         "description": "One combined-library row: identity, kind, monitoring and its counts.\n\n``kind`` is the media type's own presentation word, so a client facets on\nwhat the host said rather than on a list it hard-codes.",
         "properties": {
@@ -14043,17 +14229,41 @@
       },
       "TitleRequestBody": {
         "additionalProperties": false,
-        "description": "One title to ask for, by a source's id; ``parts`` for a divided one.",
+        "description": "One title to ask for, by a source's id; ``parts`` for a divided one.\n\nPlacement and add-time override fields are accepted from operators only\nand refused with 403 for requesters.",
         "properties": {
           "kind": {
             "maxLength": 32,
             "title": "Kind",
             "type": "string"
           },
+          "minimum_availability": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Availability"
+          },
           "namespace": {
             "maxLength": 64,
             "title": "Namespace",
             "type": "string"
+          },
+          "numbering": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numbering"
           },
           "parts": {
             "items": {
@@ -14063,6 +14273,30 @@
             "maxItems": 100,
             "title": "Parts",
             "type": "array"
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile"
+          },
+          "root_folder": {
+            "anyOf": [
+              {
+                "maxLength": 1024,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Root Folder"
           },
           "value": {
             "maxLength": 256,
@@ -21323,6 +21557,216 @@
           }
         ],
         "summary": "Bulk Remove Library Targets"
+      }
+    },
+    "/api/v1/library/resolve": {
+      "get": {
+        "description": "Resolve one external identifier to native identity, held target, and refusals.",
+        "operationId": "resolveLibraryTitle",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "maxLength": 32,
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "namespace",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "title": "Namespace",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "value",
+            "required": true,
+            "schema": {
+              "maxLength": 256,
+              "title": "Value",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryResolveResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nothing the request names is held."
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The request conflicts with what the host holds."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Resolve Library Title"
+      }
+    },
+    "/api/v1/library/resolve/batch": {
+      "post": {
+        "description": "Match up to 50 external identifiers locally with zero outbound provider calls.",
+        "operationId": "resolveLibraryBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryResolveBatchBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryResolveBatchResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The body is over the host's limit."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Resolve Library Batch"
       }
     },
     "/api/v1/library/{owner}/{key}": {

@@ -31,6 +31,9 @@ import type {
   ItemFileResponse,
   ItemGroupResponse,
   ItemRowResponse,
+  LibraryResolveBatchMatchResponse,
+  LibraryResolveBatchResponse,
+  LibraryResolveResponse,
   LibraryRowResponse,
   ListedRequestResponse,
   MediaKindResponse,
@@ -2001,4 +2004,64 @@ export function toRequestDefaults(row: RequestDefaultsResponse): RequestDefaults
       variant: one.variant,
     })),
   }
+}
+
+export type OperatorTargetStatus = LibraryResolveBatchMatchResponse['status']
+
+export type UnavailableReason = NonNullable<LibraryResolveResponse['unavailable_reason']>
+
+/** One unambiguous local library match and its live operator status. */
+export type OperatorTarget = {
+  kind: MediaKind
+  namespace: string
+  value: string
+  target: string
+  status: OperatorTargetStatus
+  soFar: boolean
+  files: number
+  items: number
+}
+
+/** Operator identity resolution for one external identifier. */
+export type LibraryResolve = {
+  target: string | null
+  native: MetadataIdentifier | null
+  addable: boolean
+  unavailableReason: UnavailableReason | null
+  refusedParts: readonly string[]
+}
+
+/** One external identifier sent to the bounded local batch resolver. */
+export type LibraryResolveBatchEntry = {
+  kind: string
+  namespace: string
+  value: string
+}
+
+export function toLibraryResolve(row: LibraryResolveResponse): LibraryResolve {
+  return {
+    addable: row.addable,
+    native:
+      row.native === null ? null : { namespace: row.native.namespace, value: row.native.value },
+    refusedParts: [...row.refused_parts],
+    target: row.target,
+    unavailableReason: row.unavailable_reason,
+  }
+}
+
+export function toOperatorTarget(row: LibraryResolveBatchMatchResponse): OperatorTarget {
+  return {
+    files: row.files,
+    items: row.items,
+    kind: row.kind,
+    namespace: row.namespace,
+    soFar: row.so_far,
+    status: row.status,
+    target: row.target,
+    value: row.value,
+  }
+}
+
+export function toLibraryResolveBatch(row: LibraryResolveBatchResponse): readonly OperatorTarget[] {
+  return row.matches.map(toOperatorTarget)
 }
