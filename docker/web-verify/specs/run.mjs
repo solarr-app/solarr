@@ -3611,9 +3611,11 @@ async function rememberedViews(page) {
  */
 async function libraryOptions(page) {
   const overflows = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
-  const views = async () =>
-    (await page.evaluate(async () => (await fetch('/api/v1/session')).json())).preferences
-      ?.library?.views
+  const views = async () => {
+    const library = (await page.evaluate(async () => (await fetch('/api/v1/session')).json()))
+      .preferences?.library
+    return library?.views_by_kind?.movie ?? library?.views
+  }
   const unfold = async () => {
     const filters = page.getByRole('button', { name: 'Filters', exact: true })
     await page.getByRole('heading', { level: 1 }).first().waitFor()

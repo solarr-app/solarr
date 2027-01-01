@@ -467,6 +467,9 @@ def test_a_declared_response_still_carries_every_field_it_did(tmp_path: Path) ->
         "release",
         "last_aired",
         "rating",
+        "author",
+        "narrator",
+        "runtime_minutes",
     }
     assert folders.json() == []
     assert set(profiles.json()[0]) == {

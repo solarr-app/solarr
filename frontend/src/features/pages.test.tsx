@@ -244,10 +244,9 @@ test('the library lists both media kinds, links each target and loads more from 
     'href',
     expect.stringContaining('/library/tv/title-1'),
   )
-  // The kind filter offers the same words, so the rows are read inside the list.
-  const list = screen.getByTestId('library-targets')
-  expect(list).toHaveTextContent('Movie')
-  expect(list).toHaveTextContent('Series')
+  // Both enabled media kinds appear as underline tabs while rows omit the redundant kind fact.
+  expect(screen.getByRole('tab', { name: 'Movies' })).toBeInTheDocument()
+  expect(screen.getByRole('tab', { name: 'TV' })).toBeInTheDocument()
   // Monitoring is stated in text, not only in tone.
   expect(screen.getAllByText('Monitored').length).toBeGreaterThan(0)
   expect(paths.some((path) => path.includes('page_size=50'))).toBe(true)
@@ -334,8 +333,8 @@ test('the library kind filter is operable by keyboard and reports the host word'
   renderApp(<LibraryPage onSearch={onSearch} search={librarySearch} />)
 
   await screen.findByText('Title 0')
-  await user.click(screen.getByRole('button', { name: /Media type/ }))
-  await user.click(await screen.findByRole('option', { name: 'Series' }))
+  const tvTab = screen.getByRole('tab', { name: 'TV' })
+  await user.click(tvTab)
 
   expect(onSearch).toHaveBeenCalledWith({ kind: 'series' })
 })
@@ -677,11 +676,12 @@ test('a slow read still renders the page it is loading', async () => {
   // filter bar, which needs no data. The chrome is not the read's to withhold.
   vi.stubGlobal(
     'fetch',
-    vi.fn((request: Request) =>
-      new URL(request.url).pathname === '/api/v1/tags'
-        ? Promise.resolve(Response.json([]))
-        : new Promise<Response>(() => {}),
-    ),
+    vi.fn((request: Request) => {
+      const { pathname } = new URL(request.url)
+      if (pathname === '/api/v1/tags') return Promise.resolve(Response.json([]))
+      if (pathname === '/api/v1/media-kinds') return Promise.resolve(Response.json(mediaKinds))
+      return new Promise<Response>(() => {})
+    }),
   )
 
   const { container } = renderApp(<LibraryPage onSearch={() => {}} search={librarySearch} />)
@@ -689,7 +689,7 @@ test('a slow read still renders the page it is loading', async () => {
   expect(
     await screen.findByRole('heading', { level: 2, name: 'Combined library' }),
   ).toBeInTheDocument()
-  expect(screen.getByRole('searchbox', { name: 'Search titles' })).toBeInTheDocument()
+  expect(await screen.findByRole('searchbox', { name: 'Search titles' })).toBeInTheDocument()
   expect(container).not.toBeEmptyDOMElement()
   expect(
     screen

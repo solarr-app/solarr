@@ -175,7 +175,10 @@ test('a link asking its own question is not narrowed by the remembered filter', 
 
   await waitFor(() => expect(reads.some((read) => read.get('sort') === 'size')).toBe(true))
   const read = reads.find((one) => one.get('sort') === 'size')
-  expect(read?.get('kind')).toBeNull()
+  // Library always browses one active tab, so the remembered kind stays active
+  // while the link's own question is sent directly.
+  expect(read?.get('kind')).toBe('movie')
+  expect(read?.get('missing_only')).toBe('true')
   expect(saved).toEqual([])
 })
 
@@ -190,8 +193,7 @@ test('searching after a link saves nothing, and a filter chosen saves only itsel
   await waitFor(() => expect(router.state.location.search).toMatchObject({ query: 'dune' }))
   expect(saved).toEqual([])
 
-  // Choosing a kind saves that kind alone, not the link's missing-only.
-  await user.click(screen.getByRole('button', { name: /Media type/ }))
-  await user.click(await screen.findByRole('option', { name: 'Series' }))
+  // Choosing a kind tab saves that kind alone, not the link's missing-only.
+  await user.click(screen.getByRole('tab', { name: 'TV' }))
   await waitFor(() => expect(saved).toEqual([{ pages: { library: { kind: 'series' } } }]))
 })
