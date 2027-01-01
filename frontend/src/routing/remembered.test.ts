@@ -47,14 +47,14 @@ test('a bare library link opens on the remembered arrangement, filters and layou
 
 test('a link to the numbering review is not narrowed by remembered filters, nor remembered', () => {
   const review = resolveLibrary(link({ numberingSuggested: true }), library, 'table')
-  expect(review).toMatchObject({ kind: undefined, missingOnly: false, numberingSuggested: true })
+  expect(review).toMatchObject({ kind: 'movie', missingOnly: false, numberingSuggested: true })
   expect(rememberLibrary(review).view).not.toHaveProperty('numberingSuggested')
 })
 
 test('with nothing remembered a bare link is the built-in view', () => {
   expect(resolveLibrary(link())).toMatchObject({
     descending: false,
-    kind: undefined,
+    kind: 'movie',
     missingOnly: false,
     sort: 'title',
     view: 'poster',
@@ -71,23 +71,23 @@ test('what a link states wins, one arrangement value at a time', () => {
 })
 
 test('a link asking its own question is not narrowed by remembered filters', () => {
-  // "The unmonitored titles" link: the remembered kind and missing-only stay out,
-  // while the remembered order still applies.
+  // "The unmonitored titles" link: the remembered missing-only stays out,
+  // while the single-kind tab and remembered order still apply.
   expect(resolveLibrary(link({ monitored: false }), library)).toMatchObject({
-    kind: undefined,
+    kind: 'movie',
     missingOnly: false,
     monitored: false,
     sort: 'size',
   })
-  // Search text and tags are questions too.
-  expect(resolveLibrary(link({ query: 'dune' }), library).kind).toBeUndefined()
-  expect(resolveLibrary(link({ tagIds: [3] }), library).kind).toBeUndefined()
+  // Search text and tags keep a single resolved kind too.
+  expect(resolveLibrary(link({ query: 'dune' }), library).kind).toBe('movie')
+  expect(resolveLibrary(link({ tagIds: [3] }), library).kind).toBe('movie')
 })
 
 test('what a library change saves is the drawn view, built-in values as not remembered', () => {
   expect(rememberLibrary(resolveLibrary(link()))).toEqual({
     layout: null,
-    view: noPageViews.library,
+    view: { ...noPageViews.library, kind: 'movie' },
   })
   expect(rememberLibrary(resolveLibrary(link(), library, 'table'))).toEqual({
     layout: 'table',
@@ -204,4 +204,28 @@ test('Wanted and Cleanup resolve and remember the same way', () => {
     sort: null,
     status: null,
   })
+})
+
+test('resolveLibrary resolves a single enabled kind even when query is set or bookmark is disabled or all', () => {
+  expect(
+    resolveLibrary(link({ query: 'dune' }), library, 'table', ['movie', 'series', 'audiobook']),
+  ).toMatchObject({ kind: 'movie', query: 'dune' })
+  expect(
+    resolveLibrary(
+      link({ kind: 'audiobook', query: 'dune' }),
+      { ...library, kind: 'series' },
+      'table',
+      ['movie', 'series'],
+    ),
+  ).toMatchObject({ kind: 'series', query: 'dune' })
+  expect(
+    resolveLibrary(link({ kind: 'all', query: 'dune' }), noPageViews.library, null, [
+      'series',
+      'movie',
+    ]),
+  ).toMatchObject({ kind: 'series', query: 'dune' })
+  expect(
+    resolveLibrary(link({ kind: 'audiobook' }), noPageViews.library, null, ['series', 'movie']),
+  ).toMatchObject({ kind: 'series' })
+  expect(rememberLibrary({ ...resolveLibrary(link()), kind: 'all' }).view.kind).toBeNull()
 })

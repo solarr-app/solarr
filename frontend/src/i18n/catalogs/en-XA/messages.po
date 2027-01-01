@@ -650,6 +650,16 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "formats.domain.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.domain.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "profiles.definitions.caption.domain"
 msgstr ""
 
@@ -1675,6 +1685,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "profiles.add.domain"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.unconfigured.profile"
 msgstr ""
 
@@ -1741,6 +1756,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "providers.empty.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.emptyTab.description"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -2405,6 +2425,16 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "formats.domain.audiobook"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.domain.audiobook"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.media.audio"
 msgstr ""
 
@@ -2426,6 +2456,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "kind.audiobook.plural"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.kind.switch.audiobook"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -2456,6 +2491,16 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "cleanup.connector.books"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.order.field.author"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.column.author"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4131,6 +4176,16 @@ msgstr "Due today"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "naming.style.duplicate"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.order.field.runtime"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.column.runtime"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -6040,6 +6095,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.kind.label"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.kind"
 msgstr ""
 
@@ -6435,6 +6495,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.kind.switch.movie"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.movies"
 msgstr ""
 
@@ -6550,6 +6615,16 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.order.field.narrator"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.column.narrator"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "status.attention"
 msgstr ""
 
@@ -6646,6 +6721,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "naming.choice.no"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.emptyTab.title"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -10095,6 +10175,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "formats.shared.title"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.spotlight.show"
 msgstr ""
 
@@ -12390,6 +12475,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.kind.switch.series"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.kind.switch.series"
 msgstr ""
 
@@ -12766,6 +12856,16 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "qualityDomain.video"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "formats.domain.video"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.domain.video"
 msgstr ""
 
 #. js-lingui-explicit-id

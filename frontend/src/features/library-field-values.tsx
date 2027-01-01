@@ -84,6 +84,20 @@ function useFieldText(): (row: LibraryRow, field: LibraryFieldId) => string | nu
         return row.path
       case 'added':
         return row.added === null ? null : day(row.added, false)
+      case 'author':
+        return row.author
+      case 'narrator':
+        return row.narrator
+      case 'runtime': {
+        const minutes = row.runtimeMinutes
+        if (minutes === null || minutes <= 0) return null
+        if (minutes < 60) return t('target.metadata.runtimeValue', { count: minutes })
+        const hours = Math.floor(minutes / 60)
+        const rest = minutes % 60
+        return rest === 0
+          ? t('requests.runtime.hours', { hours })
+          : t('requests.runtime.hoursMinutes', { hours, minutes: rest })
+      }
     }
   }
 }
@@ -116,6 +130,7 @@ export function numericField(field: LibraryFieldId): boolean {
     'release',
     'aired',
     'added',
+    'runtime',
   ].includes(field)
 }
 
@@ -155,6 +170,9 @@ export function FieldFact({ field, row }: Readonly<{ field: LibraryFieldId; row:
     case 'kind':
     case 'status':
     case 'network':
+    case 'author':
+    case 'narrator':
+    case 'runtime':
     case 'title':
     case 'year':
     case 'monitored': {

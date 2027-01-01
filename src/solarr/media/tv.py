@@ -387,6 +387,7 @@ class TvModule(VideoContentClassifier):
             "" if metadata is None else metadata.network,
             min(upcoming) if upcoming else None,
             max(aired) if aired else None,
+            runtime_minutes=None if metadata is None else metadata.runtime_minutes,
         )
 
     def numbering(self, target: LibraryTarget, metadata: MetadataResult | None) -> Numbering:

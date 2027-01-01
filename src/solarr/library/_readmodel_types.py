@@ -85,6 +85,12 @@ class LibraryEntry:
     aired: date | None = None
     #: The provider's first stated rating (0–10); unknown when nobody rated it.
     rating: float | None = None
+    #: The work's author (audiobooks); empty when unsaid.
+    author: str = ""
+    #: The recording's narrator (audiobooks); empty when unsaid.
+    narrator: str = ""
+    #: The title's runtime in minutes when known.
+    runtime_minutes: int | None = None
 
     @property
     def monitored(self) -> bool:
@@ -118,6 +124,8 @@ class LibraryField:
     #: The value the whole library is ordered by; ``None`` (the value) sorts
     #: last in either direction, because "not known" is not a small value.
     order: Callable[[LibraryEntry], SortValue | None] | None = None
+    #: Presentation kinds this field applies to; ``None`` means all kinds.
+    media_kinds: tuple[str, ...] | None = None
 
     @property
     def sortable(self) -> bool:
@@ -164,11 +172,22 @@ LIBRARY_FIELDS: tuple[LibraryField, ...] = (
     LibraryField("size", "bytes", descending_first=True, order=lambda entry: entry.size),
     LibraryField("profile", "text", order=lambda entry: _text(entry.profile)),
     LibraryField("status", "text", order=lambda entry: _text(entry.status)),
-    LibraryField("network", "text", order=lambda entry: _text(entry.origin)),
+    LibraryField(
+        "network",
+        "text",
+        order=lambda entry: _text(entry.origin),
+        media_kinds=("movie", "series"),
+    ),
     # What comes next reads soonest first, as upstream's Next Airing does;
     # what came out last reads latest first.
     LibraryField("release", "date", order=lambda entry: entry.release),
-    LibraryField("aired", "date", descending_first=True, order=lambda entry: entry.aired),
+    LibraryField(
+        "aired",
+        "date",
+        descending_first=True,
+        order=lambda entry: entry.aired,
+        media_kinds=("movie", "series"),
+    ),
     LibraryField("rating", "rating", descending_first=True, order=lambda entry: entry.rating),
     LibraryField(
         "path",
@@ -180,6 +199,24 @@ LIBRARY_FIELDS: tuple[LibraryField, ...] = (
         "instant",
         descending_first=True,
         order=lambda entry: None if entry.details is None else entry.details.added,
+    ),
+    LibraryField(
+        "author",
+        "text",
+        order=lambda entry: _text(entry.author),
+        media_kinds=("audiobook",),
+    ),
+    LibraryField(
+        "narrator",
+        "text",
+        order=lambda entry: _text(entry.narrator),
+        media_kinds=("audiobook",),
+    ),
+    LibraryField(
+        "runtime",
+        "duration",
+        descending_first=True,
+        order=lambda entry: entry.runtime_minutes,
     ),
 )
 

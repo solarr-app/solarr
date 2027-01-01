@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from solarr.accounts.service import RequestAllowance
 from solarr.acquisition.contract import HostMediaModule
@@ -28,6 +29,8 @@ __all__ = [
     "BUILTIN_OWNERS",
     "OPTIONAL_OWNERS",
     "REQUEST_DEFAULTS",
+    "CoverAspect",
+    "DefaultLibraryViews",
     "HostMediaModule",
     "MediaTypeDescriptor",
     "MediaTypeRegistry",
@@ -35,6 +38,18 @@ __all__ = [
     "allowances_of",
     "limits_of",
 ]
+
+CoverAspect = Literal["poster", "square"]
+
+
+@dataclass(frozen=True, slots=True)
+class DefaultLibraryViews:
+    """Default Library layout fields for one media kind."""
+
+    table_columns: tuple[str, ...] = ("year", "items", "files", "missing", "monitored")
+    list_facts: tuple[str, ...] = ("files", "missing")
+    poster_facts: tuple[str, ...] = ()
+
 
 #: The built-in media owners this host composes. Offline commands that never
 #: instantiate a full host registry read the same tuple.
@@ -114,6 +129,10 @@ class MediaTypeDescriptor:
     #: The sorts of title that may be requested into a folder and profile of
     #: their own, as ``requestable`` names them.
     request_variants: tuple[str, ...] = ()
+    #: How cover art for this kind should be framed in the UI.
+    cover_aspect: CoverAspect = "poster"
+    #: Default Library layout fields when browsing this kind.
+    default_library_views: DefaultLibraryViews = DefaultLibraryViews()
 
 
 class MediaTypeRegistry:
@@ -220,6 +239,14 @@ class MediaTypeRegistry:
             if descriptor.metadata_kind.value == kind:
                 return descriptor
         raise LookupError(f"unknown media type: {kind!r}")
+
+    def cover_aspect_for_kind(self, kind: str) -> CoverAspect:
+        """The cover frame for a presentation or metadata kind; defaults to ``"poster"``."""
+
+        for descriptor in self._descriptors:
+            if kind in (descriptor.presentation_kind, descriptor.metadata_kind.value):
+                return descriptor.cover_aspect
+        return "poster"
 
     def discovery_bindings(self) -> Mapping[MetadataKind, KindBinding]:
         return {descriptor.metadata_kind: descriptor.discovery for descriptor in self._descriptors}

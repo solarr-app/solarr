@@ -62,6 +62,7 @@ export function DiscoverySpotlight({
         <span aria-hidden="true" className="w-20 self-center @2xl:w-32">
           <Poster
             alt={title}
+            aspect={candidate.coverAspect}
             className="shadow-overlay"
             size="fill"
             src={hasPoster ? requestablePosterUrl(candidate.kind, namespace, value) : null}

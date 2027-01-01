@@ -7,7 +7,8 @@ import type { MessageKey } from './i18n/catalog'
 import { routeTree } from './routeTree.gen'
 import { deploymentBasePath } from './api/deployment'
 import { createQueryClient } from './api/query-client'
-import { sessionKey, type Permission, type Session } from './api/queries'
+import { allMediaKindsQuery, sessionKey, type Permission, type Session } from './api/queries'
+import type { MediaKindRow } from './api/reads'
 import { closeToRequesters, landingFor } from './routing/requester-access'
 import { scrollRestorationKey } from './routing/library-return'
 import { pageScrollSelector } from './shell/app-shell'
@@ -30,11 +31,25 @@ export function getRouter() {
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
     // The remembered view comes from the session the root gate already read.
-    getScrollRestorationKey: (location) =>
-      scrollRestorationKey(
+    // Media kinds come from the raw cache (queries.ts select only runs in observers).
+    getScrollRestorationKey: (location) => {
+      const cachedKinds = queryClient.getQueryData<readonly MediaKindRow[]>(
+        allMediaKindsQuery().queryKey,
+      )
+      const enabledKinds =
+        cachedKinds === undefined
+          ? undefined
+          : [
+              ...new Set(
+                cachedKinds.filter((kind) => kind.enabled).map((kind) => kind.presentationKind),
+              ),
+            ]
+      return scrollRestorationKey(
         location,
         queryClient.getQueryData<Session>(sessionKey)?.preferences ?? null,
-      ),
+        enabledKinds,
+      )
+    },
     routeTree,
     scrollRestoration: true,
     scrollToTopSelectors: [pageScrollSelector],

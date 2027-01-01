@@ -196,16 +196,18 @@ function InspectContent({
 
   const hasBackdrop = candidate.hasBackdrop || title?.hasBackdrop === true
   const hasPoster = candidate.hasPoster || title?.hasPoster === true
+  const coverAspect = title?.coverAspect ?? candidate.coverAspect
+  const squareCover = !hasBackdrop && coverAspect === 'square' && hasPoster
   const backdropSrc = hasBackdrop
     ? requestableBackdropUrl(kind, namespace, value)
-    : kind === 'audiobook' && hasPoster
+    : squareCover
       ? requestablePosterUrl(kind, namespace, value)
       : null
 
   return (
     <>
       <div className={isDrawer ? 'relative' : 'relative -mx-4'}>
-        <Backdrop isDrawer={isDrawer} src={backdropSrc} />
+        <Backdrop isDrawer={isDrawer} squareCover={squareCover} src={backdropSrc} />
         {trailerId === null ? null : (
           <Button className="absolute start-4 bottom-2" onPress={() => onWatchTrailer(trailerId)}>
             <Icon className="size-4" filled name="play" />
@@ -314,9 +316,41 @@ function InspectFacts({
   )
 }
 
-/** Wide art fading into the panel; a plain band where there is none. */
-function Backdrop({ isDrawer, src }: Readonly<{ isDrawer: boolean; src: string | null }>) {
+/** Wide art fading into the panel, an uncropped square cover with a soft wash, or a plain band. */
+function Backdrop({
+  isDrawer,
+  squareCover,
+  src,
+}: Readonly<{ isDrawer: boolean; squareCover: boolean; src: string | null }>) {
   const [failed, setFailed] = useState(false)
+  if (squareCover && src !== null && !failed) {
+    return (
+      <div className="relative flex items-center justify-center overflow-hidden bg-accent-surface px-4 py-4">
+        <img
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 size-full scale-110 object-cover opacity-30 blur-xl"
+          decoding="async"
+          src={src}
+        />
+        <div
+          className={[
+            'pointer-events-none absolute inset-0 bg-linear-to-b from-transparent',
+            isDrawer ? 'to-surface-raised' : 'to-surface-overlay',
+          ].join(' ')}
+        />
+        <div className="relative aspect-square w-28 shrink-0 overflow-hidden rounded-md border border-border bg-surface-sunken shadow-raised">
+          <img
+            alt=""
+            className="size-full object-contain"
+            decoding="async"
+            onError={() => setFailed(true)}
+            src={src}
+          />
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="relative h-28 overflow-hidden bg-accent-surface">
       {src === null || failed ? null : (

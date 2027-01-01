@@ -402,8 +402,8 @@ async function runTier0(page) {
 
 async function runScale(page) {
   await journeys.signIn(page)
-  const library = await native('/library?page_size=1')
-  return { scale: await step('scale', () => scale(page, library.total ?? 0)) }
+  const library = await native('/library?kind=movie&page_size=1')
+  return { scale: await step('scale', () => scale(page, library.total ?? 0, 'movie')) }
 }
 
 /** Focused checks on a synthetic host owned by tools/ui_verify.py. */
@@ -439,10 +439,15 @@ async function selectionLayout(page) {
     if (await toggle.getAttribute('aria-expanded') !== 'true') throw new Error('Filters control did not open')
   }
   const search = await measureSearchAction(page)
+  const mediaTabs = page.getByRole('tablist', { name: 'Media type' })
+  await mediaTabs.waitFor()
+  if (await mediaTabs.evaluate((node) => node.scrollWidth > node.clientWidth + 1)) {
+    throw new Error('library Media type tablist overflows horizontally')
+  }
   const controls = await filters.locator('input[type="search"], button[aria-haspopup="listbox"]').evaluateAll((nodes) =>
     nodes.map((node) => node.getBoundingClientRect().toJSON()),
   )
-  if (controls.length !== 4) throw new Error(`expected four library fields, got ${controls.length}`)
+  if (controls.length !== 3) throw new Error(`expected three library fields, got ${controls.length}`)
   for (let i = 1; i < controls.length; i += 1) {
     const previous = controls[i - 1]
     const current = controls[i]
@@ -979,7 +984,15 @@ async function rowGeometry(page) {
     if (phone && (await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
     return box(page.getByText(label, { exact: true, selector: 'span' }).first().locator('xpath=..'))
   }
-  for (const label of ['Media type', 'Monitoring', 'Order']) {
+  const mediaTabs = page.getByRole('tablist', { name: 'Media type' })
+  await mediaTabs.waitFor()
+  const mediaTabsBox = await box(mediaTabs)
+  fieldFits('Library Media type tablist', mediaTabsBox, listBox)
+  if (await mediaTabs.evaluate((node) => node.scrollWidth > node.clientWidth + 1)) {
+    throw new Error('Library Media type tablist overflows horizontally')
+  }
+  results['tablist:Media type'] = mediaTabsBox
+  for (const label of ['Monitoring', 'Order']) {
     const field = await filter(label)
     fieldFits(`Library ${label}`, field, listBox)
     if (!phone && field.width < 160) throw new Error(`Library ${label} is only ${field.width}px wide`)
@@ -3611,9 +3624,11 @@ async function rememberedViews(page) {
  */
 async function libraryOptions(page) {
   const overflows = () => page.evaluate(() => document.documentElement.scrollWidth > innerWidth)
-  const views = async () =>
-    (await page.evaluate(async () => (await fetch('/api/v1/session')).json())).preferences
-      ?.library?.views
+  const views = async () => {
+    const library = (await page.evaluate(async () => (await fetch('/api/v1/session')).json()))
+      .preferences?.library
+    return library?.views_by_kind?.movie ?? library?.views
+  }
   const unfold = async () => {
     const filters = page.getByRole('button', { name: 'Filters', exact: true })
     await page.getByRole('heading', { level: 1 }).first().waitFor()

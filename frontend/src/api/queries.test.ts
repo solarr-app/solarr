@@ -12,7 +12,9 @@ import type { SessionResponse } from './generated/types.gen'
 import {
   calendarQuery,
   historyQuery,
+  libraryFieldsQuery,
   libraryQuery,
+  mediaKindsQuery,
   queueQuery,
   targetQuery,
   noPageViews,
@@ -20,6 +22,8 @@ import {
   toPageViewsPatch,
   toSession,
 } from './queries'
+import { applyChange } from './preferences'
+import { mediaKinds } from '../test/media-kinds'
 
 /**
  * Guards the generated client against the host's real payloads: the response
@@ -293,14 +297,17 @@ test('the library query sends its filters and reads the host paging envelope', a
   expect(page).toEqual({
     items: [
       {
+        author: null,
         fileCount: 1,
         itemCount: 1,
         key: 'arrival',
         kind: 'movie',
         missingCount: 0,
         monitored: true,
+        narrator: null,
         owner: 'movie',
         poster: undefined,
+        runtimeMinutes: null,
         tagIds: [],
         target: 'movie/arrival',
         title: 'Arrival',
@@ -316,14 +323,17 @@ test('the library query sends its filters and reads the host paging envelope', a
         status: 'Released',
       },
       {
+        author: null,
         fileCount: 0,
         itemCount: 2,
         key: 'babylon-5',
         kind: 'series',
         missingCount: 2,
         monitored: false,
+        narrator: null,
         owner: 'tv',
         poster: undefined,
+        runtimeMinutes: null,
         tagIds: [],
         target: 'tv/babylon-5',
         title: 'Babylon 5',
@@ -536,6 +546,7 @@ test('preferences from a host older than view options, notices and pages read as
   expect(toSession(older).preferences).toEqual({
     libraryLayout: 'table',
     libraryViews: { listFacts: null, posterFacts: null, posterSize: null, tableColumns: null },
+    libraryViewsByKind: {},
     mutedNotices: [],
     pages: noPageViews,
     startPage: null,
@@ -579,5 +590,149 @@ test('remembered pages read from the host and patch back under its own keys', ()
   })
   expect(toPageViewsPatch('requests', { kinds: null })).toEqual({
     requests: { kinds: null },
+  })
+})
+
+test('media kinds, library fields, library rows and per-kind view preferences map cleanly', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((request: Request) => {
+      const { pathname } = new URL(request.url)
+      if (pathname === '/api/v1/media-kinds') return Promise.resolve(Response.json(mediaKinds))
+      if (pathname === '/api/v1/library/fields') {
+        return Promise.resolve(
+          Response.json([
+            {
+              descending_first: false,
+              filterable: false,
+              format: 'text',
+              id: 'author',
+              media_kinds: ['audiobook'],
+              sortable: true,
+            },
+          ]),
+        )
+      }
+      return Promise.resolve(
+        Response.json({
+          items: [
+            {
+              author: 'Andy Weir',
+              details: null,
+              file_count: 1,
+              item_count: 1,
+              key: 'phm',
+              kind: 'audiobook',
+              last_aired: null,
+              missing_count: 0,
+              monitored: true,
+              narrator: 'Ray Porter',
+              network: null,
+              owner: 'audiobook',
+              poster: true,
+              quality_profile: 'Spoken',
+              rating: 4.9,
+              release: null,
+              runtime_minutes: 970,
+              size_on_disk: 500_000_000,
+              sort_title: 'project hail mary',
+              status: null,
+              tag_ids: [],
+              target: 'audiobook/phm',
+              title: 'Project Hail Mary',
+              year: 2021,
+            },
+          ],
+          page: 1,
+          page_size: 50,
+          pages: 1,
+          total: 1,
+        }),
+      )
+    }),
+  )
+
+  const kinds = await run<readonly Record<string, unknown>[]>(mediaKindsQuery())
+  expect(kinds.find((kind) => kind['id'] === 'audiobook')).toMatchObject({
+    coverAspect: 'square',
+    defaultLibraryViews: {
+      listFacts: ['author', 'narrator', 'runtime', 'files', 'missing'],
+      posterFacts: ['author', 'narrator', 'runtime'],
+      tableColumns: ['author', 'narrator', 'runtime', 'year', 'files', 'monitored'],
+    },
+  })
+
+  const fields = await run<readonly Record<string, unknown>[]>(libraryFieldsQuery())
+  expect(fields).toEqual([
+    {
+      descendingFirst: false,
+      filterable: false,
+      format: 'text',
+      id: 'author',
+      mediaKinds: ['audiobook'],
+      sortable: true,
+    },
+  ])
+
+  const page = await run<PageEnvelope<LibraryRow>>(libraryQuery())
+  expect(page.items[0]).toMatchObject({
+    author: 'Andy Weir',
+    narrator: 'Ray Porter',
+    runtimeMinutes: 970,
+  })
+
+  const session = toSession({
+    authenticated: true,
+    permissions: ['library.read'],
+    preferences: {
+      library: {
+        default_layout: 'poster',
+        views: {
+          list: { facts: null },
+          poster: { facts: null, size: null },
+          table: { columns: null },
+        },
+        views_by_kind: {
+          audiobook: {
+            list: { facts: ['author'] },
+            poster: { facts: ['narrator'], size: 'small' },
+            table: { columns: ['author', 'runtime'] },
+          },
+        },
+      },
+      version: 1,
+    },
+    principal: { kind: 'user' },
+    setup_required: false,
+    user: { id: 1, role: 'admin', username: 'ada' },
+  } as unknown as SessionResponse)
+  expect(session.preferences?.libraryViewsByKind).toEqual({
+    audiobook: {
+      listFacts: ['author'],
+      posterFacts: ['narrator'],
+      posterSize: 'small',
+      tableColumns: ['author', 'runtime'],
+    },
+  })
+
+  const patched = applyChange(session.preferences!, {
+    libraryViewsByKind: {
+      audiobook: { poster: { size: 'large' } },
+      movie: { table: { columns: ['year', 'rating'] } },
+    },
+  })
+  expect(patched.libraryViewsByKind).toEqual({
+    audiobook: {
+      listFacts: ['author'],
+      posterFacts: ['narrator'],
+      posterSize: 'large',
+      tableColumns: ['author', 'runtime'],
+    },
+    movie: {
+      listFacts: null,
+      posterFacts: null,
+      posterSize: null,
+      tableColumns: ['year', 'rating'],
+    },
   })
 })

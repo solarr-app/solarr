@@ -225,6 +225,13 @@ export async function audiobooks(page, outDirectory) {
     }
     return names.map((name) => name.trim())
   }
+  /** What the Library underline media-kind tabs offer. */
+  async function libraryTabs() {
+    const tablist = page.getByRole('main').getByRole('tablist', { name: 'Media type', exact: true })
+    await tablist.waitFor()
+    const names = await tablist.getByRole('tab').allInnerTexts()
+    return names.map((name) => name.trim())
+  }
   async function silent(where) {
     const said = await page.getByRole('main').innerText()
     if (/audiobook/i.test(said)) throw new Error(`${where} names audiobooks while they are off: ${said.match(/.*audiobook.*/i)[0]}`)
@@ -244,8 +251,11 @@ export async function audiobooks(page, outDirectory) {
     await shot(`kind-${state}-add`)
 
     await go('/library')
-    await main.getByRole('link', { name: /Bounded Series|Synthetic/ }).first().waitFor()
-    expectKind(await mediaTypes(), 'Library')
+    await main.getByRole('link', { name: /Aurora 00000|Bounded Series|Synthetic/ }).first().waitFor()
+    const tabs = await libraryTabs()
+    if (tabs.includes('Audiobooks') !== on) {
+      throw new Error(`Library offers tabs ${tabs.join(', ')} with audiobooks ${state}`)
+    }
     if (!on) await silent('Library')
     await shot(`kind-${state}-library`, { fullPage: false })
 
@@ -257,7 +267,10 @@ export async function audiobooks(page, outDirectory) {
     await shot(`kind-${state}-naming`)
 
     await go('/settings/profiles')
-    const adding = page.getByRole('button', { name: 'Add a profile', exact: true })
+    const adding = page.getByRole('button', {
+      name: on ? 'Add a profile for Audiobook' : 'Add a profile',
+      exact: true,
+    })
     await adding.waitFor()
     if (!on) await silent('Quality profiles')
     await shot(`kind-${state}-profiles`)
@@ -351,7 +364,7 @@ export async function audiobooks(page, outDirectory) {
 
     // A profile of the audiobook quality type, made in its dialog.
     await open(page, `${stack.solarr}/settings/profiles`)
-    await press(page.getByRole('button', { name: 'Add a profile', exact: true }))
+    await press(page.getByRole('button', { name: 'Add a profile for Audiobook', exact: true }))
     const profile = page.getByRole('dialog')
     await profile.getByRole('button', { name: /Quality type/ }).click()
     await page.getByRole('option', { name: 'Audiobook', exact: true }).click()
@@ -520,6 +533,7 @@ export async function audiobooks(page, outDirectory) {
     await page.getByText('Missing', { exact: true }).waitFor()
 
     await open(page, `${stack.solarr}/library`)
+    await press(page.getByRole('tab', { name: 'Audiobooks', exact: true }))
     await page.getByRole('link', { name: /Way of Kings/ }).first().waitFor()
     await shot('library')
     await open(page, `${stack.solarr}/wanted`)

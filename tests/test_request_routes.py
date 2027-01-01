@@ -128,6 +128,7 @@ def test_a_title_is_searched_opened_requested_and_followed(host: Host) -> None:
         "set_up": True,
         "weekly_limit": 5,
         "left": 4,
+        "cover_aspect": "poster",
     }
     (dated,) = _get(host, token, WINDOW)
     assert (dated["title"], dated["date"], dated["available"]) == ("Film 78", "2001-01-01", False)
@@ -477,12 +478,14 @@ def test_admin_can_read_remaining_and_request_without_limit(host: Host) -> None:
         "set_up": True,
         "weekly_limit": None,
         "left": None,
+        "cover_aspect": "poster",
     }
     assert by_kind["series"] == {
         "kind": "series",
         "set_up": True,
         "weekly_limit": None,
         "left": None,
+        "cover_aspect": "poster",
     }
 
     asked = _ask(host, admin_token, a_film())
@@ -605,3 +608,75 @@ def test_requester_and_admin_can_remove_requests_with_ownership_boundary(host: H
     assert admin_removed.status_code == 200
     assert admin_removed.json() == {"id": second_row["id"], "removed": True}
     assert _get(host, ada, "/api/v1/requests/mine") == []
+
+
+def test_requester_payloads_include_cover_aspect_without_media_kinds_access(host: Host) -> None:
+    film = a_film(images=(POSTER,))
+    show = a_show()
+    book = a_book(images=(POSTER,))
+    known(film)
+    known(show)
+    known(book)
+    SOURCE.candidates = [
+        MetadataCandidate(
+            MetadataKind.MOVIE,
+            MetadataIdentifier("tmdb", "78"),
+            "Film 78",
+            year=2001,
+            poster_url=POSTER.remote_url,
+        ),
+        MetadataCandidate(
+            MetadataKind.AUDIOBOOK,
+            MetadataIdentifier("audible", "us:B000000001"),
+            "The Book",
+            year=2001,
+            poster_url=POSTER.remote_url,
+        ),
+    ]
+    user_id, token = host.person("ada", movie=5, series=3, audiobook=5)
+
+    assert host.client.get("/api/v1/media-kinds", headers=_as(token)).status_code == 403
+    admin_kinds = {
+        row["id"]: row["cover_aspect"]
+        for row in host.client.get("/api/v1/media-kinds", headers=HEADERS).json()
+    }
+    assert admin_kinds == {"movie": "poster", "tv": "poster", "audiobook": "square"}
+
+    remaining = {
+        entry["kind"]: entry["cover_aspect"]
+        for entry in _get(host, token, "/api/v1/requests/remaining")
+    }
+    assert remaining == {"movie": "poster", "series": "poster", "audiobook": "square"}
+
+    (movie_hit,) = _get(host, token, "/api/v1/requests/search?kind=movie&term=film")
+    (book_hit,) = _get(host, token, "/api/v1/requests/search?kind=audiobook&term=book")
+    assert movie_hit["cover_aspect"] == "poster"
+    assert book_hit["cover_aspect"] == "square"
+
+    movie_title = _get(host, token, TITLE)
+    series_title = _get(host, token, "/api/v1/requests/titles/series/tvdb/900")
+    book_title = _get(host, token, "/api/v1/requests/titles/audiobook/audible/us:B000000001")
+    assert movie_title["cover_aspect"] == "poster"
+    assert series_title["cover_aspect"] == "poster"
+    assert book_title["cover_aspect"] == "square"
+
+    assert _ask(host, token, film).status_code == 200
+    assert _ask(host, token, book).status_code == 200
+
+    # Revoke audiobook allowance and verify historical row still reports square cover_aspect.
+    host.runtime.accounts.update(
+        user_id,
+        requests=[
+            RequestAllowance("movie", True, 5),
+            RequestAllowance("series", True, 3),
+            RequestAllowance("audiobook", False, 5),
+        ],
+    )
+    mine = {row["kind"]: row["cover_aspect"] for row in _get(host, token, "/api/v1/requests/mine")}
+    assert mine == {"movie": "poster", "audiobook": "square"}
+    listed = {
+        row["kind"]: row["cover_aspect"]
+        for row in host.client.get("/api/v1/requests", headers=HEADERS).json()
+    }
+    assert listed == {"movie": "poster", "audiobook": "square"}
+    assert host.client.get("/api/v1/media-kinds", headers=_as(token)).status_code == 403

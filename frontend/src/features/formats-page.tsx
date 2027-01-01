@@ -29,7 +29,7 @@ import { ReadState } from './read-state'
 import { comparableName } from './subject'
 import { WriteState } from './write-state'
 import type { MessageKey } from '../i18n/catalog'
-import { languageLabel, mediaKindLabel } from '../i18n/host-words'
+import { domainFormatsTitle, languageLabel, mediaKindLabel } from '../i18n/host-words'
 import { useI18n, useTranslate, type Translate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
 import {
@@ -71,6 +71,8 @@ export function FormatsPage() {
   const formats = useShownFormats()
   const hostKinds = useQuery(mediaKindsQuery()).data ?? []
   const knownKinds = videoDomainKinds(hostKinds)
+  const enabledDomains = enabledDomainsOf(hostKinds)
+  const isGrouped = formats.data !== undefined && enabledDomains.length > 1
   const [draft, setDraft] = useState<FormatDraft | null>(null)
   // What the last save stored, announced on the page rather than inside the
   // editor: the editor closes on success, and a confirmation that leaves with
@@ -88,45 +90,100 @@ export function FormatsPage() {
     setDraft(next)
   }
 
+  const createAction = canManage ? (
+    <Button onPress={() => open(blankDraft(knownKinds))} variant="primary">
+      {t('formats.create')}
+    </Button>
+  ) : undefined
+  const savedNotice =
+    saved === null ? null : (
+      <p className="text-body text-fg" data-testid="format-saved" role="status">
+        {t('formats.saved', { name: saved })}
+      </p>
+    )
+  const onSelect = (key: string, isSelected: boolean) =>
+    setSelected(toggle(selected, key, isSelected))
+
   return (
     <div className="grid gap-4">
       <div className="contents" ref={region} {...held}>
-        <Panel
-          actions={
-            canManage ? (
-              <Button onPress={() => open(blankDraft(knownKinds))} variant="primary">
-                {t('formats.create')}
-              </Button>
-            ) : undefined
-          }
-          description={t('formats.description')}
-          title={t('formats.title')}
-        >
-          <ReadState
-            data={formats.data}
-            error={formats.error}
-            isPending={formats.isPending}
-            onRetry={() => void formats.refetch()}
-            subject={t('formats.pending')}
+        {isGrouped && formats.data !== undefined ? (
+          <>
+            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-3">
+              <p className="max-w-prose text-body-sm text-pretty text-fg-muted">
+                {t('formats.description')}
+              </p>
+              {createAction ? (
+                <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+                  {createAction}
+                </div>
+              ) : null}
+            </div>
+            {(() => {
+              const grouped = groupFormatsByDomain(formats.data, hostKinds, enabledDomains)
+              return (
+                <>
+                  {enabledDomains.map((domain) => (
+                    <Panel key={domain} title={domainFormatsTitle(t, domain)}>
+                      <FormatList
+                        canManage={canManage}
+                        knownKinds={knownKinds}
+                        offKinds={formats.off.owners}
+                        onEdit={open}
+                        onSelect={onSelect}
+                        rows={grouped.byDomain.get(domain) ?? []}
+                        selected={selected}
+                        testId={`formats-list-${domain}`}
+                      />
+                    </Panel>
+                  ))}
+                  {grouped.shared.length === 0 ? null : (
+                    <Panel title={t('formats.shared.title')}>
+                      <FormatList
+                        canManage={canManage}
+                        knownKinds={knownKinds}
+                        offKinds={formats.off.owners}
+                        onEdit={open}
+                        onSelect={onSelect}
+                        rows={grouped.shared}
+                        selected={selected}
+                        testId="formats-list-shared"
+                      />
+                    </Panel>
+                  )}
+                </>
+              )
+            })()}
+            {savedNotice}
+          </>
+        ) : (
+          <Panel
+            actions={createAction}
+            description={t('formats.description')}
+            title={t('formats.title')}
           >
-            {(rows) => (
-              <FormatList
-                canManage={canManage}
-                knownKinds={knownKinds}
-                offKinds={formats.off.owners}
-                onEdit={open}
-                onSelect={(key, isSelected) => setSelected(toggle(selected, key, isSelected))}
-                rows={rows}
-                selected={selected}
-              />
-            )}
-          </ReadState>
-          {saved === null ? null : (
-            <p className="text-body text-fg" data-testid="format-saved" role="status">
-              {t('formats.saved', { name: saved })}
-            </p>
-          )}
-        </Panel>
+            <ReadState
+              data={formats.data}
+              error={formats.error}
+              isPending={formats.isPending}
+              onRetry={() => void formats.refetch()}
+              subject={t('formats.pending')}
+            >
+              {(rows) => (
+                <FormatList
+                  canManage={canManage}
+                  knownKinds={knownKinds}
+                  offKinds={formats.off.owners}
+                  onEdit={open}
+                  onSelect={onSelect}
+                  rows={rows}
+                  selected={selected}
+                />
+              )}
+            </ReadState>
+            {savedNotice}
+          </Panel>
+        )}
       </div>
       {draft === null ? null : (
         <FormatEditor
@@ -161,6 +218,7 @@ function FormatList({
   onSelect,
   rows,
   selected,
+  testId = 'formats-list',
 }: Readonly<{
   canManage: boolean
   knownKinds: readonly string[]
@@ -169,6 +227,7 @@ function FormatList({
   onSelect: (key: string, isSelected: boolean) => void
   rows: readonly CustomFormatRow[]
   selected: ReadonlySet<string>
+  testId?: string
 }>) {
   const t = useTranslate()
   if (rows.length === 0) {
@@ -179,7 +238,7 @@ function FormatList({
       <p aria-live="polite" className="tabular-nums text-body-sm text-fg-muted">
         {t('formats.count', { count: rows.length })}
       </p>
-      <div className="grid gap-2" data-testid="formats-list">
+      <div className="grid gap-2" data-testid={testId}>
         {rows.map((row) => (
           <FormatEntry
             canManage={canManage}
@@ -242,7 +301,9 @@ function FormatEntry({
           {/* Covering every known kind is the default, so only a narrower scope is marked.
             Hide the badge while the host's media kinds have not loaded so formats are not
             falsely marked as restricted. */}
-          {knownKinds.length === 0 || coversAllKinds(row.mediaKinds, knownKinds) ? null : (
+          {knownKinds.length === 0 ||
+          row.mediaKinds.length === 0 ||
+          coversAllKinds(row.mediaKinds, knownKinds) ? null : (
             <Badge>
               {t('formats.mediaKinds.only', {
                 kinds: formatList(shownScope.map((kind) => mediaKindLabel(t, kind))),
@@ -1202,6 +1263,48 @@ function nameTaken(draft: FormatDraft, formats: readonly CustomFormatRow[]): boo
 function videoDomainKinds(kinds: readonly MediaKindRow[]): readonly string[] {
   const video = kinds.filter((kind) => kind.qualityDomain === 'video')
   return (video.length > 0 ? video : kinds).map((kind) => kind.id)
+}
+
+/** Enabled quality domains in the order the host lists their media kinds. */
+function enabledDomainsOf(kinds: readonly MediaKindRow[]): readonly string[] {
+  return [...new Set(kinds.map((kind) => kind.qualityDomain))]
+}
+
+/**
+ * Partition formats by the enabled quality domains their media kinds touch.
+ * Formats matching a single enabled domain land in that domain's bucket; global
+ * formats (`mediaKinds.length === 0`), multi-domain formats, and formats with
+ * no recognized enabled kind land in `shared`.
+ */
+function groupFormatsByDomain(
+  rows: readonly CustomFormatRow[],
+  kinds: readonly MediaKindRow[],
+  domains: readonly string[],
+): { byDomain: Map<string, CustomFormatRow[]>; shared: CustomFormatRow[] } {
+  const domainByKind = new Map(kinds.map((kind) => [kind.id, kind.qualityDomain]))
+  const byDomain = new Map<string, CustomFormatRow[]>(domains.map((domain) => [domain, []]))
+  const shared: CustomFormatRow[] = []
+
+  for (const row of rows) {
+    const matched = new Set<string>()
+    for (const kind of row.mediaKinds) {
+      const domain = domainByKind.get(kind)
+      if (domain !== undefined) matched.add(domain)
+    }
+    if (matched.size === 1) {
+      const [domain] = matched
+      if (domain !== undefined) {
+        const bucket = byDomain.get(domain)
+        if (bucket !== undefined) {
+          bucket.push(row)
+          continue
+        }
+      }
+    }
+    shared.push(row)
+  }
+
+  return { byDomain, shared }
 }
 
 /** Whether a scope covers every media kind the host runs. */

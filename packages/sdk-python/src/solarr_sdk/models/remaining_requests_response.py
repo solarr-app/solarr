@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Generator, TextIO, TypeVar, cas
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..models.remaining_requests_response_cover_aspect import (
+    RemainingRequestsResponseCoverAspect,
+    check_remaining_requests_response_cover_aspect,
+)
 from ..types import UNSET, Unset
 
 T = TypeVar("T", bound="RemainingRequestsResponse")
@@ -19,12 +23,14 @@ class RemainingRequestsResponse:
         left (int | None):
         set_up (bool):
         weekly_limit (int | None):
+        cover_aspect (RemainingRequestsResponseCoverAspect | Unset):  Default: 'poster'.
     """
 
     kind: str
     left: int | None
     set_up: bool
     weekly_limit: int | None
+    cover_aspect: RemainingRequestsResponseCoverAspect | Unset = "poster"
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -38,6 +44,10 @@ class RemainingRequestsResponse:
         weekly_limit: int | None
         weekly_limit = self.weekly_limit
 
+        cover_aspect: str | Unset = UNSET
+        if not isinstance(self.cover_aspect, Unset):
+            cover_aspect = self.cover_aspect
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -48,6 +58,8 @@ class RemainingRequestsResponse:
                 "weekly_limit": weekly_limit,
             }
         )
+        if cover_aspect is not UNSET:
+            field_dict["cover_aspect"] = cover_aspect
 
         return field_dict
 
@@ -72,11 +84,19 @@ class RemainingRequestsResponse:
 
         weekly_limit = _parse_weekly_limit(d.pop("weekly_limit"))
 
+        _cover_aspect = d.pop("cover_aspect", UNSET)
+        cover_aspect: RemainingRequestsResponseCoverAspect | Unset
+        if isinstance(_cover_aspect, Unset):
+            cover_aspect = UNSET
+        else:
+            cover_aspect = check_remaining_requests_response_cover_aspect(_cover_aspect)
+
         remaining_requests_response = cls(
             kind=kind,
             left=left,
             set_up=set_up,
             weekly_limit=weekly_limit,
+            cover_aspect=cover_aspect,
         )
 
         remaining_requests_response.additional_properties = d

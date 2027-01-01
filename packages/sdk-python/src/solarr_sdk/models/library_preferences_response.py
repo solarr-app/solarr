@@ -13,6 +13,9 @@ from ..models.library_preferences_response_default_layout_type_0 import (
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.library_preferences_response_views_by_kind import (
+        LibraryPreferencesResponseViewsByKind,
+    )
     from ..models.library_views_response import LibraryViewsResponse
 
 
@@ -25,13 +28,18 @@ class LibraryPreferencesResponse:
     Attributes:
         default_layout (LibraryPreferencesResponseDefaultLayoutType0 | None):
         views (LibraryViewsResponse): Each Library layout's view options.
+        views_by_kind (LibraryPreferencesResponseViewsByKind | Unset):
     """
 
     default_layout: LibraryPreferencesResponseDefaultLayoutType0 | None
     views: LibraryViewsResponse
+    views_by_kind: LibraryPreferencesResponseViewsByKind | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.library_preferences_response_views_by_kind import (
+            LibraryPreferencesResponseViewsByKind,  # noqa: PLC0415
+        )
         from ..models.library_views_response import LibraryViewsResponse  # noqa: PLC0415
 
         default_layout: None | str
@@ -42,6 +50,10 @@ class LibraryPreferencesResponse:
 
         views = self.views.to_dict()
 
+        views_by_kind: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.views_by_kind, Unset):
+            views_by_kind = self.views_by_kind.to_dict()
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -50,11 +62,16 @@ class LibraryPreferencesResponse:
                 "views": views,
             }
         )
+        if views_by_kind is not UNSET:
+            field_dict["views_by_kind"] = views_by_kind
 
         return field_dict
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.library_preferences_response_views_by_kind import (
+            LibraryPreferencesResponseViewsByKind,  # noqa: PLC0415
+        )
         from ..models.library_views_response import LibraryViewsResponse  # noqa: PLC0415
 
         d = dict(src_dict)
@@ -80,9 +97,19 @@ class LibraryPreferencesResponse:
 
         views = LibraryViewsResponse.from_dict(d.pop("views"))
 
+        _views_by_kind = d.pop("views_by_kind", UNSET)
+        views_by_kind: LibraryPreferencesResponseViewsByKind | Unset
+        if isinstance(_views_by_kind, Unset):
+            views_by_kind = UNSET
+        else:
+            views_by_kind = LibraryPreferencesResponseViewsByKind.from_dict(
+                _views_by_kind
+            )
+
         library_preferences_response = cls(
             default_layout=default_layout,
             views=views,
+            views_by_kind=views_by_kind,
         )
 
         library_preferences_response.additional_properties = d

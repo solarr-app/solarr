@@ -7,6 +7,7 @@ import { HoldingMark, RequestStatusLabel } from './request-status'
 
 function ownRequest(overrides: Partial<OwnRequest> = {}): OwnRequest {
   return {
+    coverAspect: 'poster',
     expected: null,
     hasPoster: false,
     overview: '',

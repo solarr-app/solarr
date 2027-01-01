@@ -23,6 +23,7 @@ class LibraryRowResponse:
     what the host said rather than on a list it hard-codes.
 
         Attributes:
+            author (None | str):
             details (None | TargetDetailsResponse):
             file_count (int):
             item_count (int):
@@ -31,12 +32,14 @@ class LibraryRowResponse:
             last_aired (None | str):
             missing_count (int):
             monitored (bool):
+            narrator (None | str):
             network (None | str):
             owner (str):
             poster (bool):
             quality_profile (str):
             rating (float | None):
             release (None | str):
+            runtime_minutes (int | None):
             size_on_disk (int):
             sort_title (str):
             status (None | str):
@@ -46,6 +49,7 @@ class LibraryRowResponse:
             year (int | None):
     """
 
+    author: None | str
     details: None | TargetDetailsResponse
     file_count: int
     item_count: int
@@ -54,12 +58,14 @@ class LibraryRowResponse:
     last_aired: None | str
     missing_count: int
     monitored: bool
+    narrator: None | str
     network: None | str
     owner: str
     poster: bool
     quality_profile: str
     rating: float | None
     release: None | str
+    runtime_minutes: int | None
     size_on_disk: int
     sort_title: str
     status: None | str
@@ -71,6 +77,9 @@ class LibraryRowResponse:
 
     def to_dict(self) -> dict[str, Any]:
         from ..models.target_details_response import TargetDetailsResponse  # noqa: PLC0415
+
+        author: None | str
+        author = self.author
 
         details: dict[str, Any] | None
         if isinstance(self.details, TargetDetailsResponse):
@@ -93,6 +102,9 @@ class LibraryRowResponse:
 
         monitored = self.monitored
 
+        narrator: None | str
+        narrator = self.narrator
+
         network: None | str
         network = self.network
 
@@ -107,6 +119,9 @@ class LibraryRowResponse:
 
         release: None | str
         release = self.release
+
+        runtime_minutes: int | None
+        runtime_minutes = self.runtime_minutes
 
         size_on_disk = self.size_on_disk
 
@@ -128,6 +143,7 @@ class LibraryRowResponse:
         field_dict.update(self.additional_properties)
         field_dict.update(
             {
+                "author": author,
                 "details": details,
                 "file_count": file_count,
                 "item_count": item_count,
@@ -136,12 +152,14 @@ class LibraryRowResponse:
                 "last_aired": last_aired,
                 "missing_count": missing_count,
                 "monitored": monitored,
+                "narrator": narrator,
                 "network": network,
                 "owner": owner,
                 "poster": poster,
                 "quality_profile": quality_profile,
                 "rating": rating,
                 "release": release,
+                "runtime_minutes": runtime_minutes,
                 "size_on_disk": size_on_disk,
                 "sort_title": sort_title,
                 "status": status,
@@ -159,6 +177,13 @@ class LibraryRowResponse:
         from ..models.target_details_response import TargetDetailsResponse  # noqa: PLC0415
 
         d = dict(src_dict)
+
+        def _parse_author(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        author = _parse_author(d.pop("author"))
 
         def _parse_details(data: object) -> None | TargetDetailsResponse:
             if data is None:
@@ -194,6 +219,13 @@ class LibraryRowResponse:
 
         monitored = d.pop("monitored")
 
+        def _parse_narrator(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        narrator = _parse_narrator(d.pop("narrator"))
+
         def _parse_network(data: object) -> None | str:
             if data is None:
                 return data
@@ -221,6 +253,13 @@ class LibraryRowResponse:
 
         release = _parse_release(d.pop("release"))
 
+        def _parse_runtime_minutes(data: object) -> int | None:
+            if data is None:
+                return data
+            return cast(int | None, data)
+
+        runtime_minutes = _parse_runtime_minutes(d.pop("runtime_minutes"))
+
         size_on_disk = d.pop("size_on_disk")
 
         sort_title = d.pop("sort_title")
@@ -246,6 +285,7 @@ class LibraryRowResponse:
         year = _parse_year(d.pop("year"))
 
         library_row_response = cls(
+            author=author,
             details=details,
             file_count=file_count,
             item_count=item_count,
@@ -254,12 +294,14 @@ class LibraryRowResponse:
             last_aired=last_aired,
             missing_count=missing_count,
             monitored=monitored,
+            narrator=narrator,
             network=network,
             owner=owner,
             poster=poster,
             quality_profile=quality_profile,
             rating=rating,
             release=release,
+            runtime_minutes=runtime_minutes,
             size_on_disk=size_on_disk,
             sort_title=sort_title,
             status=status,

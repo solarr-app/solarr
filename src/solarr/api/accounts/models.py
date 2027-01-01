@@ -85,6 +85,49 @@ class LibraryViewsResponse(BaseModel):
 class LibraryPreferencesResponse(BaseModel):
     default_layout: LibraryLayout | None
     views: LibraryViewsResponse
+    #: Per-media-kind overrides; omitted keys inherit from ``views``.
+    views_by_kind: dict[str, LibraryViewsResponse] = Field(
+        default_factory=dict[str, LibraryViewsResponse]
+    )
+
+
+def _distinct_fields(value: list[LibraryFieldId] | None) -> list[LibraryFieldId] | None:
+    if value is not None and len(set(value)) != len(value):
+        raise ValueError("a field may be listed once")
+    return value
+
+
+#: A saved field list: catalog ids other than the title, each at most once.
+FieldList = Annotated[list[LibraryFieldId] | None, AfterValidator(_distinct_fields)]
+
+
+class TableViewOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    columns: FieldList = None
+
+
+class ListViewOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    facts: FieldList = None
+
+
+class PosterViewOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    facts: FieldList = None
+    size: PosterSize | None = None
+
+
+class LibraryViewsOptions(BaseModel):
+    """Strict view options, as a whole document or as a merge patch of one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    table: TableViewOptions | None = None
+    list: ListViewOptions | None = None
+    poster: PosterViewOptions | None = None
 
 
 #: A media kind, acquisition state or history event, as a page remembers it.
@@ -180,7 +223,7 @@ class AddChoicesModel(BaseModel):
     search: bool | None = None
 
 
-def _host_word_keys(value: dict[str, AddChoicesModel]) -> dict[str, AddChoicesModel]:
+def _host_word_keys[T](value: dict[str, T]) -> dict[str, T]:
     if any(re.match(HOST_WORD_PATTERN, kind) is None for kind in value):
         raise ValueError("a media kind is a lower-case word")
     return value
@@ -190,6 +233,18 @@ def _host_word_keys(value: dict[str, AddChoicesModel]) -> dict[str, AddChoicesMo
 # clients lose the values' type.
 KindChoices = Annotated[
     dict[str, AddChoicesModel], Field(max_length=MAX_ADD_KINDS), AfterValidator(_host_word_keys)
+]
+
+LibraryViewsByKind = Annotated[
+    dict[str, LibraryViewsOptions],
+    Field(max_length=MAX_ADD_KINDS),
+    AfterValidator(_host_word_keys),
+]
+
+LibraryViewsByKindPatch = Annotated[
+    dict[str, LibraryViewsOptions | None],
+    Field(max_length=MAX_ADD_KINDS),
+    AfterValidator(_host_word_keys),
 ]
 
 

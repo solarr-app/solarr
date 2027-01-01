@@ -387,6 +387,7 @@ class MovieModule(VideoContentClassifier):
             "" if metadata is None else metadata.studio,
             released if released is not None and released >= today else None,
             released if released is not None and released < today else None,
+            runtime_minutes=None if metadata is None else metadata.runtime_minutes,
         )
 
     def availability(

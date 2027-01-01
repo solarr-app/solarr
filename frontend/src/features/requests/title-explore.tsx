@@ -313,6 +313,7 @@ function ExploreTitleCard({
         <span aria-hidden="true" className="block">
           <Poster
             alt={title}
+            aspect={candidate.coverAspect}
             size="fill"
             src={hasPoster ? requestablePosterUrl(kind, namespace, value) : null}
           />

@@ -19,8 +19,8 @@ from sqlalchemy.engine import Engine
 from solarr.accounts.preferences import LIBRARY_FIELD_IDS
 from solarr.api.app import create_app
 from solarr.files.records import ItemFile
-from solarr.media import LibraryTarget
-from solarr.quality.definitions import QualityGroup, QualityProfile
+from solarr.media import AudiobookEdition, AudiobookRecord, LibraryTarget, MediaItem
+from solarr.quality.definitions import AUDIOBOOK_DOMAIN, QualityGroup, QualityProfile
 from solarr.storage.metadata import StoredTargetMetadata
 from solarr_parser import Revision
 from solarr_plugin_api import MetadataIdentifier, MetadataKind, MetadataRating, MetadataResult
@@ -184,6 +184,9 @@ ORDERS: dict[str, tuple[list[str], list[str]]] = {
     "rating": ([A, BAB, BLA, C], [BAB, A, BLA, C]),
     "path": ([A, BAB, BLA, C], [BAB, A, BLA, C]),
     "added": ([BLA, A, BAB, C], [C, BAB, A, BLA]),
+    "author": ([A, BAB, BLA, C], [A, BAB, BLA, C]),
+    "narrator": ([A, BAB, BLA, C], [A, BAB, BLA, C]),
+    "runtime": ([A, BAB, BLA, C], [A, BAB, BLA, C]),
 }
 
 
@@ -382,3 +385,298 @@ def test_a_sorted_page_costs_the_same_reads_whatever_the_library_holds(
         large = cost(client)
 
     assert large == small
+
+
+def test_library_fields_catalog_includes_author_narrator_runtime_and_media_kinds(
+    seeded: TestClient,
+) -> None:
+    answer = seeded.get("/api/v1/library/fields", headers=HEADERS)
+    assert answer.status_code == 200
+    fields = {row["id"]: row for row in answer.json()}
+    assert fields["author"]["media_kinds"] == ["audiobook"]
+    assert fields["author"]["sortable"] is True
+    assert fields["narrator"]["media_kinds"] == ["audiobook"]
+    assert fields["narrator"]["sortable"] is True
+    assert fields["runtime"]["format"] == "duration"
+    assert fields["runtime"]["sortable"] is True
+    assert fields["runtime"]["media_kinds"] is None
+    assert fields["network"]["media_kinds"] == ["movie", "series"]
+    assert fields["aired"]["media_kinds"] == ["movie", "series"]
+    assert fields["title"]["media_kinds"] is None
+
+
+def test_library_rows_expose_and_sort_by_author_narrator_and_runtime_with_nulls_last(
+    seeded: Any,
+) -> None:
+    enable = seeded.put("/api/v1/media-kinds/audiobook", headers=HEADERS, json={"enabled": True})
+    assert enable.status_code == 200, enable.text
+
+    runtime = seeded.app.state.runtime
+    audio_profile = QualityProfile(
+        None,
+        "audio-upgrade",
+        "Audio Upgrade",
+        (QualityGroup(("mp3-standard",)), QualityGroup(("m4b-high",))),
+        domain=AUDIOBOOK_DOMAIN,
+    )
+    runtime.profiles.add(audio_profile)
+
+    books = [
+        AudiobookRecord(
+            target=LibraryTarget("audiobook", "book-a"),
+            title="Alpha Book",
+            aliases=(),
+            year=2020,
+            editions=(
+                AudiobookEdition(
+                    MediaItem(LibraryTarget("audiobook", "book-a"), "default"),
+                    is_default=True,
+                    runtime_minutes=900,
+                ),
+            ),
+            author="Zed Author",
+            narrator="Amy Reader",
+        ),
+        AudiobookRecord(
+            target=LibraryTarget("audiobook", "book-b"),
+            title="Beta Book",
+            aliases=(),
+            year=2021,
+            editions=(
+                AudiobookEdition(
+                    MediaItem(LibraryTarget("audiobook", "book-b"), "default"),
+                    is_default=True,
+                    runtime_minutes=None,
+                ),
+            ),
+            author="Ann Author",
+            narrator="Ben Reader",
+        ),
+        AudiobookRecord(
+            target=LibraryTarget("audiobook", "book-c"),
+            title="Gamma Book",
+            aliases=(),
+            year=2022,
+            editions=(
+                AudiobookEdition(
+                    MediaItem(LibraryTarget("audiobook", "book-c"), "default"),
+                    is_default=True,
+                    runtime_minutes=None,
+                ),
+            ),
+            author="Mid Author",
+            narrator="",
+        ),
+    ]
+    for record in books:
+        runtime.library.add_audiobook(record)
+        runtime.profiles.assign(record.target, "audio-upgrade")
+        runtime.item_files.record(
+            ItemFile(
+                None,
+                record.target,
+                "default",
+                f"/books/{record.target.key}.mp3",
+                "mp3-standard",
+                Revision(),
+                1000,
+            )
+        )
+
+    # Beta Book gets runtime from metadata fallback; Alpha Book keeps edition runtime.
+    runtime.target_metadata.record(
+        StoredTargetMetadata(
+            LibraryTarget("audiobook", "book-a"),
+            MetadataResult(
+                kind=MetadataKind.AUDIOBOOK,
+                title="Alpha Book",
+                identifiers=(MetadataIdentifier("audible", "com:B000000001"),),
+                runtime_minutes=123,
+            ),
+            "audible-main",
+            datetime(2026, 8, 25, tzinfo=UTC),
+        )
+    )
+    runtime.target_metadata.record(
+        StoredTargetMetadata(
+            LibraryTarget("audiobook", "book-b"),
+            MetadataResult(
+                kind=MetadataKind.AUDIOBOOK,
+                title="Beta Book",
+                identifiers=(MetadataIdentifier("audible", "com:B000000002"),),
+                runtime_minutes=450,
+            ),
+            "audible-main",
+            datetime(2026, 8, 25, tzinfo=UTC),
+        )
+    )
+    # Also attach metadata runtime to Alien (movie) and Babylon 5 (series).
+    runtime.target_metadata.record(
+        StoredTargetMetadata(
+            ALIEN,
+            MetadataResult(
+                kind=MetadataKind.MOVIE,
+                title="Alien",
+                identifiers=(MetadataIdentifier("tmdb", "348"),),
+                status="Released",
+                studio="Brandywine",
+                physical_release=date(1980, 1, 1),
+                runtime_minutes=117,
+                ratings=(MetadataRating("tmdb", 8.5, 100),),
+            ),
+            "tmdb-main",
+            datetime(2026, 8, 25, tzinfo=UTC),
+        )
+    )
+    runtime.target_metadata.record(
+        StoredTargetMetadata(
+            BABYLON,
+            MetadataResult(
+                kind=MetadataKind.SERIES,
+                title="Babylon 5",
+                identifiers=(MetadataIdentifier("tvmaze", "1"),),
+                status="Ended",
+                network="PTEN",
+                runtime_minutes=44,
+                ratings=(MetadataRating("tvmaze", 9.0),),
+            ),
+            "tmdb-main",
+            datetime(2026, 8, 25, tzinfo=UTC),
+        )
+    )
+
+    def fetch_rows(sort: str, descending: bool, *, cutoff_unmet: bool) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {
+            "kind": "audiobook",
+            "sort": sort,
+            "descending": descending,
+        }
+        if cutoff_unmet:
+            params["cutoff_unmet"] = True
+        response = seeded.get("/api/v1/library", headers=HEADERS, params=params)
+        assert response.status_code == 200, response.text
+        return list(response.json()["items"])
+
+    for cutoff_unmet in (False, True):
+        by_author = fetch_rows("author", False, cutoff_unmet=cutoff_unmet)
+        assert [row["title"] for row in by_author] == ["Beta Book", "Gamma Book", "Alpha Book"]
+        assert [(row["author"], row["narrator"], row["runtime_minutes"]) for row in by_author] == [
+            ("Ann Author", "Ben Reader", 450),
+            ("Mid Author", None, None),
+            ("Zed Author", "Amy Reader", 900),
+        ]
+
+        by_narrator_asc = fetch_rows("narrator", False, cutoff_unmet=cutoff_unmet)
+        assert [row["title"] for row in by_narrator_asc] == [
+            "Alpha Book",
+            "Beta Book",
+            "Gamma Book",
+        ]
+        by_narrator_desc = fetch_rows("narrator", True, cutoff_unmet=cutoff_unmet)
+        assert [row["title"] for row in by_narrator_desc] == [
+            "Beta Book",
+            "Alpha Book",
+            "Gamma Book",
+        ]
+
+        by_runtime_desc = fetch_rows("runtime", True, cutoff_unmet=cutoff_unmet)
+        assert [row["title"] for row in by_runtime_desc] == [
+            "Alpha Book",
+            "Beta Book",
+            "Gamma Book",
+        ]
+        by_runtime_asc = fetch_rows("runtime", False, cutoff_unmet=cutoff_unmet)
+        assert [row["title"] for row in by_runtime_asc] == [
+            "Beta Book",
+            "Alpha Book",
+            "Gamma Book",
+        ]
+
+    # Movie and series rows also expose runtime_minutes from metadata (and null author/narrator).
+    all_rows = {
+        row["title"]: row for row in seeded.get("/api/v1/library", headers=HEADERS).json()["items"]
+    }
+    assert (
+        all_rows[A]["author"],
+        all_rows[A]["narrator"],
+        all_rows[A]["runtime_minutes"],
+    ) == (None, None, 117)
+    assert (
+        all_rows[BAB]["author"],
+        all_rows[BAB]["narrator"],
+        all_rows[BAB]["runtime_minutes"],
+    ) == (None, None, 44)
+    assert all_rows[BLA]["runtime_minutes"] is None
+
+
+def test_media_kinds_expose_default_library_views(seeded: TestClient) -> None:
+    response = seeded.get("/api/v1/media-kinds", headers=HEADERS)
+    assert response.status_code == 200, response.text
+    by_id = {row["id"]: row["default_library_views"] for row in response.json()}
+    assert by_id["movie"] == {
+        "table_columns": ["year", "items", "files", "missing", "monitored"],
+        "list_facts": ["files", "missing"],
+        "poster_facts": [],
+    }
+    assert by_id["tv"] == {
+        "table_columns": ["year", "items", "files", "missing", "monitored"],
+        "list_facts": ["files", "missing"],
+        "poster_facts": [],
+    }
+    assert by_id["audiobook"] == {
+        "table_columns": ["author", "narrator", "runtime", "year", "files", "monitored"],
+        "list_facts": ["author", "narrator", "runtime", "files", "missing"],
+        "poster_facts": ["author", "narrator", "runtime"],
+    }
+
+
+def test_migration_0072_adds_media_fact_columns_and_resets_summaries(tmp_path: Path) -> None:
+    import sqlite3
+
+    from alembic import command
+    from alembic.config import Config
+
+    import solarr.storage.database as db_mod
+
+    database = tmp_path / "upgrade_0072.db"
+    cfg = Config()
+    cfg.set_main_option("script_location", str(Path(db_mod.__file__).with_name("migrations")))
+    cfg.set_main_option("sqlalchemy.url", f"sqlite+pysqlite:///{database.resolve()}")
+    command.upgrade(cfg, "0071_external_user_auth")
+
+    with sqlite3.connect(database) as conn:
+        conn.execute(
+            "INSERT INTO library_summaries ("
+            "owner, target_key, target_key_sort, kind, kind_sort, title, sort_title, year, "
+            "monitored, item_count, file_count, missing_count, size_bytes, has_remote_poster, "
+            "status, status_sort, origin, origin_sort, release_date, aired_date, rating, "
+            "summary_date, next_date_change"
+            ") VALUES ("
+            "'movie', 'stale', 'stale', 'movie', 'movie', 'Stale', 'stale', 2020, "
+            "1, 1, 0, 1, 0, 0, '', NULL, '', NULL, NULL, NULL, NULL, '2026-01-01', NULL"
+            ")"
+        )
+        conn.execute(
+            "UPDATE library_summary_state SET revision = 5, max_summary_date = '2026-01-01' "
+            "WHERE id = 1"
+        )
+        conn.commit()
+
+    command.upgrade(cfg, "0072_library_summary_media_facts")
+
+    with sqlite3.connect(database) as conn:
+        cols = {row[1] for row in conn.execute("PRAGMA table_info('library_summaries')")}
+        assert {"author", "author_sort", "narrator", "narrator_sort", "runtime_minutes"} <= cols
+        assert conn.execute("SELECT COUNT(*) FROM library_summaries").fetchone()[0] == 0
+        assert conn.execute(
+            "SELECT id, revision, max_summary_date FROM library_summary_state"
+        ).fetchall() == [(1, None, None)]
+
+    command.downgrade(cfg, "0071_external_user_auth")
+
+    with sqlite3.connect(database) as conn:
+        cols = {row[1] for row in conn.execute("PRAGMA table_info('library_summaries')")}
+        assert (
+            cols & {"author", "author_sort", "narrator", "narrator_sort", "runtime_minutes"}
+            == set()
+        )

@@ -61,26 +61,40 @@ const remembered = {
   },
 }
 
-function stubHost() {
+function stubHost(
+  options: {
+    admin?: boolean
+    itemsByKind?: Readonly<Record<string, readonly unknown[]>>
+  } = {},
+) {
   const reads: URLSearchParams[] = []
   const saved: unknown[] = []
+  const session = options.admin
+    ? {
+        ...remembered,
+        permissions: ['library.read', 'library.manage'],
+        user: { id: 1, role: 'admin', username: 'admin' },
+      }
+    : remembered
   vi.stubGlobal(
     'fetch',
     vi.fn(async (request: Request) => {
       const url = new URL(request.url)
-      if (url.pathname === '/api/v1/session') return Response.json(remembered)
+      if (url.pathname === '/api/v1/session') return Response.json(session)
       if (url.pathname === '/api/v1/media-kinds') return Response.json(mediaKinds)
       if (url.pathname === '/api/v1/library/fields') {
         return Response.json([field('title', 'text'), field('size', 'bytes', true)])
       }
       if (url.pathname === '/api/v1/library') {
         reads.push(url.searchParams)
-        return Response.json({ items: [], page: 1, page_size: 50, pages: 1, total: 0 })
+        const kind = url.searchParams.get('kind') ?? ''
+        const items = options.itemsByKind?.[kind] ?? []
+        return Response.json({ items, page: 1, page_size: 50, pages: 1, total: items.length })
       }
       if (url.pathname === '/api/v1/session/preferences' && request.method === 'PATCH') {
         const body: unknown = await request.json()
         saved.push(body)
-        return Response.json({ ...remembered.preferences, ...(body as object) })
+        return Response.json({ ...session.preferences, ...(body as object) })
       }
       return Response.json([])
     }),
@@ -175,7 +189,10 @@ test('a link asking its own question is not narrowed by the remembered filter', 
 
   await waitFor(() => expect(reads.some((read) => read.get('sort') === 'size')).toBe(true))
   const read = reads.find((one) => one.get('sort') === 'size')
-  expect(read?.get('kind')).toBeNull()
+  // Library always browses one active tab, so the remembered kind stays active
+  // while the link's own question is sent directly.
+  expect(read?.get('kind')).toBe('movie')
+  expect(read?.get('missing_only')).toBe('true')
   expect(saved).toEqual([])
 })
 
@@ -190,8 +207,75 @@ test('searching after a link saves nothing, and a filter chosen saves only itsel
   await waitFor(() => expect(router.state.location.search).toMatchObject({ query: 'dune' }))
   expect(saved).toEqual([])
 
-  // Choosing a kind saves that kind alone, not the link's missing-only.
-  await user.click(screen.getByRole('button', { name: /Media type/ }))
-  await user.click(await screen.findByRole('option', { name: 'Series' }))
+  // Choosing a kind tab saves that kind alone, not the link's missing-only.
+  await user.click(screen.getByRole('tab', { name: 'TV' }))
   await waitFor(() => expect(saved).toEqual([{ pages: { library: { kind: 'series' } } }]))
+})
+
+test('browser Back from another tab returns to the initial effective kind on bare /library and clears selection', async () => {
+  const book = {
+    details: null,
+    file_count: 1,
+    item_count: 1,
+    key: 'dune',
+    kind: 'audiobook',
+    missing_count: 0,
+    monitored: true,
+    owner: 'audiobook',
+    poster: false,
+    target: 'audiobook/dune',
+    title: 'Dune',
+    year: 1965,
+  }
+  stubHost({ admin: true, itemsByKind: { audiobook: [book] } })
+  const user = userEvent.setup()
+  const router = renderLibrary('/library/')
+  await sessionRead()
+  expect(await screen.findByRole('tab', { name: 'Movies' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+
+  await user.click(screen.getByRole('tab', { name: 'Audiobooks' }))
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ kind: 'audiobook' }))
+  await user.click(await screen.findByRole('checkbox', { name: 'Select Dune' }))
+  expect(screen.getByText('1 title selected')).toBeInTheDocument()
+
+  router.history.back()
+
+  await waitFor(() => expect(router.state.location.search).toMatchObject({ kind: 'movie' }))
+  expect(await screen.findByRole('tab', { name: 'Movies' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  await waitFor(() => expect(screen.queryByText('1 title selected')).toBeNull())
+})
+
+test('browser Back from another tab returns to the initial effective kind and preserves query on /library?query=dune', async () => {
+  const { reads } = stubHost()
+  const user = userEvent.setup()
+  const router = renderLibrary('/library/?query=dune')
+  await sessionRead()
+  expect(await screen.findByRole('tab', { name: 'Movies' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+
+  await user.click(screen.getByRole('tab', { name: 'Audiobooks' }))
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({ kind: 'audiobook', query: 'dune' }),
+  )
+
+  router.history.back()
+
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({ kind: 'movie', query: 'dune' }),
+  )
+  expect(await screen.findByRole('tab', { name: 'Movies' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  expect(reads.some((read) => read.get('kind') === 'movie' && read.get('query') === 'dune')).toBe(
+    true,
+  )
 })

@@ -26,8 +26,18 @@ export const DiscoveryCard = memo(function DiscoveryCard({
   onSelect,
 }: Readonly<DiscoveryCardProps>) {
   const t = useTranslate()
-  const { hasPoster, holding, kind, namespace, rating, requestStatus, title, value, year } =
-    candidate
+  const {
+    coverAspect,
+    hasPoster,
+    holding,
+    kind,
+    namespace,
+    rating,
+    requestStatus,
+    title,
+    value,
+    year,
+  } = candidate
   return (
     <button
       aria-pressed={isSelected}
@@ -54,6 +64,7 @@ export const DiscoveryCard = memo(function DiscoveryCard({
         <span aria-hidden="true" className="block">
           <Poster
             alt={title}
+            aspect={coverAspect}
             size="fill"
             src={hasPoster ? requestablePosterUrl(kind, namespace, value) : null}
           />

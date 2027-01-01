@@ -65,6 +65,7 @@ from .custom_format_import_response import CustomFormatImportResponse
 from .custom_format_response import CustomFormatResponse
 from .custom_format_translation_response import CustomFormatTranslationResponse
 from .cutoff_unmet_response import CutoffUnmetResponse
+from .default_library_views_response import DefaultLibraryViewsResponse
 from .details_body import DetailsBody
 from .diagnostic_entry_page_response import DiagnosticEntryPageResponse
 from .diagnostic_entry_response import DiagnosticEntryResponse
@@ -173,9 +174,15 @@ from .library_preferences_patch import LibraryPreferencesPatch
 from .library_preferences_patch_default_layout_type_0 import (
     LibraryPreferencesPatchDefaultLayoutType0,
 )
+from .library_preferences_patch_views_by_kind_type_0 import (
+    LibraryPreferencesPatchViewsByKindType0,
+)
 from .library_preferences_response import LibraryPreferencesResponse
 from .library_preferences_response_default_layout_type_0 import (
     LibraryPreferencesResponseDefaultLayoutType0,
+)
+from .library_preferences_response_views_by_kind import (
+    LibraryPreferencesResponseViewsByKind,
 )
 from .library_removal_response import LibraryRemovalResponse
 from .library_removal_response_state import LibraryRemovalResponseState
@@ -190,6 +197,7 @@ from .list_view_options_facts_type_0_item import ListViewOptionsFactsType0Item
 from .list_view_response import ListViewResponse
 from .list_view_response_facts_type_0_item import ListViewResponseFactsType0Item
 from .listed_request_response import ListedRequestResponse
+from .listed_request_response_cover_aspect import ListedRequestResponseCoverAspect
 from .listed_request_response_status import ListedRequestResponseStatus
 from .log_file_response import LogFileResponse
 from .log_level import LogLevel
@@ -214,6 +222,7 @@ from .media_analysis_response import MediaAnalysisResponse
 from .media_facts_response import MediaFactsResponse
 from .media_kind_body import MediaKindBody
 from .media_kind_response import MediaKindResponse
+from .media_kind_response_cover_aspect import MediaKindResponseCoverAspect
 from .metadata_alternate_title_response import MetadataAlternateTitleResponse
 from .metadata_candidate_response import MetadataCandidateResponse
 from .metadata_identifier_response import MetadataIdentifierResponse
@@ -249,6 +258,7 @@ from .notice_preferences_response_muted_item import NoticePreferencesResponseMut
 from .numbering_body import NumberingBody
 from .overview_response import OverviewResponse
 from .own_request_response import OwnRequestResponse
+from .own_request_response_cover_aspect import OwnRequestResponseCoverAspect
 from .own_request_response_status import OwnRequestResponseStatus
 from .pack_upgrade_mode import PackUpgradeMode
 from .page_envelope_blocklist_entry_response import PageEnvelopeBlocklistEntryResponse
@@ -302,6 +312,9 @@ from .release_candidate_response_category_type_0 import (
 )
 from .release_response import ReleaseResponse
 from .remaining_requests_response import RemainingRequestsResponse
+from .remaining_requests_response_cover_aspect import (
+    RemainingRequestsResponseCoverAspect,
+)
 from .remove_transfers_body import RemoveTransfersBody
 from .removed_acquisition_response import RemovedAcquisitionResponse
 from .removed_item_file_response import RemovedItemFileResponse
@@ -315,6 +328,7 @@ from .removed_user_response import RemovedUserResponse
 from .request_allowance_body import RequestAllowanceBody
 from .request_allowance_response import RequestAllowanceResponse
 from .request_candidate_response import RequestCandidateResponse
+from .request_candidate_response_cover_aspect import RequestCandidateResponseCoverAspect
 from .request_candidate_response_request_status_type_0 import (
     RequestCandidateResponseRequestStatusType0,
 )
@@ -337,6 +351,7 @@ from .requestable_person_credit_response_department import (
 from .requestable_person_response import RequestablePersonResponse
 from .requestable_title_explore_response import RequestableTitleExploreResponse
 from .requestable_title_response import RequestableTitleResponse
+from .requestable_title_response_cover_aspect import RequestableTitleResponseCoverAspect
 from .requests_enabled_body import RequestsEnabledBody
 from .requests_enabled_response import RequestsEnabledResponse
 from .requests_page_view_model import RequestsPageViewModel
@@ -509,6 +524,7 @@ __all__ = (
     "CustomFormatResponse",
     "CustomFormatTranslationResponse",
     "CutoffUnmetResponse",
+    "DefaultLibraryViewsResponse",
     "DetailsBody",
     "DiagnosticEntryPageResponse",
     "DiagnosticEntryResponse",
@@ -605,8 +621,10 @@ __all__ = (
     "LibraryPageViewModelSortType0",
     "LibraryPreferencesPatch",
     "LibraryPreferencesPatchDefaultLayoutType0",
+    "LibraryPreferencesPatchViewsByKindType0",
     "LibraryPreferencesResponse",
     "LibraryPreferencesResponseDefaultLayoutType0",
+    "LibraryPreferencesResponseViewsByKind",
     "LibraryRemovalResponse",
     "LibraryRemovalResponseState",
     "LibraryRemovalTitleResponse",
@@ -616,6 +634,7 @@ __all__ = (
     "LibraryViewsResponse",
     "LinkUserBody",
     "ListedRequestResponse",
+    "ListedRequestResponseCoverAspect",
     "ListedRequestResponseStatus",
     "ListViewOptions",
     "ListViewOptionsFactsType0Item",
@@ -644,6 +663,7 @@ __all__ = (
     "MediaFactsResponse",
     "MediaKindBody",
     "MediaKindResponse",
+    "MediaKindResponseCoverAspect",
     "MetadataAlternateTitleResponse",
     "MetadataCandidateResponse",
     "MetadataIdentifierResponse",
@@ -677,6 +697,7 @@ __all__ = (
     "NumberingBody",
     "OverviewResponse",
     "OwnRequestResponse",
+    "OwnRequestResponseCoverAspect",
     "OwnRequestResponseStatus",
     "PackUpgradeMode",
     "PageEnvelopeBlocklistEntryResponse",
@@ -726,6 +747,7 @@ __all__ = (
     "ReleaseCandidateResponseCategoryType0",
     "ReleaseResponse",
     "RemainingRequestsResponse",
+    "RemainingRequestsResponseCoverAspect",
     "RemovedAcquisitionResponse",
     "RemovedItemFileResponse",
     "RemovedItemFileResponseStatus",
@@ -746,9 +768,11 @@ __all__ = (
     "RequestablePersonResponse",
     "RequestableTitleExploreResponse",
     "RequestableTitleResponse",
+    "RequestableTitleResponseCoverAspect",
     "RequestAllowanceBody",
     "RequestAllowanceResponse",
     "RequestCandidateResponse",
+    "RequestCandidateResponseCoverAspect",
     "RequestCandidateResponseRequestStatusType0",
     "RequestDateResponse",
     "RequestDefaultsBody",

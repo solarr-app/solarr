@@ -7,6 +7,10 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Generator, TextIO, TypeVar, cas
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..models.requestable_title_response_cover_aspect import (
+    RequestableTitleResponseCoverAspect,
+    check_requestable_title_response_cover_aspect,
+)
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
@@ -52,6 +56,7 @@ class RequestableTitleResponse:
         trailer_id (None | str):
         value (str):
         year (int | None):
+        cover_aspect (RequestableTitleResponseCoverAspect | Unset):  Default: 'poster'.
     """
 
     abridged: bool | None
@@ -84,6 +89,7 @@ class RequestableTitleResponse:
     trailer_id: None | str
     value: str
     year: int | None
+    cover_aspect: RequestableTitleResponseCoverAspect | Unset = "poster"
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -191,6 +197,10 @@ class RequestableTitleResponse:
         year: int | None
         year = self.year
 
+        cover_aspect: str | Unset = UNSET
+        if not isinstance(self.cover_aspect, Unset):
+            cover_aspect = self.cover_aspect
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -227,6 +237,8 @@ class RequestableTitleResponse:
                 "year": year,
             }
         )
+        if cover_aspect is not UNSET:
+            field_dict["cover_aspect"] = cover_aspect
 
         return field_dict
 
@@ -440,6 +452,13 @@ class RequestableTitleResponse:
 
         year = _parse_year(d.pop("year"))
 
+        _cover_aspect = d.pop("cover_aspect", UNSET)
+        cover_aspect: RequestableTitleResponseCoverAspect | Unset
+        if isinstance(_cover_aspect, Unset):
+            cover_aspect = UNSET
+        else:
+            cover_aspect = check_requestable_title_response_cover_aspect(_cover_aspect)
+
         requestable_title_response = cls(
             abridged=abridged,
             authors=authors,
@@ -471,6 +490,7 @@ class RequestableTitleResponse:
             trailer_id=trailer_id,
             value=value,
             year=year,
+            cover_aspect=cover_aspect,
         )
 
         requestable_title_response.additional_properties = d

@@ -261,8 +261,18 @@ export async function responsiveGeometry(page) {
     if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
     const filters = page.getByRole('group', { name: 'Filters' })
     const filterBox = await requiredBox(filters, 'phone filter bar')
+    const phoneTabs = page.getByRole('tablist', { name: 'Media type' })
+    const phoneTabsBox = await requiredBox(phoneTabs, 'phone Media type tablist')
+    if (
+      phoneTabsBox.width > filterBox.width + 2 ||
+      (await phoneTabs.evaluate((node) => node.scrollWidth > node.clientWidth + 1))
+    ) {
+      throw new Error(
+        `phone Media type tablist overflows: ${phoneTabsBox.width}px of ${filterBox.width}px`,
+      )
+    }
     const phoneFilters = {}
-    for (const name of ['Media type', 'Monitoring', 'Order']) {
+    for (const name of ['Monitoring', 'Order']) {
       const box = await requiredBox(page.getByRole('button', { name }).first(), `${name} filter`)
       phoneFilters[name] = roundedBox(box)
       if (box.width < filterBox.width - 2) {
@@ -378,8 +388,18 @@ export async function responsiveGeometry(page) {
     await page.setViewportSize(WIDE)
     await open(page, `${stack.solarr}/library?view=list`)
     const wideFilterBox = await requiredBox(page.getByRole('group', { name: 'Filters' }), 'desktop filter bar')
+    const desktopTabs = page.getByRole('tablist', { name: 'Media type' })
+    const desktopTabsBox = await requiredBox(desktopTabs, 'desktop Media type tablist')
+    if (
+      desktopTabsBox.width > wideFilterBox.width + 2 ||
+      (await desktopTabs.evaluate((node) => node.scrollWidth > node.clientWidth + 1))
+    ) {
+      throw new Error(
+        `desktop Media type tablist overflows: ${desktopTabsBox.width}px of ${wideFilterBox.width}px`,
+      )
+    }
     const desktopFilters = {}
-    for (const name of ['Media type', 'Monitoring', 'Order']) {
+    for (const name of ['Monitoring', 'Order']) {
       const box = await requiredBox(page.getByRole('button', { name }).first(), `${name} desktop filter`)
       desktopFilters[name] = roundedBox(box)
       if (box.width >= wideFilterBox.width / 2) {
@@ -645,10 +665,12 @@ export async function pseudoEdgeStates(page, hostWords) {
  * library must cost what a page of a 50-target library costs, because the host
  * paginates and the client renders one page. Both numbers are recorded.
  */
-export async function scale(page, expected) {
+export async function scale(page, expected, kind = 'movie') {
   const started = Date.now()
   // The list layout, named: a bare Library link opens on posters (ADR-0062).
-  await open(page, `${stack.solarr}/library?view=list`)
+  const params = new URLSearchParams({ view: 'list' })
+  if (kind) params.set('kind', kind)
+  await open(page, `${stack.solarr}/library?${params}`)
   // Waited for before anything is measured: a page that has not drawn its
   // rows yet would otherwise be reported as having rendered nothing, which
   // reads as very fast and means nothing.
