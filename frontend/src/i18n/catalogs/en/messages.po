@@ -1990,17 +1990,17 @@ msgstr "Already downloading"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "users.import.status.imported"
-msgstr "Already imported"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "import.need.done"
 msgstr "Already imported"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "import.result.already"
+msgstr "Already imported"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.import.status.imported"
 msgstr "Already imported"
 
 #. js-lingui-explicit-id
@@ -3915,11 +3915,6 @@ msgstr "Direction"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "users.import.status.disabled"
-msgstr "Disabled"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "page.componentStates.disabled"
 msgstr "Disabled"
 
@@ -3936,6 +3931,11 @@ msgstr "Disabled"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "providers.disabled"
+msgstr "Disabled"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "users.import.status.disabled"
 msgstr "Disabled"
 
 #. js-lingui-explicit-id
@@ -6000,6 +6000,11 @@ msgstr "Media naming"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "system.kind.mediaServer"
+msgstr "Media server"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "login.method.mediaServer"
 msgstr "Media server"
 
@@ -6011,11 +6016,6 @@ msgstr "Media server"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "users.external.serverFallback"
-msgstr "Media server"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "system.kind.mediaServer"
 msgstr "Media server"
 
 #. js-lingui-explicit-id
@@ -9500,6 +9500,11 @@ msgstr "Search"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.search.placeholder.audiobook"
+msgstr "Search audiobooks…"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "searchSweep.enabled"
 msgstr "Search automatically"
 
@@ -9585,6 +9590,11 @@ msgstr "Search monitored items in {group}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.search.placeholder.movie"
+msgstr "Search movies…"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.search.now.series"
 msgstr "Search now for the monitored episodes that are out"
 
@@ -9622,6 +9632,11 @@ msgstr "Search titles"
 #: src/i18n/message-manifest.ts
 msgid "requests.feed.searchOnly"
 msgstr "Search to find a title"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.search.placeholder.series"
+msgstr "Search TV shows…"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

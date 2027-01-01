@@ -1,18 +1,33 @@
-import { type RefObject, useId, useState } from 'react'
+import { type ReactNode, type RefObject, useId, useState } from 'react'
+import { Tab, TabList, TabPanel, Tabs as AriaTabs } from 'react-aria-components'
 
 import type { RemainingRequests } from '../../api/reads'
 import { useI18n, useTranslate } from '../../i18n/i18n-context'
-import { Button, Checkbox, Fact, FactLine, OptionsPopover, TextField } from '../../ui'
-import { PhoneFilterBar } from './phone-filter-bar'
-import { kindChoiceLabel, remainingLabel, requestKindSwitchLabel } from './request-status'
+import {
+  Button,
+  Checkbox,
+  Icon,
+  type IconName,
+  OptionsPopover,
+  TextField,
+} from '../../ui'
+import { stickyPageBarClass, useStickyPageBarHeight } from './phone-filter-bar'
+import {
+  kindChoiceLabel,
+  remainingLabel,
+  requestKindSearchPlaceholder,
+  requestKindSwitchLabel,
+} from './request-status'
 import type { RequestsView } from './use-requests-view'
 
-export type DiscoveryControlsProps = {
-  allowed: readonly RemainingRequests[]
-  view: RequestsView
+function kindIcon(kind: string): IconName | null {
+  if (kind === 'movie') return 'movie'
+  if (kind === 'series') return 'tv'
+  if (kind === 'audiobook') return 'audiobook'
+  return null
 }
 
-/** The search over every title there is, submitted rather than read key by key. */
+/** The search over the active media type, submitted rather than read key by key. */
 export function RequestSearch({
   className,
   formRef,
@@ -64,7 +79,7 @@ export function RequestSearch({
           if (value.trim().length === 0 && submitted !== '') view.show({ query: undefined })
         }}
         onClear={handleClear}
-        placeholder={t('requests.search.placeholder')}
+        placeholder={requestKindSearchPlaceholder(t, view.kind)}
         type="search"
         value={draft}
         variant="search"
@@ -73,10 +88,91 @@ export function RequestSearch({
   )
 }
 
+const sectionTabClass = [
+  '-mb-px flex shrink-0 cursor-pointer items-center gap-2 border-b-2 border-transparent px-3 py-2',
+  'text-body-sm whitespace-nowrap text-fg-secondary outline-none',
+  'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
+  'data-hovered:border-border-strong data-hovered:text-fg',
+  'data-selected:border-accent data-selected:font-semibold data-selected:text-accent',
+  'data-focus-visible:rounded-t-sm data-focus-visible:ring-2 data-focus-visible:ring-focus data-focus-visible:ring-inset',
+].join(' ')
+
 /**
- * Multi-select media type filter: a compact filter popover on desktop, or a
- * vertical checkbox list inside the phone filter sheet. With fewer than two
- * media types there is nothing to filter.
+ * Full-width underline section tabs for choosing the single active media type
+ * on Discover (Option A). Wraps the Discover content inside React Aria's
+ * `TabPanel` so `aria-controls` always references a valid panel. With fewer
+ * than two allowed media types, the tab bar is omitted and `children` render
+ * directly.
+ */
+export function KindTabs({
+  allowed,
+  children,
+  isNarrow = false,
+  quota,
+  view,
+}: Readonly<{
+  allowed: readonly RemainingRequests[]
+  children: ReactNode
+  isNarrow?: boolean
+  quota?: ReactNode
+  view: RequestsView
+}>) {
+  const t = useTranslate()
+  const stackClass = isNarrow ? 'flex flex-col gap-2' : 'grid grid-cols-[minmax(0,1fr)] gap-4'
+  if (allowed.length < 2) {
+    return (
+      <div className={stackClass}>
+        {quota}
+        {children}
+      </div>
+    )
+  }
+
+  return (
+    <AriaTabs
+      className={stackClass}
+      keyboardActivation="manual"
+      onSelectionChange={(id) => view.selectKind(String(id))}
+      selectedKey={view.kind}
+    >
+      <div className="flex min-w-0 items-center justify-between gap-3 border-b border-border">
+        <TabList
+          aria-label={t('requests.kind.label')}
+          className={
+            isNarrow
+              ? 'relative flex min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]'
+              : 'relative flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]'
+          }
+        >
+          {allowed.map((entry) => {
+            const icon = kindIcon(entry.kind)
+            return (
+              <Tab
+                className={`${sectionTabClass} ${isNarrow ? 'flex-1 justify-center px-2' : ''}`.trimEnd()}
+                id={entry.kind}
+                key={entry.kind}
+              >
+                {icon === null ? null : <Icon className="size-4 shrink-0" name={icon} />}
+                <span>{requestKindSwitchLabel(t, entry.kind)}</span>
+              </Tab>
+            )
+          })}
+        </TabList>
+        {quota === undefined || quota === null ? null : <div className="shrink-0">{quota}</div>}
+      </div>
+      <TabPanel
+        className={isNarrow ? 'flex min-w-0 flex-col gap-2 outline-none' : 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 outline-none'}
+        id={view.kind}
+      >
+        {children}
+      </TabPanel>
+    </AriaTabs>
+  )
+}
+
+/**
+ * Multi-select media type filter kept temporarily until Task 4 decouples
+ * `my-requests-panel.tsx`.
  */
 export function KindFilter({
   isAll,
@@ -154,24 +250,6 @@ export function KindFilter({
   )
 }
 
-/** Which media types are listed; with one there is nothing to choose. */
-export function KindSwitch({
-  allowed,
-  variant = 'popover',
-  view,
-}: Readonly<DiscoveryControlsProps & { variant?: 'popover' | 'list' }>) {
-  return (
-    <KindFilter
-      isAll={view.isAll}
-      kinds={allowed.map((entry) => entry.kind)}
-      onSelectAll={view.selectAllKinds}
-      onToggle={view.toggleKind}
-      selected={view.kinds}
-      variant={variant}
-    />
-  )
-}
-
 export function HideAvailable({
   variant,
   view,
@@ -189,101 +267,62 @@ export function HideAvailable({
   )
 }
 
-/** What is left this week: of the one media type listed, or of each selected in short. */
+/** What is left this week for the single active media type. */
 export function WeeklyQuota({
-  allowed,
   className,
-  kinds,
+  entry,
 }: Readonly<{
-  allowed: readonly RemainingRequests[]
   className?: string
-  kinds: readonly string[]
+  entry: RemainingRequests | undefined
 }>) {
   const t = useTranslate()
-  const listed = allowed.filter(
-    (entry) => entry.setUp && (kinds.length === 0 || kinds.includes(entry.kind)),
-  )
-  const limited = listed.filter((entry) => entry.left !== null && entry.weeklyLimit !== null)
-  const [only] = listed
-  if (only === undefined) return null
+  if (entry === undefined || !entry.setUp) return null
   const textClass = `text-body-sm tabular-nums text-fg-muted ${className ?? ''}`.trimEnd()
-  if (listed.length === 1 || limited.length === 0) {
-    return (
-      <p className={textClass} data-testid="requests-quota">
-        {remainingLabel(t, only)}
-      </p>
-    )
-  }
-  const unlimited = listed
-    .filter((entry) => !limited.includes(entry))
-    .map((entry) => t('requests.quota.unlimited', { kind: requestKindSwitchLabel(t, entry.kind) }))
   return (
-    <div className={textClass} data-testid="requests-quota">
-      <span className="sr-only">
-        {[...limited.map((entry) => remainingLabel(t, entry)), ...unlimited].join('. ')}
-      </span>
-      <div aria-hidden="true">
-        <FactLine className="text-fg-muted">
-          {limited.map((entry, index) => (
-            <Fact key={entry.kind}>
-              {t('requests.quota.kind', {
-                kind: requestKindSwitchLabel(t, entry.kind),
-                left: entry.left ?? 0,
-                limit: entry.weeklyLimit ?? 0,
-              })}
-              {index === limited.length - 1 ? ` ${t('requests.quota.week')}` : null}
-            </Fact>
-          ))}
-          {unlimited.map((words) => (
-            <Fact key={words}>{words}</Fact>
-          ))}
-        </FactLine>
-      </div>
-    </div>
+    <p className={textClass} data-testid="requests-quota">
+      {remainingLabel(t, entry)}
+    </p>
   )
 }
 
-/** A phone's search and filters, with the feed tabs stuck right below them. */
+/** A phone's sticky search row with a direct Hide available toggle (no filter sheet). */
 export function DiscoveryBar({
-  allowed,
   canBrowse = true,
   formRef,
   onClearSearch,
   view,
-}: Readonly<
-  DiscoveryControlsProps & {
-    canBrowse?: boolean
-    formRef: RefObject<HTMLFormElement | null>
-    onClearSearch?: () => void
-  }
->) {
-  const { formatList, t } = useI18n()
-  const kindLabel =
-    allowed.length < 2
-      ? undefined
-      : view.isAll
-        ? kindChoiceLabel(t, 'all')
-        : formatList(view.kinds.map((kind) => requestKindSwitchLabel(t, kind)))
+}: Readonly<{
+  canBrowse?: boolean
+  formRef: RefObject<HTMLFormElement | null>
+  onClearSearch?: () => void
+  view: RequestsView
+}>) {
+  const t = useTranslate()
+  useStickyPageBarHeight()
+  if (!canBrowse) return null
   return (
-    <PhoneFilterBar
-      active={view.hideAvailable ? 1 : 0}
-      kind={kindLabel}
-      search={
-        canBrowse ? (
-          <RequestSearch
-            className="min-w-0 flex-1"
-            formRef={formRef}
-            {...(onClearSearch === undefined ? {} : { onClear: onClearSearch })}
-            view={view}
-          />
-        ) : null
-      }
-      testId="discovery-bar"
-    >
-      <KindSwitch allowed={allowed} variant="list" view={view} />
-      <div className="border-t border-border pt-3">
-        <HideAvailable variant="box" view={view} />
-      </div>
-    </PhoneFilterBar>
+    <div className={stickyPageBarClass} data-testid="discovery-bar">
+      <RequestSearch
+        className="min-w-0 flex-1"
+        formRef={formRef}
+        {...(onClearSearch === undefined ? {} : { onClear: onClearSearch })}
+        view={view}
+      />
+      <Button
+        aria-label={t('requests.feed.hideAvailable')}
+        className="shrink-0"
+        isSelected={view.hideAvailable}
+        onPress={() =>
+          view.show(
+            { hideAvailable: view.hideAvailable ? undefined : true },
+            { resetScroll: false },
+          )
+        }
+        variant="secondary"
+      >
+        {view.hideAvailable ? <Icon className="size-4 shrink-0" name="check" /> : null}
+        <span>{t('requests.feed.hideAvailable')}</span>
+      </Button>
+    </div>
   )
 }

@@ -7654,6 +7654,18 @@ export const messageDescriptors = {
     id: 'requests.search.placeholder',
     message: 'Search for a title…',
   }),
+  'requests.search.placeholder.movie': defineMessage({
+    id: 'requests.search.placeholder.movie',
+    message: 'Search movies…',
+  }),
+  'requests.search.placeholder.series': defineMessage({
+    id: 'requests.search.placeholder.series',
+    message: 'Search TV shows…',
+  }),
+  'requests.search.placeholder.audiobook': defineMessage({
+    id: 'requests.search.placeholder.audiobook',
+    message: 'Search audiobooks…',
+  }),
   'requests.search.submit': defineMessage({
     id: 'requests.search.submit',
     message: 'Search',

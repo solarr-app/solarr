@@ -17,6 +17,12 @@ const wordKeys: Readonly<Record<string, MessageKey>> = {
   series: 'requests.kind.word.series',
 }
 
+const searchPlaceholderKeys: Readonly<Record<string, MessageKey>> = {
+  audiobook: 'requests.search.placeholder.audiobook',
+  movie: 'requests.search.placeholder.movie',
+  series: 'requests.search.placeholder.series',
+}
+
 const remainingKeys: Readonly<Record<string, MessageKey>> = {
   audiobook: 'requests.remaining.audiobook',
   movie: 'requests.remaining.movie',
@@ -32,6 +38,12 @@ export function kindChoiceLabel(t: Translate, kind: string): string {
 export function requestKindSwitchLabel(t: Translate, kind: string): string {
   const key = switchKeys[kind]
   return key === undefined ? kindLabel(t, kind) : t(key)
+}
+
+/** Search placeholder naming the active media type ("Search movies…", etc.). */
+export function requestKindSearchPlaceholder(t: Translate, kind: string): string {
+  const key = searchPlaceholderKeys[kind]
+  return t(key ?? 'requests.search.placeholder')
 }
 
 /** Leading word in "{kind} requests are not set up yet. Ask your admin.". */

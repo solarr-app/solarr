@@ -18,6 +18,22 @@ export const belowBarsClass =
  * It sticks within its parent, which must hold the list too and must not be a
  * grid: a grid item sticks only within its own row.
  */
+/** Sticky bar classes shared by phone filter bars so search and tabs align beneath the shell header. */
+export const stickyPageBarClass =
+  'sticky top-[var(--shell-bar-h,3.5rem)] z-10 flex items-center gap-2 bg-surface py-2 -mx-3 px-3 sm:-mx-4 sm:px-4'
+
+/** Publishes the sticky page bar's height so feed tabs stick directly beneath it. */
+export function useStickyPageBarHeight() {
+  useEffect(() => {
+    const root = document.documentElement.style
+    // Its height, for what sticks below it.
+    root.setProperty('--page-bar-h', 'calc(var(--solarr-control-height) + 1rem)')
+    return () => {
+      root.removeProperty('--page-bar-h')
+    }
+  }, [])
+}
+
 export function PhoneFilterBar({
   active,
   children,
@@ -36,19 +52,12 @@ export function PhoneFilterBar({
 }>) {
   const t = useTranslate()
   const [isOpen, setIsOpen] = useState(false)
-  useEffect(() => {
-    const root = document.documentElement.style
-    // Its height, for what sticks below it.
-    root.setProperty('--page-bar-h', 'calc(var(--solarr-control-height) + 1rem)')
-    return () => {
-      root.removeProperty('--page-bar-h')
-    }
-  }, [])
+  useStickyPageBarHeight()
   return (
     <>
       <div
         // To the screen's edges, as the panes swiped past below it are.
-        className="sticky top-[var(--shell-bar-h,3.5rem)] z-10 flex items-center gap-2 bg-surface py-2 -mx-3 px-3 sm:-mx-4 sm:px-4"
+        className={stickyPageBarClass}
         data-testid={testId}
       >
         {children === undefined ? null : (
