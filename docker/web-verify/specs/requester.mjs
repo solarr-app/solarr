@@ -635,10 +635,11 @@ export function requestTitle(page, outDirectory) {
       await unset.waitFor()
       if (await main.getByRole('searchbox', { name: 'Search', exact: true }).count() > 0) fail('a type that is not set up can be searched')
       await shot('not-set-up-start')
-      // An operator (discover.browse) can still open the unset title page and sees the notice.
+      // An operator (discover.browse) can still open the unset title page and sees the defaults prompt.
       await signIn('alex')
       await visit(book('tide'), 'The Long Tide')
-      await unset.waitFor()
+      await main.getByText('Default add destinations are not set.', { exact: true }).waitFor()
+      await main.getByRole('link', { name: 'Set default add destinations', exact: true }).waitFor()
       await shot('not-set-up')
       await signIn('sam')
     } finally {
@@ -864,6 +865,32 @@ export function requestsAdmin(page, outDirectory) {
       })
     }
     await page.getByText('Request defaults saved.', { exact: true }).first().waitFor()
+
+    // On Discover, Admin sees Open in Library on held titles and opens the
+    // compact Add modal pre-filled with configured defaults on unheld titles.
+    await go(titlePath(movie('dawn')))
+    await main.getByRole('link', { name: 'Open in Library', exact: true }).waitFor()
+    await shot('operator-held')
+
+    await go(titlePath(show('tables')))
+    await main.getByRole('checkbox', { name: 'Include Season 1 in request', exact: true }).focus()
+    await page.keyboard.press(' ')
+    const addSeason = (phone ? page.getByTestId('season-request-bar') : main).getByRole('button', {
+      name: 'Add Season 1',
+      exact: true,
+    })
+    await press(addSeason)
+    const modal = page.getByRole('dialog')
+    await modal.getByRole('button', { name: /Root folder/ }).waitFor()
+    if (!(await modal.getByRole('button', { name: /Root folder/ }).innerText()).includes('TV')) {
+      fail('compact Add modal did not pre-fill the configured TV root folder')
+    }
+    if (!(await modal.getByRole('button', { name: /Quality profile/ }).innerText()).includes('HD-1080p')) {
+      fail('compact Add modal did not pre-fill the configured quality profile')
+    }
+    await shot('operator-add-modal')
+    await press(modal.getByRole('button', { name: 'Cancel', exact: true }))
+    await modal.waitFor({ state: 'hidden' })
     return { links }
   })
 }

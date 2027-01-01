@@ -207,26 +207,8 @@ export async function audiobooks(page, outDirectory) {
     await page.evaluate((to) => window.history.pushState(null, '', to), path)
     await page.waitForURL((url) => url.pathname === path)
   }
-  /** What the Media type filter offers; closed again, focus back on it. */
-  async function mediaTypes() {
-    const trigger = page.getByRole('main').getByRole('button', { name: /Media type/ })
-    const folded = page.getByRole('main').getByRole('button', { name: /^Filters/ })
-    await trigger.or(folded).first().waitFor()
-    if (!await trigger.isVisible()) await press(folded)
-    await press(trigger)
-    const options = page.getByRole('listbox').getByRole('option')
-    await options.first().waitFor()
-    const names = await options.allInnerTexts()
-    await page.keyboard.press('Escape')
-    await page.getByRole('listbox').waitFor({ state: 'hidden' })
-    await page.waitForTimeout(100)
-    if (!await trigger.evaluate((node) => node === document.activeElement)) {
-      lost.push('closing the Media type list')
-    }
-    return names.map((name) => name.trim())
-  }
-  /** What the Library underline media-kind tabs offer. */
-  async function libraryTabs() {
+  /** What the underline media-kind tablist offers on Discover or Library. */
+  async function mediaTabs() {
     const tablist = page.getByRole('main').getByRole('tablist', { name: 'Media type', exact: true })
     await tablist.waitFor()
     const names = await tablist.getByRole('tab').allInnerTexts()
@@ -239,20 +221,28 @@ export async function audiobooks(page, outDirectory) {
   /** The five places that show a kind, each as it stands with audiobooks on or off. */
   async function places(on) {
     const state = on ? 'on' : 'off'
-    const expectKind = (names, where) => {
-      if (names.includes('Audiobook') !== on) throw new Error(`${where} offers ${names.join(', ')} with audiobooks ${state}`)
-    }
     const main = page.getByRole('main')
 
-    await go('/add')
-    await page.getByRole('searchbox', { name: 'Title' }).waitFor()
-    expectKind(await mediaTypes(), 'Add')
-    if (!on) await silent('Add')
-    await shot(`kind-${state}-add`)
+    await go('/discover')
+    await page.getByRole('searchbox', { name: 'Search', exact: true }).waitFor()
+    const discoverTablist = page.getByRole('main').getByRole('tablist', { name: 'Media type', exact: true })
+    await discoverTablist.getByRole('tab', { name: 'Audiobooks', exact: true }).waitFor({
+      state: on ? 'visible' : 'hidden',
+    })
+    const discoverTabs = await mediaTabs()
+    if (discoverTabs.includes('Audiobooks') !== on) {
+      throw new Error(`Discover offers tabs ${discoverTabs.join(', ')} with audiobooks ${state}`)
+    }
+    if (!on) await silent('Discover')
+    await shot(`kind-${state}-discover`, { fullPage: false })
 
     await go('/library')
     await main.getByRole('link', { name: /Aurora 00000|Bounded Series|Synthetic/ }).first().waitFor()
-    const tabs = await libraryTabs()
+    const libraryTablist = main.getByRole('tablist', { name: 'Media type', exact: true })
+    await libraryTablist.getByRole('tab', { name: 'Audiobooks', exact: true }).waitFor({
+      state: on ? 'visible' : 'hidden',
+    })
+    const tabs = await mediaTabs()
     if (tabs.includes('Audiobooks') !== on) {
       throw new Error(`Library offers tabs ${tabs.join(', ')} with audiobooks ${state}`)
     }
@@ -261,6 +251,9 @@ export async function audiobooks(page, outDirectory) {
 
     await go('/settings/media-management')
     await page.getByRole('form', { name: /Movies/ }).waitFor()
+    await page.getByRole('form', { name: /Audiobooks/ }).waitFor({
+      state: on ? 'visible' : 'hidden',
+    })
     const schemes = await page.getByRole('form', { name: /Audiobooks/ }).count()
     if (schemes !== (on ? 1 : 0)) throw new Error(`${schemes} audiobook naming schemes with audiobooks ${state}`)
     if (!on) await silent('Naming')
@@ -298,6 +291,9 @@ export async function audiobooks(page, outDirectory) {
 
     await go('/settings/formats')
     await main.getByText('Verify Video', { exact: true }).first().waitFor()
+    await main.getByText('Verify Spoken', { exact: true }).first().waitFor({
+      state: on ? 'visible' : 'hidden',
+    })
     const spoken = await main.getByText('Verify Spoken', { exact: true }).count()
     if ((spoken > 0) !== on) throw new Error(`the audiobook format shows ${spoken} times with audiobooks ${state}`)
     if (!on) await silent('Custom formats')
@@ -376,39 +372,84 @@ export async function audiobooks(page, outDirectory) {
     await page.getByText('Spoken word', { exact: true }).first().waitFor()
     await shot('profiles')
 
-    // Found, with who wrote and read each; kinds without a source are one quiet line.
-    await open(page, `${stack.solarr}/add`)
-    const term = page.getByRole('searchbox', { name: 'Title' })
-    await term.fill('Dune')
-    await term.press('Enter')
-    await page.getByText('Read by Scott Brick', { exact: true }).waitFor()
-    await page.getByText(/^No source for movies/).waitFor()
-    await shot('add-results')
-    // Before either is held, the palette tells the recordings apart too.
+    // Configure audiobook default destination so Discover's compact Add modal opens pre-filled.
+    const spokenProfile = (await send('GET', '/quality-profiles')).find((one) => one.name === 'Spoken word')
+    if (!spokenProfile) throw new Error('Spoken word profile was not created')
+    await send('PUT', '/requests/defaults', {
+      kind: 'audiobook',
+      root_folder_key: root,
+      profile_key: spokenProfile.key,
+    })
+
+    // The command palette belongs to the Manage shell (excluded from Frontend RequestsShell).
+    await open(page, `${stack.solarr}/library`)
+    await page.getByRole('main').getByRole('tablist', { name: 'Media type', exact: true }).waitFor()
     await page.keyboard.press('Control+k')
     await page.keyboard.type('Dune')
     await page.getByRole('dialog').getByText(/Read by Full Cast/).waitFor()
     await shot('palette', { fullPage: false })
     await page.keyboard.press('Escape')
     await page.getByRole('dialog').waitFor({ state: 'hidden' })
-    await term.fill('')
-    await term.fill('The Way of Kings')
-    await term.press('Enter')
-    await page.getByText(/Michael Kramer/).waitFor()
-    await shot('add-long-result')
 
-    async function add(searchFor, narrator, picture) {
+    // Found on Discover under Audiobooks, with who wrote and read each inside QuickInspect.
+    await open(page, `${stack.solarr}/discover?kind=audiobook`)
+    const term = page.getByRole('searchbox', { name: 'Search', exact: true })
+    async function openRecording(searchFor, narrator) {
       await term.fill(searchFor)
       await term.press('Enter')
-      const row = page.getByTestId('add-candidates').getByRole('listitem').filter({ hasText: narrator })
-      await press(row.getByRole('button', { name: /^Add / }))
-      const dialog = page.getByRole('dialog')
-      const submit = dialog.getByRole('button', { name: 'Add to library', exact: true })
-      await submit.waitFor()
+      await page.waitForURL((url) => url.searchParams.get('query') === searchFor)
+      const results = page.getByTestId('request-search-results')
+      await results.getByText(searchFor, { exact: false }).first().waitFor()
+      const cards = results.getByRole('button')
+      const total = await cards.count()
+      for (let index = 0; index < total; index += 1) {
+        await press(cards.nth(index))
+        const inspect = page.getByRole('dialog')
+        await inspect.waitFor()
+        await inspect.getByRole('button', { name: 'Add audiobook', exact: true })
+          .or(inspect.getByRole('link', { name: 'Open in Library', exact: true }))
+          .waitFor()
+        if ((await inspect.getByText(new RegExp(narrator)).count()) > 0) return inspect
+        await press(inspect.getByRole('button', { name: 'Dismiss', exact: true }))
+        await inspect.waitFor({ state: 'hidden' })
+      }
+      throw new Error(`no ${searchFor} card matched narrator ${narrator}`)
+    }
+    const duneInspect = await openRecording('Dune', 'Scott Brick')
+    await duneInspect.getByText('Read by Scott Brick', { exact: true }).waitFor()
+    await shot('discover-results', { fullPage: false })
+    await press(duneInspect.getByRole('button', { name: 'Dismiss', exact: true }))
+    await duneInspect.waitFor({ state: 'hidden' })
+
+    const sagaInspect = await openRecording('The Way of Kings', 'Michael Kramer')
+    await sagaInspect.getByText(/Michael Kramer/).waitFor()
+    await shot('discover-long-result', { fullPage: false })
+    await press(sagaInspect.getByRole('button', { name: 'Dismiss', exact: true }))
+    await sagaInspect.waitFor({ state: 'hidden' })
+
+    async function add(searchFor, narrator, picture) {
+      const inspect = await openRecording(searchFor, narrator)
+      // Let any background SSE resolution refetch from a previous add settle.
+      await page.waitForTimeout(400)
+      const addButton = inspect.getByRole('button', { name: 'Add audiobook', exact: true })
+      await addButton.and(page.locator(':enabled')).waitFor()
+      await press(addButton)
+      const modal = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: /Root folder/ }) })
+      const submit = modal.getByRole('button', { name: 'Add audiobook', exact: true })
+      await submit.and(page.locator(':enabled')).waitFor()
       if (picture) await shot(picture, { fullPage: false })
+      await page.waitForTimeout(200)
+      await submit.and(page.locator(':enabled')).waitFor()
       await press(submit)
-      await dialog.waitFor({ state: 'hidden' })
-      await row.getByRole('link', { name: /^Open / }).waitFor()
+      await modal.waitFor({ state: 'hidden' })
+      if (!phone) {
+        await inspect.getByRole('link', { name: 'Open in Library', exact: true }).waitFor()
+        await page.keyboard.press('Escape')
+        await inspect.waitFor({ state: 'hidden' })
+      } else {
+        await inspect.waitFor({ state: 'hidden' })
+      }
+      await page.waitForTimeout(400)
     }
     await add('The Way of Kings', 'Michael Kramer', 'add-dialog')
     await add('Dune', 'Scott Brick')

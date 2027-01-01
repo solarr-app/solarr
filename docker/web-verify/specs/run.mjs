@@ -77,7 +77,7 @@ const outDirectory = out.slice(0, out.lastIndexOf('/'))
 const ROUTES = [
   '/',
   '/library',
-  '/add',
+  '/discover',
   '/calendar',
   '/queue',
   '/history',
@@ -265,7 +265,7 @@ async function runJourneys(page) {
   // movie's recovery because recovery is the one step that reaches past the
   // browser — it takes files off the disk — and it should take only the
   // movie's.
-  if (!(await run('addSeries', () => journeys.add(page, 'Show Name', '/library/shows')))) {
+  if (!(await run('addSeries', () => journeys.add(page, 'Show Name', '/library/shows', 'series')))) {
     return evidence
   }
   const series = evidence.addSeries.result.target
@@ -802,29 +802,34 @@ async function settleSelection(toolbar, { active = true } = {}) {
 async function formAlignment(page) {
   const rows = [
     {
-      route: '/add',
-      row: 'form[aria-label]',
-      count: 2,
-    },
-    {
       route: '/settings/formats',
       row: '[data-testid="format-tester"] > div:first-child',
       count: 3,
     },
   ]
-  // The synthetic host has no metadata provider, so /add would show its
-  // setup gate instead of the search form whose geometry is measured.
-  await page.route('**/api/v1/metadata-providers', (route) => {
-    if (route.request().method() !== 'GET') return route.fallback()
-    return route.fulfill({
-      json: [{
-        config_schema_version: 1, configuration: {}, enabled: true, key: 'verify-metadata',
-        message: null, name: 'Verify metadata', notification_events: null, plugin_id: 'verify',
-        provenance: 'native', status: 'ok', tag_ids: [],
-      }],
-    })
-  })
   const results = []
+  // Discover keeps its search input and submit button aligned without overlap.
+  await page.route('**/api/v1/requests/remaining', (route) => (
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          json: [{ can_request: true, cover_aspect: 'poster', kind: 'movie', left: null, set_up: true, weekly_limit: null }],
+        })
+      : route.fallback()
+  ))
+  await page.route('**/api/v1/requests/discover**', (route) => (
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { items: [], page: 1, total_pages: 1, unavailable_kinds: [], unsupported_kinds: [] } })
+      : route.fallback()
+  ))
+  await open(page, `${stack.solarr}/discover?kind=movie`)
+  if (viewportName === 'desktop') {
+    results.push(await measureSearchAction(page))
+  } else {
+    await page.getByRole('searchbox', { name: 'Search', exact: true }).waitFor()
+    results.push({ name: 'discover search', ok: true })
+  }
+  await page.unroute('**/api/v1/requests/remaining')
+  await page.unroute('**/api/v1/requests/discover**')
   for (const { route, row, count } of rows) {
     await open(page, `${stack.solarr}${route}`)
     await page.locator(row).waitFor()
@@ -866,32 +871,61 @@ async function rowGeometry(page) {
     }
   }
 
-  // The synthetic host has no metadata provider or destinations; /add's row and
-  // form geometry only needs their shapes.
-  const candidate = { held: null, id: '78', kind: 'movie', namespace: 'tmdb', original_title: '', overview: 'A blade runner hunts replicants.', poster: false, title: 'Blade Runner', year: 1982, abridged: null, authors: [], narrators: [] }
+  // The synthetic host has no metadata provider or destinations; Discover's
+  // search card, QuickInspect, and compact Add modal only need their shapes.
+  const candidate = {
+    abridged: null, authors: [], cover_aspect: 'poster', has_backdrop: false, has_poster: false,
+    holding: null, kind: 'movie', namespace: 'tmdb', narrators: [], original_title: '',
+    overview: 'A blade runner hunts replicants.', rating: 8.1, request_status: null,
+    title: 'Blade Runner', value: '78', year: 1982,
+  }
+  const titleDetail = {
+    abridged: null, authors: [], certification: null, collection_position: null,
+    collection_title: null, cover_aspect: 'poster', digital_release: null, genres: ['Sci-Fi'],
+    has_backdrop: false, has_poster: false, holding: null, kind: 'movie', namespace: 'tmdb',
+    narrators: [], network: null, overview: 'A blade runner hunts replicants.', parts: null,
+    physical_release: null, publisher: null, rating: 8.1, rating_votes: 100, requestable: true,
+    requests: [], runtime_minutes: 117, status: 'Released', studio: 'Warner Bros.',
+    theatrical_release: null, title: 'Blade Runner', trailer_id: null, value: '78', year: 1982,
+  }
   const stubs = {
-    '**/api/v1/metadata-providers': [{ config_schema_version: 1, configuration: {}, enabled: true, key: 'verify-metadata', message: null, name: 'Verify metadata', notification_events: null, plugin_id: 'verify', provenance: 'native', status: 'ok', tag_ids: [] }],
-    '**/api/v1/metadata/search**': { candidates: [candidate], term: 'blade', unavailable: [] },
+    '**/api/v1/requests/remaining': [{ can_request: true, cover_aspect: 'poster', kind: 'movie', left: null, set_up: true, weekly_limit: null }],
+    '**/api/v1/requests/search**': [candidate],
+    '**/api/v1/requests/titles/movie/tmdb/78': titleDetail,
+    '**/api/v1/requests/defaults': [{
+      kind: 'movie', new_requester: { allowed: true, weekly_limit: 5 },
+      profile_key: 'web', root_folder_key: '/library', set_up: true, variants: [],
+    }],
+    '**/api/v1/library/resolve**': {
+      addable: true, native: { namespace: 'tmdb', value: '78' }, refused_parts: [],
+      target: null, unavailable_reason: null,
+    },
+    '**/api/v1/library/resolve/batch': { matches: [] },
     '**/api/v1/root-folders': [{ id: 1, name: 'Library', path: '/library' }],
     '**/api/v1/quality-profiles': [{ cutoff: null, cutoff_format_score: 0, domain: 'video', format_scores: {}, groups: [['webdl-1080p']], id: 1, key: 'web', language: null, min_format_score: 0, min_upgrade_format_score: 1, name: 'Web', upgrade_allowed: true }],
   }
   for (const [pattern, json] of Object.entries(stubs)) {
-    await page.route(pattern, (route) => (route.request().method() === 'GET' ? route.fulfill({ json }) : route.fallback()))
+    await page.route(pattern, (route) => (
+      route.request().method() === 'GET' || pattern.endsWith('/batch')
+        ? route.fulfill({ json })
+        : route.fallback()
+    ))
   }
-  await open(page, `${stack.solarr}/add?query=blade`)
-  const row = page.getByTestId('add-candidates').locator('> *').first()
-  const rowBox = await box(row)
+  await open(page, `${stack.solarr}/discover?kind=movie&query=blade`)
+  const row = page.getByTestId('request-search-results').locator('> *').first()
   const name = await box(row.getByText('Blade Runner', { exact: false }).first())
-  const action = await box(row.getByRole('button', { name: /^Add Blade Runner/ }))
-  if (phone ? action.y < name.y + name.height : !sideBySide(action, name)) {
-    throw new Error(`Add row action is misplaced: ${JSON.stringify({ action, name })}`)
+  const cardPoster = await box(row.locator('[data-poster]').first())
+  if (Math.abs(cardPoster.width / cardPoster.height - 2 / 3) > 0.05) {
+    throw new Error(`Discover card poster is ${cardPoster.width}x${cardPoster.height}`)
   }
-  if (phone && (action.x + action.width > rowBox.x + rowBox.width + 1 || action.width < rowBox.width * 0.6)) {
-    throw new Error(`Add row action does not fill its row: ${JSON.stringify({ action, rowBox })}`)
+  if (name.y < cardPoster.y + cardPoster.height - 1) {
+    throw new Error(`Discover card title is not below its poster: ${JSON.stringify({ cardPoster, name })}`)
   }
-  results.addRow = { action, name }
-  await row.getByRole('button', { name: /^Add Blade Runner/ }).click()
-  const submit = page.getByRole('button', { name: 'Add to library' })
+  results.discoverCard = { cardPoster, name }
+  await row.getByRole('button').first().click()
+  const inspect = page.getByRole('dialog')
+  await inspect.getByRole('button', { name: 'Add movie', exact: true }).click()
+  const submit = page.getByRole('dialog').last().getByRole('button', { name: 'Add movie', exact: true })
   await submit.waitFor()
   // The dialog slides in; its place is where it stops.
   await page.waitForFunction(() => document.getAnimations().every((one) => one.playState !== 'running'))
@@ -899,18 +933,20 @@ async function rowGeometry(page) {
   for (const [label, control] of [
     ['Root folder', page.getByRole('button', { name: /Root folder/ })],
     ['Quality profile', page.getByRole('button', { name: /Quality profile/ })],
-    ['Monitor', page.getByRole('radiogroup', { name: 'Monitor' })],
-    ['Add to library', submit],
+    ['Minimum availability', page.getByRole('button', { name: /Minimum availability/ })],
+    ['Add movie', submit],
   ]) {
     const measured = await box(control)
-    // The monitor choices and the dialog's submit button keep their own size.
-    if (label === 'Root folder' || label === 'Quality profile') fieldFits(`Add form ${label}`, measured, form)
-    results[`add:${label}`] = measured
+    if (label === 'Root folder' || label === 'Quality profile') {
+      if (phone ? measured.width < form.width * 0.9 : measured.width > form.width * 0.6) {
+        throw new Error(`Add modal ${label} is ${measured.width}px of ${form.width}px`)
+      }
+    }
+    results[`discover:${label}`] = measured
   }
-  // Chosen at any row, the whole form is in view.
   const height = page.viewportSize().height
-  if (form.y < 0 || form.y + form.height > height + 1) throw new Error(`Add form is out of view: ${JSON.stringify({ form, height })}`)
-  await noOverflow('/add')
+  if (form.y < 0 || form.y + form.height > height + 1) throw new Error(`Add modal is out of view: ${JSON.stringify({ form, height })}`)
+  await noOverflow('/discover')
   for (const pattern of Object.keys(stubs)) await page.unroute(pattern)
 
   // The list layout: a title's monitoring state beside it, or under it on a phone.
@@ -1119,15 +1155,15 @@ async function rowGeometry(page) {
         if (sideBySide(beside, text) !== wide) throw new Error(`${where} at ${width}px: ${JSON.stringify({ beside, text })}`)
       }
       for (const pattern of Object.keys(stubs)) {
-        await page.route(pattern, (route) => (route.request().method() === 'GET' ? route.fulfill({ json: stubs[pattern] }) : route.fallback()))
+        await page.route(pattern, (route) => (
+          route.request().method() === 'GET' || pattern.endsWith('/batch')
+            ? route.fulfill({ json: stubs[pattern] })
+            : route.fallback()
+        ))
       }
-      await open(page, `${stack.solarr}/add?query=blade`)
-      const candidateRow = page.getByTestId('add-candidates').locator('> *').first()
-      placed(
-        await box(candidateRow.getByRole('button', { name: /^Add Blade Runner/ })),
-        await box(candidateRow.getByText('Blade Runner', { exact: false }).first()),
-        'Add row action',
-      )
+      await open(page, `${stack.solarr}/discover?kind=movie&query=blade`)
+      await page.getByTestId('request-search-results').locator('> *').first().waitFor()
+      await noOverflow(`/discover at ${width}px`)
       for (const pattern of Object.keys(stubs)) await page.unroute(pattern)
       await open(page, `${stack.solarr}/library?view=list`)
       const libraryRow = page.getByTestId('library-targets').locator('> *').first()

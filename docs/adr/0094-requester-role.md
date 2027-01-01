@@ -154,3 +154,32 @@ locking operators out of **Discover** or `/requests`:
   **Requests** for Admins). Clicking a row in Admin's `/requests` list opens
   its Discover page inside the Frontend shell, with a secondary **Library**
   link for held titles.
+
+## Amendment (2027-01-01): operator request overrides and unified Discover intake
+
+To fold `/add` into `/discover` without relaxing the Requester privacy boundary,
+operator intake reuses `/api/v1/requests` alongside dedicated `LibraryRead`
+resolution endpoints:
+
+- **Operator-only overrides on `POST /api/v1/requests`.** Optional
+  `root_folder`, `profile`, `minimum_availability`, and `numbering` fields are
+  validated before any provider lookup (`422` for unknown values or wrong
+  quality domain) and apply only when creating a new library title. Requesters
+  (`requests.own`) sending any override field are refused with `403`, both
+  before provider lookup and again inside `RequestService._record` in case the
+  account's role changed mid-flight.
+- **`GET /api/v1/requests/defaults` opened to `LibraryManage`.** Admins and
+  Editors may read configured defaults so the compact Add modal on `/discover`
+  pre-fills destinations; `PUT /api/v1/requests/defaults` remains
+  `SettingsManage` (Admin / API key only). Viewers and Requesters remain
+  refused (`403`).
+- **Held-title-without-defaults exception for operators.** Inside
+  `RequestService._record`, operators (`library.manage` / `requests.view`) call
+  `find_held()` before checking defaults, so adding or monitoring an already-held
+  title succeeds even when defaults are unset (unheld titles still refuse with
+  `not_set_up`). Requesters (`requests.own`) continue checking defaults before
+  `find_held()` and remain library-free.
+- **`LibraryRead`-only resolution endpoints.** `GET /api/v1/library/resolve`
+  and `POST /api/v1/library/resolve/batch` (bounded to 50 items, local DB only
+  with zero outbound provider calls) sit strictly behind `LibraryRead` (`403`
+  for Requesters).

@@ -296,6 +296,16 @@ export async function configure(page) {
     await page.goto(`${stack.solarr}${old}`, { waitUntil: 'domcontentloaded' })
     await page.waitForURL(`${stack.solarr}${landing}`)
   }
+  // Configure Default add destinations for Discover operator intake.
+  await page.goto(`${stack.solarr}/settings/general`, { waitUntil: 'domcontentloaded' })
+  const defaults = page.locator('#requests')
+  await defaults.getByRole('heading', { name: 'Default add destinations', exact: true }).waitFor()
+  await choose(page, /Root folder for Movies/, 'Movies (/library/movies)', defaults)
+  await choose(page, /Quality profile for Movies/, 'Web', defaults)
+  await choose(page, /Root folder for TV/, '/library/shows', defaults)
+  await choose(page, /Quality profile for TV/, 'Web', defaults)
+  await defaults.getByRole('button', { name: 'Save request defaults', exact: true }).click()
+  await seeText(page, 'Request defaults saved.')
   return {
     providers: Object.keys(tested),
     profile: 'web',
@@ -304,32 +314,60 @@ export async function configure(page) {
 }
 
 /**
- * Add: one metadata search, one result, filed under the configured folder.
+ * Add: one search on Discover, QuickInspect, and the compact Add modal.
  *
- * The same page adds either media kind — the kind is a facet of a result here,
- * not a second application — so this is one function the run calls twice: once
- * for the movie the fixture's TMDB surface knows, once for the series its TVDB
- * surface knows.
+ * Operators add movies and TV from the single `/discover` Frontend surface,
+ * picking the destination folder and profile inside the compact modal that
+ * opens pre-filled from Default add destinations.
  */
-export async function add(page, title = 'Blade Runner', rootFolder = 'Movies — /library/movies') {
-  await page.goto(`${stack.solarr}/add`, { waitUntil: 'domcontentloaded' })
-  await page.getByLabel('Title').fill(title)
-  await page.getByRole('button', { name: 'Search', exact: true }).click()
-  await page.getByRole('button', { name: `Add ${title}` }).first().click({ timeout: LONG })
+export async function add(
+  page,
+  title = 'Blade Runner',
+  rootFolder = 'Movies — /library/movies',
+  kind = 'movie',
+) {
+  await page.goto(`${stack.solarr}/discover?kind=${kind}`, { waitUntil: 'domcontentloaded' })
+  await page.getByRole('searchbox', { name: 'Search', exact: true }).fill(title)
+  await page.locator('main').getByRole('button', { name: 'Search', exact: true }).click()
+  await page
+    .getByTestId('request-search-results')
+    .getByRole('button', { name: new RegExp(title) })
+    .first()
+    .click({ timeout: LONG })
+  const inspect = page.getByRole('dialog')
+  await inspect.waitFor({ state: 'visible', timeout: LONG })
+
+  // The candidate's cover, still on Discover: served through the Frontend
+  // artwork route before anything is added to the library.
+  const candidate = await decoded(page, title, /\/api\/v1\/requests\/titles\//)
+
+  if (kind === 'series') {
+    const chooseSeasons = inspect.getByRole('link', { name: 'Choose seasons', exact: true })
+    if ((await chooseSeasons.count()) > 0) {
+      await chooseSeasons.click()
+    } else {
+      await inspect.getByRole('link', { name: /Full page|Episodes & info/ }).click()
+    }
+    await page.waitForURL(/\/discover\/series\//, { timeout: LONG })
+    await page.getByRole('checkbox', { name: 'Include Season 1 in request', exact: true }).focus()
+    await page.keyboard.press(' ')
+    await page.getByRole('button', { name: 'Add Season 1', exact: true }).click()
+  } else {
+    await inspect.getByRole('button', { name: 'Add movie', exact: true }).click()
+  }
+
+  const modal = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: /Root folder/ }) })
+  await modal.waitFor({ state: 'visible', timeout: LONG })
   // A root folder is offered by its name beside its path, or its path alone.
-  await choose(page, /Root folder/, rootFolder)
-  await choose(page, /Quality profile/, 'Web')
-  await page.getByRole('button', { name: 'Add to library' }).click()
-  await seeText(page, 'Added to your library.')
+  await choose(page, /Root folder/, rootFolder, modal)
+  await choose(page, /Quality profile/, 'Web', modal)
+  await modal.getByRole('button', { name: kind === 'series' ? 'Add Season 1' : 'Add movie', exact: true }).click()
+  await modal.waitFor({ state: 'hidden', timeout: LONG })
+  await seeText(page, kind === 'series' ? `Added 1 season of ${title}.` : `Added ${title}.`)
 
-  // The candidate's cover, still on the add page: this is the route the host
-  // serves for a title nobody has added yet.
-  const candidate = await decoded(page, title, /\/api\/v1\/metadata\//)
-
-  await page.getByRole('link', { name: `Open ${title}` }).first().click()
-  // Waited for by URL rather than by heading: the add page's own confirmation
-  // carries the same title, so a heading match is satisfied before the target
-  // page exists — and the cover measured then would be the add page's.
+  await page.getByRole('link', { name: 'Open in Library', exact: true }).first().click()
+  // Waited for by URL rather than by heading so the cover measured belongs to
+  // the library title page.
   await page.waitForURL(/\/library\/[^/]+\/[^/]+$/, { timeout: LONG })
   await page.getByRole('heading', { name: title, exact: false }).first().waitFor({
     timeout: LONG,

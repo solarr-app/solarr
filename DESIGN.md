@@ -3,9 +3,10 @@
 ## Source of truth
 
 - Status: Active
-- Last refreshed: 2026-12-30
-- Primary product surfaces: application shell, library, media detail, wanted,
-  calendar, queue, history, add flow, and settings editors.
+- Last refreshed: 2027-01-01
+- Primary product surfaces: Frontend (`/discover`, `/requests`), Manage console
+  (`/library`, wanted, calendar, queue, history, import, cleanup, settings, system),
+  and media detail.
 - Evidence reviewed: `PLAN.md`, `frontend/README.md`,
   `frontend/src/design/tokens.css`, `frontend/src/ui`, `frontend/src/shell`,
   `frontend/src/features`, ADR-0030, ADR-0031 and ADR-0036.
@@ -44,19 +45,20 @@ UX walkthrough finding R11), owned by `SolarrMark` in
 - Clear space: at least a quarter of the mark's size on every side; the sidebar gives
   it 12px to the name. No container, badge or circle behind it.
 - Naming: beside the visible "Solarr" the mark is `aria-hidden`; alone (the folded
-  rail) it is `role="img"` named for what its link does, "Solarr home". The brand
-  links straight to `/library` with its default view (where `/` would only
-  redirect) in the sidebar, rail and drawer, but not on sign-in, where home would
-  lead straight back.
+  rail) it is `role="img"` named for what its link does, "Solarr home". The
+  Manage brand links to the account's start page (`/discover` under Automatic
+  once setup is complete, `/library` while setup is incomplete or chosen), and
+  the Frontend brand links to `/discover` with no `[Requests]` pill badge; neither
+  links home on sign-in, where home would lead straight back.
 
 ## Product goals
 
 - Goals: make the daily media-management loop fast to scan and safe to act on at phone
   and desktop widths; unify movies and series without flattening their real differences;
   keep configuration powerful without making every page feel like a settings form.
-- Non-goals: a visual rebrand, a streaming-catalog experience (a Requester's pages, who
-  come to find a title, are the exception below), new backend capability,
-  or approximating host facts in the browser.
+- Non-goals: a visual rebrand, a streaming-catalog experience (the Frontend
+  `/discover` and `/requests` surface is the deliberate exception below), new
+  backend capability, or approximating host facts in the browser.
 - Success signals: no document-level horizontal overflow; primary row identity, state,
   selection, and action are available without sideways scrolling on a phone; long titles,
   paths, release names, and translated copy remain readable; every route has one clear
@@ -73,10 +75,36 @@ UX walkthrough finding R11), owned by `SolarrMark` in
 
 ## Information architecture
 
-- Primary navigation: daily operation first (library, wanted, add, import, calendar,
-  activity, cleanup), configuration second (settings, system). The library is the
-  home: `/` redirects to it and it opens on posters, as Sonarr's and Radarr's indexes
-  do; there is no separate overview page.
+- **Two intentional surfaces (Frontend vs Manage):** Solarr pairs a sleek
+  daily-driver **Frontend** (`RequestsShell` — `/discover`,
+  `/discover/{kind}/{namespace}/{value}`, `/discover/people/{namespace}/{value}`,
+  and `/requests`) with a calm back-office **Manage** console (`AppShell` —
+  `/library`, wanted, import, calendar, activity, cleanup, settings, and system).
+  The Frontend carries a clean **Solarr** mark (no `[Requests]` pill) and omits
+  the operator sidebar, command palette, activity monitor, and live indicator.
+  Admins, Editors, and Viewers can always browse **Discover** even while
+  **Household requests** is switched off, and switch symmetrically between
+  **Discover** (in the Manage sidebar and phone drawer) and **Manage** (in the
+  Frontend top bar and phone drawer). Bare `/requests` opens the requests list
+  (**My requests** for Requesters and Editors, **Requests** for Admins); clicking
+  a row in Admin's list opens its `/discover` page inside the Frontend shell,
+  with a secondary **Library** link on held titles. **Preferences → Start page**
+  offers **Automatic** (lands on `/discover` once setup is complete, `/library`
+  beforehand), **Discover**, and **Library**.
+- Primary navigation (Manage): daily operation first (library, wanted, import,
+  calendar, activity, cleanup), configuration second (settings, system), with
+  **Discover** linking to the Frontend. `/add` is retired from the sidebar and
+  redirects (`replace`) to `/discover`, preserving `kind` and `query` for
+  operators while Requesters keep receiving `404`.
+- **Single-kind Library tabs, `1:1` square covers, and Quality grouping:** Library
+  uses Discover's full-width underline section tabs (**Movies**, **TV**, and
+  **Audiobooks** when enabled) with no mixed **All** tab; each media type keeps
+  its own remembered view options (`views_by_kind`) and kind-applicable fields
+  (movies and TV keep `2:3` posters, while audiobooks use `1:1` square covers
+  with **Author · Narrator · Duration** facts). When more than one quality domain
+  is enabled, **Settings → Quality profiles** groups profiles by domain (**Video
+  profiles** / **Audio profiles**) and **Custom formats** groups formats into
+  **Video formats**, **Shared formats**, and **Audio formats**.
 - Activity is one entry over Downloads, History and Blocklist, shown as tabs above
   each of them, as Sonarr and Radarr group Queue, History and Blocklist under
   Activity (`PageSidebar`). The tabs are links styled as tabs with
@@ -337,11 +365,20 @@ Keep these structural rules consistent across every feature surface:
 - **A list says what is unusual.** A poster card names monitoring only where a title
   is not monitored; *Organize files* lists only files
   that would move or cannot.
-- **Add** opens its form over the results and says what happened on the
-  result's own row, so neither is below the list. A title already in the library
-  is marked and opens instead of being added. The form starts from that media
-  kind's last add (ADR-0068). A series offers Sonarr's add-time monitoring choices,
-  none with the specials, and *Search now* asks once per season for what is out.
+- **Unified intake on Discover** replaces the standalone `/add` page. Discovery
+  cards, search results, and spotlight slides overlay live local library status
+  for operators and Viewers via chunked batch resolution (Requesters never call
+  library resolution). Opening a title shows **Open in Library** when held; for
+  `library.manage` roles (Admins and Editors), unheld titles open a compact
+  Seerr-style **Add** modal (`AddRequestModal`) pre-filled with **Default add
+  destinations** (root folder, domain-filtered quality profile, movie minimum
+  availability, or series numbering) — or an explicit prompt to configure
+  defaults when unset — while already-held unmonitored titles add in one click
+  even without defaults. Requesters stay defaults-required and library-free.
+  The Command Palette (in the Manage shell) and **Import** retain the shared
+  `add-form.tsx` modal; the palette's fallback search link opens
+  `/discover?query=…`. Legacy `/add` addresses redirect (`replace`) to
+  `/discover` for operators and return `404` for Requesters.
 - A release name may break after its own separators, never inside a word that
   fits its box.
 - The automatic-search status panel reports work in progress, not history.
@@ -736,7 +773,7 @@ Keep these structural rules consistent across every feature surface:
   explore cast and crew, franchise or book-series entries (with the current title marked
   `aria-current="page"`), and recommendations or similar titles, followed by a flat
   details list with validated external links. Cast, crew, authors and narrators link to
-  dedicated person pages (`/requests/people/{namespace}/{value}`) inside `RequestsShell`,
+  dedicated person pages (`/discover/people/{namespace}/{value}`) inside `RequestsShell`,
   showing a host-proxied portrait (omitted when absent), collapsible biography, external
   links, and a wrapping credits grid (`posterGridClass`). Looking at a season and choosing it are two
   things: a box beside its name puts it in the request, and **Episodes** unfolds what is in
