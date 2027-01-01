@@ -114,7 +114,7 @@ function RequestsNav({
               <span
                 className={
                   isRequestsTab
-                    ? 'rounded-full bg-accent/15 px-1.5 py-0.5 text-label tabular-nums text-accent'
+                    ? 'rounded-full bg-surface-raised px-1.5 py-0.5 text-label tabular-nums text-accent'
                     : 'rounded-full bg-surface-sunken px-1.5 py-0.5 text-label tabular-nums text-fg-secondary'
                 }
               >
