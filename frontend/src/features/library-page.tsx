@@ -196,7 +196,6 @@ function LibraryKindTabs({
  */
 export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
   const t = useTranslate()
-  const update = onSearch
   const preferences = useInterfacePreferences()
   const kindsQuery = useQuery(mediaKindsQuery())
   const hostKinds =
@@ -213,6 +212,7 @@ export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
     isLibraryFieldId(field.id) ? [{ ...field, id: field.id }] : [],
   )
   const isSortIncompatibleFor = (sortId: LibrarySortValue, kind: string | undefined): boolean => {
+    if (sortId === 'kind') return true
     if (allFields.length === 0 || kind === undefined) return false
     const field = allFields.find((entry) => entry.id === sortId)
     return field !== undefined && field.mediaKinds !== null && !field.mediaKinds.includes(kind)
@@ -224,9 +224,17 @@ export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
     kind: activeKind,
     sort: sortIncompatible ? 'title' : asked.sort,
   }
+  // When the URL holds a stale or incompatible sort (such as sort=author on
+  // Movies or legacy sort=kind), include the effective sort on non-sort updates
+  // so toggling Descending or filters replaces it instead of snapping back.
+  const update = (next: Partial<LibrarySearch>) => {
+    onSearch(sortIncompatible && !('sort' in next) ? { ...next, sort: search.sort } : next)
+  }
   const query = useInfiniteQuery({
     ...libraryInfiniteQuery(libraryHostFilters(search)),
-    enabled: hostKinds !== undefined && (asked.sort === 'title' || !fieldsQuery.isPending),
+    enabled:
+      hostKinds !== undefined &&
+      (asked.sort === 'title' || asked.sort === 'kind' || !fieldsQuery.isPending),
   })
   const tags = useQuery(tagsQuery())
   // A layout change is not a new question: the rows already loaded are redrawn.
@@ -305,7 +313,7 @@ export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
 
   const selectKind = (nextKind: string) => {
     if (nextKind === activeKind) return
-    update({
+    onSearch({
       kind: nextKind,
       ...(isSortIncompatibleFor(asked.sort, nextKind) ? { descending: false, sort: 'title' } : {}),
       ...(nextKind === 'series' ? {} : { numberingSuggested: undefined }),

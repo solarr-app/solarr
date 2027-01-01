@@ -118,15 +118,18 @@ export function resolveLibrary(
       link.numberingSuggested,
       link.query,
     ) || (link.tagIds ?? []).length > 0
+  const rawSort = link.sort ?? or(views.sort, 'title')
+  const legacyKindSort = rawSort === 'kind'
   return {
     ...link,
-    sort: link.sort ?? or(views.sort, 'title'),
+    sort: legacyKindSort ? 'title' : rawSort,
     // Sort and direction are one choice: a link that names a sort without a
     // direction keeps reading as it always did (the most missing first, every
     // other field ascending), not with a direction remembered for another sort.
-    descending:
-      link.descending ??
-      (link.sort === undefined ? or(views.descending, false) : link.sort === 'missing'),
+    descending: legacyKindSort
+      ? false
+      : (link.descending ??
+        (link.sort === undefined ? or(views.descending, false) : link.sort === 'missing')),
     view: link.view ?? layout ?? BUILT_IN_LIBRARY_LAYOUT,
     kind: resolveLibraryKind(link.kind, views.kind, enabledKinds),
     monitored: asked ? link.monitored : (views.monitored ?? undefined),

@@ -2098,3 +2098,58 @@ test('restores built-in kind defaults on reset even when legacy library.views is
     expect(within(cards.children[0] as HTMLElement).getByText('16h 10m')).toBeInTheDocument()
   })
 })
+
+test('toggling Descending with an incompatible sort replaces it with title instead of snapping back', async () => {
+  stubHost({
+    '/api/v1/library': onePage,
+    '/api/v1/library/fields': catalogWithKinds,
+    '/api/v1/media-kinds': mediaKinds,
+  })
+  const onSearch = vi.fn()
+  const user = userEvent.setup()
+
+  renderApp(
+    <LibraryPage
+      onSearch={onSearch}
+      search={{ ...librarySearch, descending: false, kind: 'movie', sort: 'author' }}
+    />,
+  )
+
+  await screen.findByText('Arrival')
+  await user.click(screen.getByRole('button', { name: 'Descending' }))
+  expect(onSearch).toHaveBeenCalledWith({ descending: true, sort: 'title' })
+
+  // Switching to a tab where author IS compatible preserves sort=author.
+  await user.click(screen.getByRole('tab', { name: 'Audiobooks' }))
+  expect(onSearch).toHaveBeenLastCalledWith({ kind: 'audiobook' })
+})
+
+test('legacy sort=kind falls back to title, never requests sort=kind, and shows Title in SortFilter', async () => {
+  const { paths } = stubHost({
+    '/api/v1/library': onePage,
+    '/api/v1/library/fields': catalogWithKinds,
+    '/api/v1/media-kinds': mediaKinds,
+  })
+  const onSearch = vi.fn()
+  const user = userEvent.setup()
+
+  renderApp(
+    <LibraryPage
+      onSearch={onSearch}
+      search={{ ...librarySearch, descending: true, kind: 'movie', sort: 'kind' }}
+    />,
+  )
+
+  await screen.findByText('Arrival')
+  expect(paths.some((path) => path.includes('sort=kind'))).toBe(false)
+  const order = screen.getByRole('button', { name: /Order/ })
+  expect(order).toHaveTextContent('Title')
+  expect(order).not.toHaveTextContent('Media type')
+  expect(screen.getByRole('button', { name: 'Descending' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
+
+  await user.click(screen.getByRole('button', { name: 'Descending' }))
+  expect(onSearch).toHaveBeenCalledWith({ descending: true, sort: 'title' })
+})

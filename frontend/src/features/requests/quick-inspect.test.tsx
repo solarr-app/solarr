@@ -532,11 +532,16 @@ test('an audiobook uses its cover as the backdrop in quick inspect', async () =>
     originalTitle: book.original_title,
     requestStatus: null,
   })
-  const art = panel.querySelector('img')
+  const squareFrame = panel.querySelector('.aspect-square')
+  expect(squareFrame).not.toBeNull()
+  const art = squareFrame?.querySelector('img')
   expect(art).toHaveAttribute(
     'src',
     expect.stringMatching(/\/audiobook\/audible\/B08G9PRS1K\/poster$/),
   )
+  expect(art).toHaveClass('object-contain')
+  expect(art).not.toHaveClass('object-cover')
+  expect(panel.querySelector('.h-28 img.object-cover')).toBeNull()
 })
 
 test('an audiobook discovery card renders a square cover without calling media-kinds', async () => {

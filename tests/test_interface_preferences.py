@@ -869,3 +869,28 @@ def test_stored_library_views_by_kind_read_tolerantly_and_preserve_empty_lists(
             poster_size=None,
         )
     }
+
+
+def test_direct_patch_null_on_views_by_kind_preserves_legacy_views(client: TestClient) -> None:
+    admin = _sign_in(client, "admin")
+    seeded = client.patch(
+        PATH,
+        headers=admin,
+        json={
+            "library": {
+                "views": {"poster": {"facts": ["rating"]}},
+                "views_by_kind": {"audiobook": {"poster": {"facts": ["author", "runtime"]}}},
+            }
+        },
+    )
+    assert seeded.status_code == 200, seeded.text
+
+    cleared = client.patch(
+        PATH,
+        headers=admin,
+        json={"library": {"views_by_kind": {"audiobook": {"poster": None}}}},
+    )
+    assert cleared.status_code == 200, cleared.text
+    library = cleared.json()["library"]
+    assert library["views_by_kind"]["audiobook"]["poster"] == {"facts": None, "size": None}
+    assert library["views"]["poster"] == {"facts": ["rating"], "size": None}

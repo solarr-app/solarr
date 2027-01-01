@@ -157,6 +157,7 @@ The design splits into **three shippable slices**. Slice 1 is fully independent;
   - **Per-field fallback & reset semantics:**
     - Saving from `LibraryOptions` patches only `library.views_by_kind[kind]` for the active layout (`table`, `list`, or `poster`).
     - Setting a layout key under `views_by_kind[kind]` to `null` resets that kind's layout back to that kind's built-in defaults; setting `[]` explicitly chooses an empty list.
+    - In `version: 1` (Slice 1), setting `library.views_by_kind.<kind>.<layout>` to `null` removes the per-kind override via RFC 7386 (falling back to legacy `library.views` if present, else built-in defaults; UI Reset writes explicit kind defaults when legacy `library.views` is non-null, and Slice 2's `v1 → v2` migration retires legacy `library.views`).
     - When `views_by_kind[kind]` has no saved entry for a layout, fall back to legacy `library.views`, filtering out field ids inapplicable to `kind`:
       - If the legacy list was **non-empty** (e.g., `["network"]`) and filtering leaves **zero** applicable fields for `kind` (e.g., Audiobooks), treat it as **unsaved** so `kind` gets its built-in defaults (`Author · Narrator · Duration`), matching ADR-0062's tolerant-read rule.
       - If the legacy list was **explicitly `[]`**, preserve `[]` (the reader intentionally chose no facts).

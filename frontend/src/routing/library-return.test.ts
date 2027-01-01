@@ -49,3 +49,16 @@ test('every other page keeps the router key of its history entry', () => {
   expect(scrollRestorationKey(at('/queue', {}, 'a'))).toBe('a')
   expect(scrollRestorationKey(at('/library/movie/arrival', {}, 'b'))).toBe('b')
 })
+
+test('scrollRestorationKey aligns disabled kinds with the fallback kind and normalizes legacy sort=kind', () => {
+  const enabled = ['movie', 'series']
+  expect(scrollRestorationKey(at('/library', { kind: 'audiobook' }), null, enabled)).toBe(
+    scrollRestorationKey(at('/library', { kind: 'movie' }), null, enabled),
+  )
+  expect(scrollRestorationKey(at('/library', { sort: 'kind' }))).toBe(
+    scrollRestorationKey(at('/library', {})),
+  )
+  expect(scrollRestorationKey(at('/library', { descending: true, sort: 'kind' }))).toBe(
+    scrollRestorationKey(at('/library', {})),
+  )
+})
