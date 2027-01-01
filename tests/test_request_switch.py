@@ -117,9 +117,23 @@ def test_every_request_route_refuses_while_off_after_permission_check(
 
         callers: list[tuple[str, dict[str, str], frozenset[str], bool]] = [
             ("requester", _as(requester_token), frozenset({"requests.own"}), True),
-            ("admin", _as(admin_token), frozenset({"requests.view", "settings.manage"}), True),
-            ("key", HEADERS, frozenset({"requests.view", "settings.manage"}), False),
-            ("viewer", _as(viewer_token), frozenset(), True),
+            (
+                "admin",
+                _as(admin_token),
+                frozenset(
+                    {"discover.browse", "library.manage", "requests.view", "settings.manage"}
+                ),
+                True,
+            ),
+            (
+                "key",
+                HEADERS,
+                frozenset(
+                    {"discover.browse", "library.manage", "requests.view", "settings.manage"}
+                ),
+                False,
+            ),
+            ("viewer", _as(viewer_token), frozenset({"discover.browse"}), True),
         ]
 
         for method, path, route in routes:

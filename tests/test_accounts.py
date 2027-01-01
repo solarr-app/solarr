@@ -751,7 +751,7 @@ def test_each_role_is_allowed_and_refused_by_permission(client: TestClient) -> N
             else:
                 assert response.status_code == 403, (role, method, path, response.text)
     session = client.get("/api/v1/session", headers=_as(tokens["viewer"])).json()
-    assert session["permissions"] == ["library.read"]
+    assert session["permissions"] == ["discover.browse", "library.read"]
     assert session["user"]["role"] == "viewer"
 
 
@@ -765,6 +765,7 @@ def test_the_api_key_keeps_every_permission(client: TestClient) -> None:
     session = client.get("/api/v1/session", headers=headers).json()
     assert session["principal"] == "api_key"
     assert session["permissions"] == [
+        "discover.browse",
         "library.manage",
         "library.read",
         "requests.view",
@@ -1234,9 +1235,10 @@ def test_requester_holds_only_its_own_requests(client: TestClient) -> None:
     assert ROLE_PERMISSIONS["requester"] == {"requests.own"}
     assert ROLE_PERMISSIONS["admin"] == ADMIN_PERMISSIONS
     assert "requests.own" not in ADMIN_PERMISSIONS
+    assert "discover.browse" in ADMIN_PERMISSIONS
     assert "requests.view" in ADMIN_PERMISSIONS
-    assert ROLE_PERMISSIONS["editor"] == {"library.read", "library.manage"}
-    assert ROLE_PERMISSIONS["viewer"] == {"library.read"}
+    assert ROLE_PERMISSIONS["editor"] == {"library.read", "library.manage", "discover.browse"}
+    assert ROLE_PERMISSIONS["viewer"] == {"library.read", "discover.browse"}
     session = client.get("/api/v1/session", headers={"X-Api-Key": KEY}).json()
     assert set(session["permissions"]) == ADMIN_PERMISSIONS
 
@@ -1385,7 +1387,7 @@ def test_the_web_files_are_public_to_a_requester_as_to_anyone(tmp_path: Path) ->
             assert (served.status_code, served.text) == (200, "<html>shell</html>")
 
 
-def test_only_requester_and_admin_users_can_request(client: TestClient) -> None:
+def test_only_requester_editor_and_admin_users_can_request(client: TestClient) -> None:
     _bootstrap(client)
     for role in ("editor", "viewer", "requester"):
         _add_user(client, role, role)
@@ -1396,8 +1398,8 @@ def test_only_requester_and_admin_users_can_request(client: TestClient) -> None:
 
     for caller, headers in callers.items():
         asked = client.post("/api/v1/requests", headers=headers, json=body)
-        if caller == "admin":
-            # Admin passes the permission check; this bare test host has no metadata source.
+        if caller in {"admin", "editor"}:
+            # Admin and editor pass the permission check; this bare host has no metadata source.
             assert asked.status_code != 403, (caller, asked.text)
         else:
             assert asked.status_code == 403, (caller, asked.text)
@@ -1676,31 +1678,31 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("POST", "/api/v1/blocklist/unblock"): "library.manage",
     ("GET", "/api/v1/requests/enabled"): "settings.manage",
     ("PUT", "/api/v1/requests/enabled"): "settings.manage",
-    ("GET", "/api/v1/requests/discover"): "requests.own|requests.view",
-    ("GET", "/api/v1/requests/search"): "requests.own|requests.view",
-    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}"): "requests.own|requests.view",
+    ("GET", "/api/v1/requests/discover"): "requests.own|discover.browse",
+    ("GET", "/api/v1/requests/search"): "requests.own|discover.browse",
+    ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}"): "requests.own|discover.browse",
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster"): (
-        "requests.own|requests.view"
+        "requests.own|discover.browse"
     ),
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop"): (
-        "requests.own|requests.view"
+        "requests.own|discover.browse"
     ),
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/explore"): (
-        "requests.own|requests.view"
+        "requests.own|discover.browse"
     ),
-    ("GET", "/api/v1/requests/people/{namespace}/{value}"): "requests.own|requests.view",
-    ("GET", "/api/v1/requests/people/{namespace}/{value}/image"): "requests.own|requests.view",
+    ("GET", "/api/v1/requests/people/{namespace}/{value}"): "requests.own|discover.browse",
+    ("GET", "/api/v1/requests/people/{namespace}/{value}/image"): "requests.own|discover.browse",
     ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items"): (
-        "requests.own|requests.view"
+        "requests.own|discover.browse"
     ),
     (
         "GET",
         "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items/{code}/image",
-    ): ("requests.own|requests.view"),
-    ("POST", "/api/v1/requests"): "requests.own|requests.view",
-    ("DELETE", "/api/v1/requests/{request_id}"): "requests.own|requests.view",
-    ("GET", "/api/v1/requests/mine"): "requests.own",
-    ("GET", "/api/v1/requests/remaining"): "requests.own|requests.view",
+    ): ("requests.own|discover.browse"),
+    ("POST", "/api/v1/requests"): "requests.own|library.manage|requests.view",
+    ("DELETE", "/api/v1/requests/{request_id}"): "requests.own|library.manage|requests.view",
+    ("GET", "/api/v1/requests/mine"): "requests.own|library.manage",
+    ("GET", "/api/v1/requests/remaining"): "requests.own|discover.browse",
     ("GET", "/api/v1/requests/calendar"): "requests.own",
     ("GET", "/api/v1/requests"): "requests.view",
     ("GET", "/api/v1/requests/defaults"): "settings.manage",

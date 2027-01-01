@@ -597,15 +597,16 @@ def test_new_routes_enforce_permissions_requests_off_and_bounds(host: DiscoveryH
 
     for path in new_paths:
         assert host.client.get(path, headers={"Origin": ORIGIN}).status_code == 401, path
-        assert host.client.get(path, headers=_as(admin_token)).status_code == 200, path
         for name, headers in (
+            ("admin", _as(admin_token)),
             ("viewer", _as(viewer_token)),
             ("editor", _as(editor_token)),
-            ("api-key", HEADERS),
         ):
-            refused = host.client.get(path, headers=headers)
-            assert refused.status_code == 403, (name, path, refused.text)
-            assert isinstance(refused.json()["detail"], str), (name, path, refused.json())
+            allowed = host.client.get(path, headers=headers)
+            assert allowed.status_code == 200, (name, path, allowed.text)
+        refused = host.client.get(path, headers=HEADERS)
+        assert refused.status_code == 403, ("api-key", path, refused.text)
+        assert isinstance(refused.json()["detail"], str), ("api-key", path, refused.json())
 
     for bad_path in (
         "/api/v1/requests/discover?page=0",
@@ -616,14 +617,103 @@ def test_new_routes_enforce_permissions_requests_off_and_bounds(host: DiscoveryH
     ):
         assert host.client.get(bad_path, headers=_as(requester_token)).status_code == 422, bad_path
 
-    # Disable requests: requesters get 403 requests_off; non-requesters still get plain 403.
+    # Disable requests: browse users still get 403 requests_off in Task 1; api-key gets plain 403.
     switched = host.client.put("/api/v1/requests/enabled", headers=HEADERS, json={"enabled": False})
     assert switched.status_code == 200
     for path in new_paths:
-        off_req = host.client.get(path, headers=_as(requester_token))
-        assert off_req.status_code == 403, (path, off_req.text)
-        assert off_req.json()["detail"]["code"] == "requests_off", (path, off_req.json())
+        for name, headers in (
+            ("requester", _as(requester_token)),
+            ("viewer", _as(viewer_token)),
+            ("editor", _as(editor_token)),
+        ):
+            off = host.client.get(path, headers=headers)
+            assert off.status_code == 403, (name, path, off.text)
+            assert off.json()["detail"]["code"] == "requests_off", (name, path, off.json())
 
-        off_viewer = host.client.get(path, headers=_as(viewer_token))
-        assert off_viewer.status_code == 403, (path, off_viewer.text)
-        assert isinstance(off_viewer.json()["detail"], str), (path, off_viewer.json())
+        off_key = host.client.get(path, headers=HEADERS)
+        assert off_key.status_code == 403, (path, off_key.text)
+        assert isinstance(off_key.json()["detail"], str), (path, off_key.json())
+
+
+def test_viewer_and_editor_browse_unset_kinds_and_viewer_sees_holdings_and_episodes(
+    host: DiscoveryHost,
+) -> None:
+    _, tvdb_id, season_1 = _seed_breaking_bad(host)
+    target = host.runtime.discovery.add(
+        "series",
+        tvdb_id,
+        root_folder_key="/library",
+        profile_key="web",
+        monitored=True,
+    ).target
+    host.has_file(target, "S01E01")
+    host.runtime.title_requests.defaults.set("series", root_folder_key=None, profile_key=None)
+    host.runtime.media_types.switch("audiobook", on=False)
+
+    _, requester_token = host.person("sam")
+    host.runtime.accounts.create("viewer", PASSWORD, "viewer")
+    host.runtime.accounts.create("editor", PASSWORD, "editor")
+    viewer_token = _sign_in(host.client, "viewer")
+    editor_token = _sign_in(host.client, "editor")
+
+    for name, token in (("viewer", viewer_token), ("editor", editor_token)):
+        discover = host.client.get(
+            "/api/v1/requests/discover?feed=trending&kind=series&page=1", headers=_as(token)
+        )
+        assert discover.status_code == 200, (name, discover.text)
+        assert [item["value"] for item in discover.json()["items"]] == ["1396"]
+
+        search = host.client.get(
+            "/api/v1/requests/search?kind=series&term=Breaking", headers=_as(token)
+        )
+        assert search.status_code == 200, (name, search.text)
+        assert len(search.json()) == 1
+
+        detail = host.client.get("/api/v1/requests/titles/series/tmdb/1396", headers=_as(token))
+        assert detail.status_code == 200, (name, detail.text)
+        body = detail.json()
+        assert body["requestable"] is True
+        assert body["holding"] == {
+            "status": "partly_available",
+            "so_far": False,
+            "files": 1,
+            "items": 5,
+        }
+        assert body["parts"][0]["holding"] == {
+            "status": "partly_available",
+            "so_far": False,
+            "files": 1,
+            "items": 2,
+        }
+
+        items = host.client.get(
+            f"/api/v1/requests/titles/series/tmdb/1396/parts/{season_1}/items",
+            headers=_as(token),
+        )
+        assert items.status_code == 200, (name, items.text)
+        assert [item["code"] for item in items.json()] == ["S01E01", "S01E02"]
+
+        for art_path in (
+            "/api/v1/requests/titles/series/tmdb/1396/poster",
+            "/api/v1/requests/titles/series/tmdb/1396/backdrop",
+            f"/api/v1/requests/titles/series/tmdb/1396/parts/{season_1}/items/S01E01/image",
+        ):
+            art = host.client.get(art_path, headers=_as(token))
+            assert art.status_code == 200, (name, art_path, art.text)
+            assert art.content == IMAGE
+
+        # Disabled kind remains hidden even for discover.browse roles.
+        assert (
+            host.client.get(
+                "/api/v1/requests/search?kind=audiobook&term=Book", headers=_as(token)
+            ).status_code
+            == 404
+        )
+
+    # Requester cannot browse or open an unset kind even if allowed.
+    for path in (
+        "/api/v1/requests/discover?feed=trending&kind=series&page=1",
+        "/api/v1/requests/search?kind=series&term=Breaking",
+        "/api/v1/requests/titles/series/tmdb/1396",
+    ):
+        assert host.client.get(path, headers=_as(requester_token)).status_code == 404, path

@@ -160,6 +160,7 @@ class RemainingRequestsResponse(BaseModel):
     #: Null is no limit.
     weekly_limit: int | None
     left: int | None
+    can_request: bool = True
     #: How cover art for this kind should be framed in the UI.
     cover_aspect: CoverAspect = "poster"
 

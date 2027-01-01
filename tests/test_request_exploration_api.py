@@ -477,3 +477,91 @@ def test_explore_returns_503_when_all_providers_fail(tmp_path: Path, any_root_fo
         response = client.get("/api/v1/requests/titles/movie/tmdb/603/explore", headers=mia)
         assert response.status_code == 503
         assert response.json()["detail"]["code"] == "source_unavailable"
+
+
+def test_viewer_explores_and_reads_people_even_when_defaults_are_unset(
+    tmp_path: Path, any_root_folder: None
+) -> None:
+    del any_root_folder
+    _STATE.reset()
+    movie_id = MetadataIdentifier("tmdb", "603")
+    _STATE.movies[movie_id] = MetadataResult(
+        MetadataKind.MOVIE, "The Matrix", (movie_id,), year=1999, digital_release=OLD
+    )
+    _STATE.explores[MetadataKind.MOVIE] = MetadataTitleExplore(
+        cast=(
+            MetadataCastMember(
+                MetadataIdentifier("tmdb", "6384"),
+                "Keanu Reeves",
+                character="Neo",
+                image_url=PORTRAIT_URL,
+            ),
+        ),
+        recommendations=(
+            MetadataCandidate(
+                MetadataKind.SERIES, MetadataIdentifier("tvdb", "2"), "TV Recommendation"
+            ),
+        ),
+    )
+    _STATE.people[MetadataIdentifier("tmdb", "6384")] = MetadataPerson(
+        identifier=MetadataIdentifier("tmdb", "6384"),
+        name="Keanu Reeves",
+        image_url=PORTRAIT_URL,
+        credits=(
+            MetadataPersonCredit(
+                MetadataCandidate(MetadataKind.MOVIE, movie_id, "The Matrix", year=1999),
+                "cast",
+                role="Neo",
+            ),
+            MetadataPersonCredit(
+                MetadataCandidate(MetadataKind.SERIES, MetadataIdentifier("tvdb", "9"), "TV Show"),
+                "cast",
+                role="Self",
+            ),
+        ),
+    )
+    with _host(tmp_path) as client:
+        assert (
+            client.put(
+                "/api/v1/requests/defaults",
+                headers=HEADERS,
+                json={"kind": "series", "root_folder_key": None, "profile_key": None},
+            ).status_code
+            == 200
+        )
+        client.post(
+            "/api/v1/users",
+            headers=HEADERS,
+            json={"username": "viewer", "password": PASSWORD, "role": "viewer"},
+        )
+        client.cookies.clear()
+        signed = client.post("/api/v1/session", json={"username": "viewer", "password": PASSWORD})
+        assert signed.status_code == 200, signed.text
+        viewer = {
+            "Cookie": f"solarr_session={client.cookies.get('solarr_session')}",
+            "Origin": ORIGIN,
+        }
+        client.cookies.clear()
+
+        explored = client.get("/api/v1/requests/titles/movie/tmdb/603/explore", headers=viewer)
+        assert explored.status_code == 200, explored.text
+        assert [item["title"] for item in explored.json()["recommendations"]] == [
+            "TV Recommendation"
+        ]
+        person = client.get("/api/v1/requests/people/tmdb/6384", headers=viewer)
+        assert person.status_code == 200, person.text
+        assert [c["title"]["title"] for c in person.json()["credits"]] == [
+            "The Matrix",
+            "TV Show",
+        ]
+        portrait = client.get("/api/v1/requests/people/tmdb/6384/image", headers=viewer)
+        assert portrait.status_code == 200 and portrait.content == IMAGE
+
+        # Requester with series allowed but unset does not see series credits or recommendations.
+        _mia_id, mia = _user(client, "mia", ("movie", "series"))
+        mia_explore = client.get("/api/v1/requests/titles/movie/tmdb/603/explore", headers=mia)
+        assert mia_explore.status_code == 200, mia_explore.text
+        assert mia_explore.json()["recommendations"] == []
+        mia_person = client.get("/api/v1/requests/people/tmdb/6384", headers=mia)
+        assert mia_person.status_code == 200, mia_person.text
+        assert [c["title"]["title"] for c in mia_person.json()["credits"]] == ["The Matrix"]

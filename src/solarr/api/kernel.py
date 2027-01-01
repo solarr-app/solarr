@@ -386,14 +386,26 @@ LibraryRead = Annotated[Principal, Depends(_requirement(Access("library.read")))
 LibraryManage = Annotated[Principal, Depends(_requirement(Access("library.manage")))]
 SettingsManage = Annotated[Principal, Depends(_requirement(Access("settings.manage")))]
 UsersManage = Annotated[Principal, Depends(_requirement(Access("users.manage")))]
-RequestsOwn = Annotated[Principal, Depends(_requirement(Access("requests.own", users_only=True)))]
-RequestsUse = Annotated[
+DiscoverBrowse = Annotated[
     Principal,
-    Depends(_requirement(Access(any_of=("requests.own", "requests.view"), users_only=True))),
+    Depends(_requirement(Access(any_of=("requests.own", "discover.browse"), users_only=True))),
 ]
-RequestsManage = Annotated[
+RequestsSubmit = Annotated[
     Principal,
-    Depends(_requirement(Access(any_of=("requests.own", "requests.view")))),
+    Depends(
+        _requirement(
+            Access(any_of=("requests.own", "library.manage", "requests.view"), users_only=True)
+        )
+    ),
+]
+RequestsSelf = Annotated[
+    Principal,
+    Depends(_requirement(Access(any_of=("requests.own", "library.manage"), users_only=True))),
+]
+RequestsOwn = Annotated[Principal, Depends(_requirement(Access("requests.own", users_only=True)))]
+RequestsRemove = Annotated[
+    Principal,
+    Depends(_requirement(Access(any_of=("requests.own", "library.manage", "requests.view")))),
 ]
 RequestsView = Annotated[Principal, Depends(_requirement(Access("requests.view")))]
 UsersManageOrFirstRun = Annotated[

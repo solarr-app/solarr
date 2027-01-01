@@ -24,7 +24,7 @@ from anyio import CapacityLimiter, to_thread
 from anyio.lowlevel import RunVar
 from sqlalchemy.exc import SQLAlchemyError
 
-from solarr.accounts.service import AccountService
+from solarr.accounts.service import ROLE_PERMISSIONS, Account, AccountService
 from solarr.library.artwork import (
     Artwork,
     ArtworkFetchError,
@@ -620,14 +620,13 @@ class RequestBrowser:
         return resolved.image_url
 
     def _allowed_kinds(self, user_id: int) -> dict[str, MediaTypeDescriptor]:
-        account = self._accounts.get(user_id)
         allowed: dict[str, MediaTypeDescriptor] = {}
         for name in self._discovery.kinds:
             try:
                 descriptor = self._requests.media_type(name)
             except RequestRefused:
                 continue
-            if self._requests.allowance(account, name) is not None:
+            if self._may_browse(user_id, name):
                 allowed[name] = descriptor
         return allowed
 
@@ -659,7 +658,7 @@ class RequestBrowser:
         """What :meth:`title` says without looking at the library."""
 
         descriptor = self._media_type(kind)
-        allowed = self._may_request(user_id, kind)
+        allowed = self._may_browse(user_id, kind)
         own = [request for request in self._store.of_user(user_id) if request.kind == kind]
         if not allowed and not own:
             raise LookupError(_NOT_FOUND)
@@ -917,10 +916,10 @@ class RequestBrowser:
         kind: str,
         identifier: MetadataIdentifier,
     ) -> str | None:
-        """The address a search or feed listed, for a person who may request the type."""
+        """The address a search or feed listed, for a person who may browse the type."""
 
         self._media_type(kind)
-        if not self._may_request(user_id, kind):
+        if not self._may_browse(user_id, kind):
             return None
         with self._guard:
             return cache.get((kind, identifier))
@@ -937,30 +936,23 @@ class RequestBrowser:
             descriptors = tuple(
                 self._media_type(name)
                 for name in self._discovery.kinds
-                if self._may_request(user_id, name)
-                and self._requests.defaults.get(name) is not None
+                if self._may_browse(user_id, name)
             )
             if not descriptors:
                 raise LookupError(_NOT_FOUND)
             return descriptors
-        validated = {}
+        validated: dict[str, MediaTypeDescriptor] = {}
         for name in requested:
             descriptor = self._media_type(name)
-            if not self._may_request(user_id, name):
+            if not self._may_browse(user_id, name):
                 raise LookupError(_NOT_FOUND)
             validated[name] = descriptor
         if len(validated) == 1:
             return (next(iter(validated.values())),)
-        # Keep host discovery order for deterministic interleaving, and only
-        # query kinds that are set up (matching ``all``).
+        # Keep host discovery order for deterministic interleaving.
         ordered = [name for name in self._discovery.kinds if name in validated]
         ordered.extend(name for name in validated if name not in ordered)
-        descriptors = tuple(
-            validated[name] for name in ordered if self._requests.defaults.get(name) is not None
-        )
-        if not descriptors:
-            raise LookupError(_NOT_FOUND)
-        return descriptors
+        return tuple(validated[name] for name in ordered)
 
     def _media_type(self, kind: str) -> MediaTypeDescriptor:
         try:
@@ -968,8 +960,18 @@ class RequestBrowser:
         except RequestRefused:
             raise LookupError(_NOT_FOUND) from None
 
-    def _may_request(self, user_id: int, kind: str) -> bool:
-        return self._requests.allowance(self._accounts.get(user_id), kind) is not None
+    def _may_browse(self, user_id: int, kind: str) -> bool:
+        account = self._accounts.get(user_id)
+        if "discover.browse" in ROLE_PERMISSIONS[account.role]:
+            try:
+                self._requests.media_type(kind)
+            except RequestRefused:
+                return False
+            return True
+        return self._may_request(account, kind) and self._requests.defaults.get(kind) is not None
+
+    def _may_request(self, account: Account, kind: str) -> bool:
+        return self._requests.allowance(account, kind) is not None
 
     def _unavailable(self, doing: str, error: Exception) -> SourceUnavailable:
         logger.info("%s failed: %s: %s", doing, type(error).__name__, strip_urls(str(error)))
