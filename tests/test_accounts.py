@@ -530,6 +530,7 @@ def test_first_run_takes_the_setup_code_and_closes_after(client: TestClient) -> 
     assert anonymous.json() == {
         "authenticated": False,
         "setup_required": True,
+        "setup_complete": False,
         "principal": None,
         "user": None,
         "permissions": [],
@@ -2058,3 +2059,107 @@ def test_a_requester_preferences_refusal_says_nothing_stored(client: TestClient)
     assert answer.status_code == 422
     assert answer.json()["detail"] == "these preferences could not be saved"
     assert chosen["root_folder"] not in answer.text
+
+
+def test_session_setup_complete_tracks_five_step_readiness_undo_domain_toggle_and_failure_isolation(
+    client: TestClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from solarr.storage.plugins import PluginInstance
+
+    app = client.app
+    assert isinstance(app, FastAPI)
+    host: Runtime = app.state.runtime
+
+    # Unauthenticated before bootstrap: setup_required is True, setup_complete is False.
+    anon_before = client.get("/api/v1/session").json()
+    assert anon_before["setup_required"] is True
+    assert anon_before["setup_complete"] is False
+
+    _bootstrap(client)
+    admin_token = _sign_in(client, "admin")
+    requester_id = _add_user(client, "raya", "requester")
+    assert requester_id > 0
+    requester_token = _sign_in(client, "raya")
+    viewer_id = _add_user(client, "vera", "viewer")
+    assert viewer_id > 0
+    viewer_token = _sign_in(client, "vera")
+
+    # After bootstrap: setup_required flips False, setup_complete stays False until 5 essentials exist.
+    admin_empty = client.get("/api/v1/session", headers=_as(admin_token)).json()
+    assert admin_empty["setup_required"] is False
+    assert admin_empty["setup_complete"] is False
+
+    # Add root folder and ensure a video quality profile exists.
+    root = tmp_path / "media"
+    root.mkdir()
+    assert (
+        client.post(
+            "/api/v1/root-folders", headers={"X-Api-Key": KEY}, json={"path": str(root)}
+        ).status_code
+        < 400
+    )
+    if not any(profile.domain == "video" for profile in host.profiles.list()):
+        host.profiles.store_default("video")
+
+    def add_instance(service: Any, key: str, enabled: bool = True) -> None:
+        service._store.add(
+            PluginInstance(
+                id=None,
+                key=key,
+                name=key,
+                plugin_id="org.solarr.stub",
+                config_schema_version=1,
+                configuration={},
+                enabled=enabled,
+            )
+        )
+
+    # Disabled instances do not count toward readiness (checks InstanceStatus.instance.enabled).
+    add_instance(host.metadata_providers, "meta-disabled", enabled=False)
+    add_instance(host.indexers, "idx-disabled", enabled=False)
+    add_instance(host.download_clients, "dl-disabled", enabled=False)
+    assert client.get("/api/v1/session", headers=_as(admin_token)).json()["setup_complete"] is False
+
+    add_instance(host.metadata_providers, "meta-1", enabled=True)
+    add_instance(host.indexers, "idx-1", enabled=True)
+    assert client.get("/api/v1/session", headers=_as(admin_token)).json()["setup_complete"] is False
+
+    add_instance(host.download_clients, "dl-1", enabled=True)
+    # All 5 local essentials present -> True for principals with library.read, False otherwise.
+    assert client.get("/api/v1/session", headers=_as(admin_token)).json()["setup_complete"] is True
+    assert client.get("/api/v1/session", headers=_as(viewer_token)).json()["setup_complete"] is True
+    assert (
+        client.get("/api/v1/session", headers={"X-Api-Key": KEY}).json()["setup_complete"] is True
+    )
+    assert (
+        client.get("/api/v1/session", headers=_as(requester_token)).json()["setup_complete"]
+        is False
+    )
+    client.cookies.clear()
+    anon_after = client.get("/api/v1/session").json()
+    assert anon_after["setup_required"] is False
+    assert anon_after["setup_complete"] is False
+
+    # Removing one essential drops setup_complete back to False; restoring returns True.
+    host.download_clients._store.remove("dl-1")
+    assert client.get("/api/v1/session", headers=_as(admin_token)).json()["setup_complete"] is False
+    add_instance(host.download_clients, "dl-2", enabled=True)
+    assert client.get("/api/v1/session", headers=_as(admin_token)).json()["setup_complete"] is True
+
+    # Enabling Audiobooks without an audio quality profile drops setup_complete to False.
+    _audiobooks(client, True)
+    audio_profiles = [profile.key for profile in host.profiles.list() if profile.domain != "video"]
+    for key in audio_profiles:
+        host.profiles.remove(key)
+    assert client.get("/api/v1/session", headers=_as(admin_token)).json()["setup_complete"] is False
+    _audiobooks(client, False)
+    assert client.get("/api/v1/session", headers=_as(admin_token)).json()["setup_complete"] is True
+
+    # Failure isolation: a raising local store returns False without breaking /api/v1/session.
+    def boom() -> tuple[Any, ...]:
+        raise RuntimeError("store exploded")
+
+    monkeypatch.setattr(host.root_folders, "list", boom)
+    degraded = client.get("/api/v1/session", headers=_as(admin_token))
+    assert degraded.status_code == 200
+    assert degraded.json()["setup_complete"] is False

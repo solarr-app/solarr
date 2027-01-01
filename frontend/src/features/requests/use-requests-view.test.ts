@@ -4,6 +4,7 @@ import type { RemainingRequests } from '../../api/reads'
 import { resolveActiveKind } from './use-requests-view'
 
 const entry = (kind: string, setUp = true): RemainingRequests => ({
+  canRequest: true,
   coverAspect: 'poster',
   kind,
   left: 3,

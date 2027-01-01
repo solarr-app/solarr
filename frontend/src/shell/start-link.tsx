@@ -37,7 +37,7 @@ export function StartLink({ onClick, operatorOnly = false, ...passed }: StartLin
     return <Link {...anchor} onClick={onClick} to="/requests" />
   }
   const chosen = session === undefined ? 'library' : resolvedStartPage(session)
-  const start = operatorOnly && chosen === 'requests' ? 'library' : chosen
+  const start = operatorOnly && chosen === 'discover' ? 'library' : chosen
   switch (start) {
     case 'wanted':
       return <Link {...anchor} onClick={onClick} search={wantedSearchDefaults} to="/wanted" />
@@ -52,7 +52,7 @@ export function StartLink({ onClick, operatorOnly = false, ...passed }: StartLin
       )
     case 'queue':
       return <Link {...anchor} onClick={onClick} search={acquisitionSearchDefaults} to="/queue" />
-    case 'requests':
+    case 'discover':
       return <Link {...anchor} onClick={onClick} to="/requests" />
     case 'library':
       return <Link {...anchor} onClick={onClick} search={librarySearchDefaults} to="/library" />

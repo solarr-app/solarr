@@ -469,6 +469,8 @@ export type Session = {
   authenticated: boolean
   /** No account exists yet: every page asks for the first administrator (ADR-0066). */
   setupRequired: boolean
+  /** Whether the five local setup prerequisites are satisfied. */
+  setupComplete: boolean
   principal: SessionResponse['principal']
   user: SessionUser | null
   permissions: readonly Permission[]
@@ -502,6 +504,7 @@ export function toSession(body: SessionResponse): Session {
     externalSignIn: (body.external_sign_in ?? []).map(toExternalOption),
     permissions: body.permissions,
     principal: body.principal,
+    setupComplete: body.setup_complete,
     setupRequired: body.setup_required,
     user:
       body.user === null
@@ -525,6 +528,7 @@ export const signedOut: Session = {
   externalSignIn: [],
   permissions: [],
   principal: null,
+  setupComplete: false,
   setupRequired: false,
   user: null,
   preferences: null,
@@ -581,7 +585,7 @@ export function canOpenRequests(session: Session): boolean {
 /** The start page this operator session lands on, falling back to Library if unavailable. */
 export function resolvedStartPage(session: Session): StartPage {
   const chosen = session.preferences?.startPage ?? 'library'
-  if (chosen === 'requests' && !canOpenRequests(session)) return 'library'
+  if (chosen === 'discover' && !canOpenRequests(session)) return 'library'
   return chosen
 }
 

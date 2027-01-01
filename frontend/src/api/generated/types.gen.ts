@@ -2909,7 +2909,7 @@ export type InterfacePreferencesPatch = {
     /**
      * Version
      */
-    version?: 1 | null;
+    version?: 2 | null;
 };
 
 /**
@@ -2928,7 +2928,7 @@ export type InterfacePreferencesResponse = {
     /**
      * Version
      */
-    version: 1;
+    version: 2;
 };
 
 /**
@@ -5877,6 +5877,10 @@ export type ReleaseResponse = {
  */
 export type RemainingRequestsResponse = {
     /**
+     * Can Request
+     */
+    can_request?: boolean;
+    /**
      * Cover Aspect
      */
     cover_aspect?: 'poster' | 'square';
@@ -7555,7 +7559,7 @@ export type SessionResponse = {
     /**
      * Permissions
      */
-    permissions: Array<'library.read' | 'library.manage' | 'settings.manage' | 'users.manage' | 'requests.own' | 'requests.view'>;
+    permissions: Array<'library.read' | 'library.manage' | 'settings.manage' | 'users.manage' | 'discover.browse' | 'requests.own' | 'requests.view'>;
     preferences: InterfacePreferencesResponse | null;
     /**
      * Principal
@@ -7565,6 +7569,10 @@ export type SessionResponse = {
      * Requests Enabled
      */
     requests_enabled: boolean;
+    /**
+     * Setup Complete
+     */
+    setup_complete: boolean;
     /**
      * Setup Required
      */
@@ -7611,7 +7619,7 @@ export type ShellPreferencesModel = {
     /**
      * Start Page
      */
-    start_page?: 'library' | 'wanted' | 'calendar' | 'queue' | 'requests' | null;
+    start_page?: 'discover' | 'library' | 'wanted' | 'calendar' | 'queue' | null;
 };
 
 /**

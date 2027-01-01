@@ -23,6 +23,7 @@ class RemainingRequestsResponse:
         left (int | None):
         set_up (bool):
         weekly_limit (int | None):
+        can_request (bool | Unset):  Default: True.
         cover_aspect (RemainingRequestsResponseCoverAspect | Unset):  Default: 'poster'.
     """
 
@@ -30,6 +31,7 @@ class RemainingRequestsResponse:
     left: int | None
     set_up: bool
     weekly_limit: int | None
+    can_request: bool | Unset = True
     cover_aspect: RemainingRequestsResponseCoverAspect | Unset = "poster"
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -43,6 +45,8 @@ class RemainingRequestsResponse:
 
         weekly_limit: int | None
         weekly_limit = self.weekly_limit
+
+        can_request = self.can_request
 
         cover_aspect: str | Unset = UNSET
         if not isinstance(self.cover_aspect, Unset):
@@ -58,6 +62,8 @@ class RemainingRequestsResponse:
                 "weekly_limit": weekly_limit,
             }
         )
+        if can_request is not UNSET:
+            field_dict["can_request"] = can_request
         if cover_aspect is not UNSET:
             field_dict["cover_aspect"] = cover_aspect
 
@@ -84,6 +90,8 @@ class RemainingRequestsResponse:
 
         weekly_limit = _parse_weekly_limit(d.pop("weekly_limit"))
 
+        can_request = d.pop("can_request", UNSET)
+
         _cover_aspect = d.pop("cover_aspect", UNSET)
         cover_aspect: RemainingRequestsResponseCoverAspect | Unset
         if isinstance(_cover_aspect, Unset):
@@ -96,6 +104,7 @@ class RemainingRequestsResponse:
             left=left,
             set_up=set_up,
             weekly_limit=weekly_limit,
+            can_request=can_request,
             cover_aspect=cover_aspect,
         )
 

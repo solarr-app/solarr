@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
@@ -71,7 +72,7 @@ NO_DISPLAY: dict[str, Any] = {
     "relative_dates": None,
 }
 UNSET = {
-    "version": 1,
+    "version": 2,
     "library": {"default_layout": None, "views": NO_VIEWS, "views_by_kind": {}},
     "notices": {"muted": list[str]()},
     "pages": NO_PAGES,
@@ -119,14 +120,14 @@ def _sign_in(client: TestClient, username: str) -> dict[str, str]:
 
 
 def _layout(layout: str | None) -> dict[str, Any]:
-    return {"version": 1, "library": {"default_layout": layout}}
+    return {"version": 2, "library": {"default_layout": layout}}
 
 
 def _document(layout: str | None, **views: dict[str, Any]) -> dict[str, Any]:
     """The whole answered document: ``layout`` plus the given layouts' options."""
 
     return {
-        "version": 1,
+        "version": 2,
         "library": {
             "default_layout": layout,
             "views": {**NO_VIEWS, **views},
@@ -209,10 +210,11 @@ def test_a_cookie_write_from_another_origin_is_refused(client: TestClient) -> No
 @pytest.mark.parametrize(
     "body",
     [
-        {"version": 1, "library": {"default_layout": "grid"}},
-        {"version": 1, "library": {"default_layout": "table", "columns": ["year"]}},
-        {"version": 1, "library": {"default_layout": "table"}, "theme": "dark"},
-        {"version": 2, "library": {"default_layout": "table"}},
+        {"version": 2, "library": {"default_layout": "grid"}},
+        {"version": 2, "library": {"default_layout": "table", "columns": ["year"]}},
+        {"version": 2, "library": {"default_layout": "table"}, "theme": "dark"},
+        {"version": 1, "library": {"default_layout": "table"}},
+        {"version": 3, "library": {"default_layout": "table"}},
         {"library": "table"},
         [],
         # Failures always show: they are not a notice one can mute.
@@ -223,6 +225,7 @@ def test_a_cookie_write_from_another_origin_is_refused(client: TestClient) -> No
         "unknown-layout",
         "unknown-library-key",
         "unknown-section",
+        "old-version",
         "future-version",
         "section-not-an-object",
         "not-a-document",
@@ -322,7 +325,7 @@ def test_the_document_is_stored_versioned_with_known_keys_only(
         '"queue":{"page_size":null,"state":null},'
         '"requests":{"kinds":null},'
         '"wanted":{"cutoff_unmet":null,"kind":null,"missing_only":null,"page_size":null}},'
-        '"shell":{"start_page":null},"version":1}'
+        '"shell":{"start_page":null},"version":2}'
     )
 
 
@@ -331,11 +334,11 @@ def test_the_document_is_stored_versioned_with_known_keys_only(
     [
         ("not json", None),
         ("[]", None),
-        ('{"version": 2, "library": {"default_layout": "table"}}', None),
-        ('{"version": 1, "library": "table"}', None),
-        ('{"version": 1, "library": {"default_layout": "grid"}}', None),
+        ('{"version": 3, "library": {"default_layout": "table"}}', None),
+        ('{"version": 2, "library": "table"}', None),
+        ('{"version": 2, "library": {"default_layout": "grid"}}', None),
         # A key this version does not know is ignored; the known one still reads.
-        ('{"version": 1, "library": {"default_layout": "list", "columns": []}, "x": 1}', "list"),
+        ('{"version": 2, "library": {"default_layout": "list", "columns": []}, "x": 1}', "list"),
     ],
 )
 def test_an_unreadable_stored_document_reads_as_the_built_in_defaults(
@@ -358,7 +361,7 @@ def test_a_patch_keeps_what_it_does_not_mention_and_null_resets_a_key(
 
     # An older client that knows only some keys sends only those; nothing it
     # leaves out is lost.
-    for untouched in (dict[str, object](), {"version": 1}, {"library": dict[str, object]()}):
+    for untouched in (dict[str, object](), {"version": 2}, {"library": dict[str, object]()}):
         kept = client.patch(PATH, headers=admin, json=untouched)
         assert kept.status_code == 200, kept.text
         assert kept.json() == _document("table")
@@ -636,9 +639,12 @@ def test_rows_per_page_and_the_start_page_are_remembered(client: TestClient) -> 
     assert refused.status_code == 422, refused.text
     assert client.get(PATH, headers=admin).json()["shell"] == {"start_page": "calendar"}
 
-    requests_start = client.patch(PATH, headers=admin, json={"shell": {"start_page": "requests"}})
-    assert requests_start.status_code == 200, requests_start.text
-    assert requests_start.json()["shell"] == {"start_page": "requests"}
+    discover_start = client.patch(PATH, headers=admin, json={"shell": {"start_page": "discover"}})
+    assert discover_start.status_code == 200, discover_start.text
+    assert discover_start.json()["shell"] == {"start_page": "discover"}
+
+    legacy_requests = client.patch(PATH, headers=admin, json={"shell": {"start_page": "requests"}})
+    assert legacy_requests.status_code == 422, legacy_requests.text
 
 
 def test_the_agenda_length_and_first_weekday_are_remembered(client: TestClient) -> None:
@@ -894,3 +900,120 @@ def test_direct_patch_null_on_views_by_kind_preserves_legacy_views(client: TestC
     library = cleared.json()["library"]
     assert library["views_by_kind"]["audiobook"]["poster"] == {"facts": None, "size": None}
     assert library["views"]["poster"] == {"facts": ["rating"], "size": None}
+
+
+def test_v1_preferences_upgrade_on_read_and_persist_as_v2_on_unrelated_patch(
+    client: TestClient, database: Path
+) -> None:
+    admin = _sign_in(client, "admin")
+    assert (
+        client.put(
+            "/api/v1/requests/enabled", headers={"X-Api-Key": KEY}, json={"enabled": True}
+        ).status_code
+        == 200
+    )
+    requester_id = _add_user(client, "raya", "requester")
+    requester = _sign_in(client, "raya")
+    raw_v1 = (
+        '{"version":1,'
+        '"library":{"default_layout":"table",'
+        '"views":{"table":{"columns":null},"list":{"facts":null},"poster":{"facts":[],"size":"small"}},'
+        '"views_by_kind":{"audiobook":{"poster":{"facts":[]}}}},'
+        '"notices":{"muted":["grabbed"]},'
+        '"pages":{"add":{"kinds":{"movie":{"root_folder":"/data/Movies","profile":"hd","monitor":"movie_only","minimum_availability":"released","search":true}}},'
+        '"requests":{"kinds":["movie"]}},'
+        '"shell":{"start_page":"requests"},'
+        '"display":{"hour_cycle":"h23"}}'
+    )
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            "INSERT OR REPLACE INTO user_interface_preferences (user_id, document, updated_at)"
+            " VALUES (1, ?, '2026-10-11'), (?, ?, '2026-10-11')",
+            (raw_v1, requester_id, raw_v1),
+        )
+
+    read = client.get(PATH, headers=admin)
+    assert read.status_code == 200, read.text
+    body = read.json()
+    assert body["version"] == 2
+    assert body["shell"] == {"start_page": "discover"}
+    assert body["library"]["default_layout"] == "table"
+    assert body["library"]["views"]["poster"] == {"facts": [], "size": "small"}
+    assert body["library"]["views_by_kind"]["audiobook"]["poster"] == {"facts": [], "size": None}
+    assert body["notices"] == {"muted": ["grabbed"]}
+    assert body["display"]["hour_cycle"] == "h23"
+    assert body["pages"]["add"]["kinds"]["movie"]["root_folder"] == "/data/Movies"
+    assert body["pages"]["requests"] == {"kinds": ["movie"]}
+
+    patched = client.patch(PATH, headers=admin, json={"display": {"date_style": "short"}})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["version"] == 2
+    assert patched.json()["shell"] == {"start_page": "discover"}
+    assert patched.json()["display"]["hour_cycle"] == "h23"
+    assert patched.json()["display"]["date_style"] == "short"
+
+    with sqlite3.connect(database) as connection:
+        (persisted_text,) = connection.execute(
+            "SELECT document FROM user_interface_preferences WHERE user_id = 1"
+        ).fetchone()
+    persisted = json.loads(persisted_text)
+    assert persisted["version"] == 2
+    assert persisted["shell"] == {"start_page": "discover"}
+    assert persisted["library"]["default_layout"] == "table"
+    assert persisted["library"]["views"]["poster"] == {"facts": [], "size": "small"}
+    assert persisted["library"]["views_by_kind"]["audiobook"]["poster"] == {
+        "facts": [],
+        "size": None,
+    }
+    assert persisted["notices"] == {"muted": ["grabbed"]}
+    assert persisted["display"]["hour_cycle"] == "h23"
+    assert persisted["display"]["date_style"] == "short"
+    assert persisted["pages"]["add"]["kinds"]["movie"]["root_folder"] == "/data/Movies"
+    assert persisted["pages"]["requests"] == {"kinds": ["movie"]}
+
+    requester_read = client.get(PATH, headers=requester)
+    assert requester_read.status_code == 200, requester_read.text
+    assert requester_read.json()["version"] == 2
+    assert requester_read.json()["shell"] == {"start_page": "discover"}
+    assert requester_read.json()["pages"]["add"] == {"kinds": {}}
+
+
+def test_v2_preferences_handle_explicit_library_malformed_shell_missing_sections_and_future_version_3(
+    client: TestClient, stored: tuple[InterfacePreferenceService, Path]
+) -> None:
+    service, database = stored
+
+    _write_raw(database, '{"version": 1, "shell": {"start_page": "library"}}')
+    assert service.get(7).start_page == "library"
+
+    _write_raw(database, '{"version": 2, "shell": {"start_page": "discover"}}')
+    assert service.get(7).start_page == "discover"
+
+    _write_raw(database, '{"version": 1, "shell": {"start_page": null}}')
+    assert service.get(7).start_page is None
+
+    _write_raw(database, '{"version": 1, "shell": "bad", "library": {"default_layout": "list"}}')
+    assert service.get(7) == InterfacePreferences(library_layout="list", start_page=None)
+
+    _write_raw(database, '{"version": 1}')
+    assert service.get(7) == InterfacePreferences()
+
+    _write_raw(
+        database,
+        '{"version": 3, "library": {"default_layout": "table"}, "shell": {"start_page": "calendar"}}',
+    )
+    assert service.get(7) == InterfacePreferences()
+
+    _write_raw(database, '{"version": true, "library": {"default_layout": "table"}}')
+    assert service.get(7) == InterfacePreferences()
+
+    admin = _sign_in(client, "admin")
+    saved = client.patch(PATH, headers=admin, json={"shell": {"start_page": "discover"}})
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["version"] == 2
+    assert saved.json()["shell"] == {"start_page": "discover"}
+    assert (
+        client.patch(PATH, headers=admin, json={"shell": {"start_page": "requests"}}).status_code
+        == 422
+    )
+    assert client.patch(PATH, headers=admin, json={"version": 1}).status_code == 422

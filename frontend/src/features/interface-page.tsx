@@ -23,7 +23,7 @@ const startPageKeys: Readonly<Record<StartPage, MessageKey>> = {
   wanted: 'nav.wanted',
   calendar: 'nav.calendar',
   queue: 'nav.queue',
-  requests: 'nav.requests',
+  discover: 'nav.requests',
 }
 
 const startPages = Object.keys(startPageKeys) as StartPage[]
@@ -78,9 +78,9 @@ function StartPageChoice({ preferences }: Readonly<{ preferences: InterfacePrefe
   const requestsAvailable = session !== undefined && canOpenRequests(session)
   const availablePages = requestsAvailable
     ? startPages
-    : startPages.filter((page) => page !== 'requests')
+    : startPages.filter((page) => page !== 'discover')
   const chosen = preferences.startPage ?? 'library'
-  const value = chosen === 'requests' && !requestsAvailable ? 'library' : chosen
+  const value = chosen === 'discover' && !requestsAvailable ? 'library' : chosen
   return (
     <div className="grid max-w-md gap-2">
       <Select

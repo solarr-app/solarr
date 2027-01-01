@@ -323,7 +323,7 @@ class InterfacePreferencesResponse(BaseModel):
     A null value is "not chosen": the client uses its built-in default.
     """
 
-    version: Literal[1]
+    version: Literal[2]
     library: LibraryPreferencesResponse
     notices: NoticePreferencesResponse
     pages: PageViewsModel
@@ -343,6 +343,11 @@ class SessionResponse(BaseModel):
 
     authenticated: bool
     setup_required: bool
+    #: Whether the five local setup prerequisites are satisfied (metadata
+    #: provider, root folder, quality profile per enabled quality domain,
+    #: indexer, download client). False when unauthenticated or lacking
+    #: ``library.read``; strictly separate from ``setup_required``.
+    setup_complete: bool
     principal: Literal["user", "api_key"] | None
     user: SessionUserResponse | None
     permissions: list[Permission]

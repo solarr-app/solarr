@@ -85,7 +85,7 @@ test('Admin return link still exits to Library when the admin chose Requests as 
   stubRequests({ all: 1 })
   const admin = {
     ...sessionFor('admin', 'nico'),
-    preferences: { libraryLayout: null, startPage: 'requests' as const },
+    preferences: { libraryLayout: null, startPage: 'discover' as const },
     requestsEnabled: true,
   }
 

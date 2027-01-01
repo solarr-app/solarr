@@ -1075,7 +1075,7 @@ test('the brand leads to Requests when chosen and available, otherwise falls bac
     initialPath: '/queue',
     session: {
       ...sessionFor('admin'),
-      preferences: { libraryLayout: null, startPage: 'requests' },
+      preferences: { libraryLayout: null, startPage: 'discover' },
       requestsEnabled: true,
     },
   })
@@ -1089,7 +1089,7 @@ test('the brand leads to Requests when chosen and available, otherwise falls bac
     initialPath: '/queue',
     session: {
       ...sessionFor('admin'),
-      preferences: { libraryLayout: null, startPage: 'requests' },
+      preferences: { libraryLayout: null, startPage: 'discover' },
       requestsEnabled: false,
     },
   })

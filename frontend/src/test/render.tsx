@@ -57,6 +57,7 @@ export function sessionFor(role: Role, username = role === 'admin' ? 'admin' : r
     externalSignIn: [],
     permissions: rolePermissions[role],
     principal: 'user',
+    setupComplete: false,
     setupRequired: false,
     user: {
       authServerName: null,

@@ -40,7 +40,7 @@ class InterfacePreferencesResponse:
             notices (NoticePreferencesResponse): Routine activity notices the reader silenced; failures always show.
             pages (PageViewsModel): What each page reopens with (ADR-0068).
             shell (ShellPreferencesModel): Choices about the application frame rather than one page.
-            version (Literal[1]):
+            version (Literal[2]):
     """
 
     display: DisplayPreferencesModel
@@ -48,7 +48,7 @@ class InterfacePreferencesResponse:
     notices: NoticePreferencesResponse
     pages: PageViewsModel
     shell: ShellPreferencesModel
-    version: Literal[1]
+    version: Literal[2]
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -104,9 +104,9 @@ class InterfacePreferencesResponse:
 
         shell = ShellPreferencesModel.from_dict(d.pop("shell"))
 
-        version = cast(Literal[1], d.pop("version"))
-        if version != 1:
-            raise ValueError(f"version must match const 1, got '{version}'")
+        version = cast(Literal[2], d.pop("version"))
+        if version != 2:
+            raise ValueError(f"version must match const 2, got '{version}'")
 
         interface_preferences_response = cls(
             display=display,

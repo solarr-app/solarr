@@ -210,7 +210,7 @@ class InterfacePreferencesDocument(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    version: Literal[1]
+    version: Literal[2]
     library: LibraryPreferencesDocument = Field(default_factory=LibraryPreferencesDocument)
     notices: NoticePreferencesDocument = Field(default_factory=NoticePreferencesDocument)
     pages: PageViewsModel | None = None
@@ -243,7 +243,7 @@ class InterfacePreferencesPatch(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    version: Literal[1] | None = None
+    version: Literal[2] | None = None
     library: LibraryPreferencesPatch | None = None
     notices: NoticePreferencesPatch | None = None
     pages: PageViewsModel | None = None

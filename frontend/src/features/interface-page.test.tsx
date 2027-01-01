@@ -173,14 +173,14 @@ test('Requests is offered as a start page only when enabled and permitted', asyn
   await user.click(
     within(await screen.findByRole('listbox')).getByRole('option', { name: 'Requests' }),
   )
-  await waitFor(() => expect(saved).toEqual([{ shell: { start_page: 'requests' } }]))
+  await waitFor(() => expect(saved).toEqual([{ shell: { start_page: 'discover' } }]))
   adminView.unmount()
 
-  // Disabled on the host: Requests is not offered, and a stored 'requests' choice displays Library.
+  // Disabled on the host: Requests is not offered, and a stored 'discover' choice displays Library.
   const disabledView = renderApp(<InterfacePage />, {
     session: {
       ...sessionFor('admin'),
-      preferences: { libraryLayout: null, startPage: 'requests' },
+      preferences: { libraryLayout: null, startPage: 'discover' },
       requestsEnabled: false,
     },
   })

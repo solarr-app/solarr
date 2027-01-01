@@ -92,7 +92,7 @@ test('the root opens Requests when chosen by an admin with requests enabled, els
 
   const enabledAdmin = {
     ...sessionFor('admin'),
-    preferences: { libraryLayout: null, startPage: 'requests' as const },
+    preferences: { libraryLayout: null, startPage: 'discover' as const },
     requestsEnabled: true,
   }
   const toRequests = await thrownBy(() =>
@@ -108,7 +108,7 @@ test('the root opens Requests when chosen by an admin with requests enabled, els
     { ...enabledAdmin, requestsEnabled: false },
     {
       ...sessionFor('viewer'),
-      preferences: { libraryLayout: null, startPage: 'requests' as const },
+      preferences: { libraryLayout: null, startPage: 'discover' as const },
       requestsEnabled: true,
     },
   ]) {
@@ -173,6 +173,7 @@ test('a host with no account sends every page to sign-in, which keeps it for the
     authenticated: false,
     permissions: [],
     principal: null,
+    setupComplete: false,
     setupRequired: true,
     showsRequests: false,
     requestsEnabled: false,

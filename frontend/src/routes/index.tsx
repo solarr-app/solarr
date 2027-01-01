@@ -18,9 +18,9 @@ const startPaths: Readonly<
   Record<StartPage, '/library' | '/wanted' | '/calendar' | '/queue' | '/requests'>
 > = {
   calendar: '/calendar',
+  discover: '/requests',
   library: '/library',
   queue: '/queue',
-  requests: '/requests',
   wanted: '/wanted',
 }
 
