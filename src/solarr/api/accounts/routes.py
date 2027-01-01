@@ -5,11 +5,10 @@ from __future__ import annotations
 import ipaddress
 import logging
 from collections.abc import Sequence
-from typing import Annotated, Literal, cast
+from typing import Literal, cast
 
 from fastapi import APIRouter, HTTPException, Query, Request, status
 from pydantic import (
-    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
@@ -35,7 +34,6 @@ from solarr.accounts.preferences import (
     LibraryViewOptions,
     MutableNotice,
     PageViews,
-    PosterSize,
     QueuePageView,
     RequestsPageView,
     WantedPageView,
@@ -64,7 +62,12 @@ from solarr.api.accounts.models import (
     ImportSourceResponse,
     InterfacePreferencesResponse,
     LibraryPageViewModel,
+    LibraryViewsByKind,
+    LibraryViewsByKindPatch,
+    LibraryViewsOptions,
+    ListViewOptions,
     PageViewsModel,
+    PosterViewOptions,
     QueuePageViewModel,
     QuickConnectPollResponse,
     QuickConnectStartResponse,
@@ -72,6 +75,7 @@ from solarr.api.accounts.models import (
     RequestsPageViewModel,
     SessionResponse,
     ShellPreferencesModel,
+    TableViewOptions,
     UserResponse,
     WantedPageViewModel,
 )
@@ -151,45 +155,6 @@ class QuickConnectPollBody(BaseModel):
     challenge_id: str
 
 
-def _distinct_fields(value: list[LibraryFieldId] | None) -> list[LibraryFieldId] | None:
-    if value is not None and len(set(value)) != len(value):
-        raise ValueError("a field may be listed once")
-    return value
-
-
-#: A saved field list: catalog ids other than the title, each at most once.
-FieldList = Annotated[list[LibraryFieldId] | None, AfterValidator(_distinct_fields)]
-
-
-class TableViewOptions(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    columns: FieldList = None
-
-
-class ListViewOptions(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    facts: FieldList = None
-
-
-class PosterViewOptions(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    facts: FieldList = None
-    size: PosterSize | None = None
-
-
-class LibraryViewsOptions(BaseModel):
-    """Strict view options, as a whole document or as a merge patch of one."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    table: TableViewOptions | None = None
-    list: ListViewOptions | None = None
-    poster: PosterViewOptions | None = None
-
-
 def _page_views(model: PageViewsModel | None) -> PageViews:
     pages = model or PageViewsModel()
     return PageViews(
@@ -231,6 +196,7 @@ class LibraryPreferencesDocument(BaseModel):
 
     default_layout: LibraryLayout | None = None
     views: LibraryViewsOptions | None = None
+    views_by_kind: LibraryViewsByKind | None = None
 
 
 class NoticePreferencesDocument(BaseModel):
@@ -257,6 +223,7 @@ class LibraryPreferencesPatch(BaseModel):
 
     default_layout: LibraryLayout | None = None
     views: LibraryViewsOptions | None = None
+    views_by_kind: LibraryViewsByKindPatch | None = None
 
 
 class NoticePreferencesPatch(BaseModel):
@@ -661,23 +628,30 @@ def build_router() -> APIRouter:
             raise HTTPException(status.HTTP_403_FORBIDDEN, "this requires a signed-in account")
         return preferences_payload(host.preferences.get(account.id), principal)
 
+    def _library_view_options(views: LibraryViewsOptions | None) -> LibraryViewOptions:
+        resolved = views or LibraryViewsOptions()
+        table = resolved.table or TableViewOptions()
+        rows = resolved.list or ListViewOptions()
+        poster = resolved.poster or PosterViewOptions()
+        return LibraryViewOptions(
+            table_columns=_tupled(table.columns),
+            list_facts=_tupled(rows.facts),
+            poster_facts=_tupled(poster.facts),
+            poster_size=poster.size,
+        )
+
     def strict_preferences(document: object) -> InterfacePreferences:
         if isinstance(document, dict):
             # The version is the host's to state; a patch cannot remove it.
             document = {**cast("dict[str, object]", document), "version": PREFERENCES_VERSION}
         valid = InterfacePreferencesDocument.model_validate(document)
-        views = valid.library.views or LibraryViewsOptions()
-        table = views.table or TableViewOptions()
-        rows = views.list or ListViewOptions()
-        poster = views.poster or PosterViewOptions()
         return InterfacePreferences(
             library_layout=valid.library.default_layout,
-            library_views=LibraryViewOptions(
-                table_columns=_tupled(table.columns),
-                list_facts=_tupled(rows.facts),
-                poster_facts=_tupled(poster.facts),
-                poster_size=poster.size,
-            ),
+            library_views=_library_view_options(valid.library.views),
+            library_views_by_kind={
+                kind: _library_view_options(kind_views)
+                for kind, kind_views in (valid.library.views_by_kind or {}).items()
+            },
             # One entry per notice, in the host's order, however it was sent.
             muted_notices=tuple(
                 notice for notice in MUTABLE_NOTICES if notice in valid.notices.muted

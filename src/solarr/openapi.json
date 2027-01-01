@@ -2152,6 +2152,39 @@
         "title": "CutoffUnmetResponse",
         "type": "object"
       },
+      "DefaultLibraryViewsResponse": {
+        "description": "Default Library layout fields for one media kind.",
+        "properties": {
+          "list_facts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "List Facts",
+            "type": "array"
+          },
+          "poster_facts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Poster Facts",
+            "type": "array"
+          },
+          "table_columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Table Columns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "table_columns",
+          "list_facts",
+          "poster_facts"
+        ],
+        "title": "DefaultLibraryViewsResponse",
+        "type": "object"
+      },
       "DetailsBody": {
         "description": "Where a target lives and how the host should treat it.",
         "properties": {
@@ -5363,7 +5396,7 @@
         "type": "object"
       },
       "LibraryFieldResponse": {
-        "description": "One Library field of the host's catalog.\n\n``id`` names the field in ``sort`` and in saved view options; ``format``\nsays how its value is written (``text``, ``year``, ``kind``, ``count``,\n``flag``, ``bytes``, ``date``, ``instant``, ``rating``, ``path``). A field\nis offered as a sort only when ``sortable``: the host then orders the whole\nlibrary by it before paging. ``descending_first`` is the direction a fresh\nsort on the field starts from.",
+        "description": "One Library field of the host's catalog.\n\n``id`` names the field in ``sort`` and in saved view options; ``format``\nsays how its value is written (``text``, ``year``, ``kind``, ``count``,\n``flag``, ``bytes``, ``date``, ``instant``, ``rating``, ``path``,\n``duration``). A field is offered as a sort only when ``sortable``: the\nhost then orders the whole library by it before paging.\n``descending_first`` is the direction a fresh sort on the field starts\nfrom. ``media_kinds`` lists the presentation kinds the field applies to, or\nnull when it applies to all kinds.",
         "properties": {
           "descending_first": {
             "title": "Descending First",
@@ -5381,6 +5414,20 @@
             "title": "Id",
             "type": "string"
           },
+          "media_kinds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Kinds"
+          },
           "sortable": {
             "title": "Sortable",
             "type": "boolean"
@@ -5391,7 +5438,8 @@
           "format",
           "sortable",
           "filterable",
-          "descending_first"
+          "descending_first",
+          "media_kinds"
         ],
         "title": "LibraryFieldResponse",
         "type": "object"
@@ -5473,7 +5521,10 @@
                   "aired",
                   "rating",
                   "path",
-                  "added"
+                  "added",
+                  "author",
+                  "narrator",
+                  "runtime"
                 ],
                 "type": "string"
               },
@@ -5515,6 +5566,28 @@
                 "type": "null"
               }
             ]
+          },
+          "views_by_kind": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LibraryViewsOptions"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "maxProperties": 16,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Views By Kind"
           }
         },
         "title": "LibraryPreferencesPatch",
@@ -5540,6 +5613,13 @@
           },
           "views": {
             "$ref": "#/components/schemas/LibraryViewsResponse"
+          },
+          "views_by_kind": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LibraryViewsResponse"
+            },
+            "title": "Views By Kind",
+            "type": "object"
           }
         },
         "required": [
@@ -5690,6 +5770,17 @@
       "LibraryRowResponse": {
         "description": "One combined-library row: identity, kind, monitoring and its counts.\n\n``kind`` is the media type's own presentation word, so a client facets on\nwhat the host said rather than on a list it hard-codes.",
         "properties": {
+          "author": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author"
+          },
           "details": {
             "anyOf": [
               {
@@ -5735,6 +5826,17 @@
             "title": "Monitored",
             "type": "boolean"
           },
+          "narrator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Narrator"
+          },
           "network": {
             "anyOf": [
               {
@@ -5779,6 +5881,17 @@
               }
             ],
             "title": "Release"
+          },
+          "runtime_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Runtime Minutes"
           },
           "size_on_disk": {
             "title": "Size On Disk",
@@ -5847,7 +5960,10 @@
           "network",
           "release",
           "last_aired",
-          "rating"
+          "rating",
+          "author",
+          "narrator",
+          "runtime_minutes"
         ],
         "title": "LibraryRowResponse",
         "type": "object"
@@ -5952,7 +6068,10 @@
                     "aired",
                     "rating",
                     "path",
-                    "added"
+                    "added",
+                    "author",
+                    "narrator",
+                    "runtime"
                   ],
                   "type": "string"
                 },
@@ -5989,7 +6108,10 @@
                     "aired",
                     "rating",
                     "path",
-                    "added"
+                    "added",
+                    "author",
+                    "narrator",
+                    "runtime"
                   ],
                   "type": "string"
                 },
@@ -6011,6 +6133,15 @@
       "ListedRequestResponse": {
         "description": "A request as an admin reads it.",
         "properties": {
+          "cover_aspect": {
+            "default": "poster",
+            "enum": [
+              "poster",
+              "square"
+            ],
+            "title": "Cover Aspect",
+            "type": "string"
+          },
           "expected": {
             "anyOf": [
               {
@@ -6821,6 +6952,17 @@
             "title": "Acquisition Enabled",
             "type": "boolean"
           },
+          "cover_aspect": {
+            "enum": [
+              "poster",
+              "square"
+            ],
+            "title": "Cover Aspect",
+            "type": "string"
+          },
+          "default_library_views": {
+            "$ref": "#/components/schemas/DefaultLibraryViewsResponse"
+          },
           "enabled": {
             "title": "Enabled",
             "type": "boolean"
@@ -6848,7 +6990,9 @@
           "quality_domain",
           "acquisition_enabled",
           "enabled",
-          "optional"
+          "optional",
+          "cover_aspect",
+          "default_library_views"
         ],
         "title": "MediaKindResponse",
         "type": "object"
@@ -7861,6 +8005,15 @@
       "OwnRequestResponse": {
         "description": "One requested title, or one part of it, and what became of it.",
         "properties": {
+          "cover_aspect": {
+            "default": "poster",
+            "enum": [
+              "poster",
+              "square"
+            ],
+            "title": "Cover Aspect",
+            "type": "string"
+          },
           "expected": {
             "anyOf": [
               {
@@ -8701,7 +8854,10 @@
                     "aired",
                     "rating",
                     "path",
-                    "added"
+                    "added",
+                    "author",
+                    "narrator",
+                    "runtime"
                   ],
                   "type": "string"
                 },
@@ -8754,7 +8910,10 @@
                     "aired",
                     "rating",
                     "path",
-                    "added"
+                    "added",
+                    "author",
+                    "narrator",
+                    "runtime"
                   ],
                   "type": "string"
                 },
@@ -9822,6 +9981,15 @@
       },
       "RemainingRequestsResponse": {
         "properties": {
+          "cover_aspect": {
+            "default": "poster",
+            "enum": [
+              "poster",
+              "square"
+            ],
+            "title": "Cover Aspect",
+            "type": "string"
+          },
           "kind": {
             "title": "Kind",
             "type": "string"
@@ -10236,6 +10404,15 @@
             },
             "title": "Authors",
             "type": "array"
+          },
+          "cover_aspect": {
+            "default": "poster",
+            "enum": [
+              "poster",
+              "square"
+            ],
+            "title": "Cover Aspect",
+            "type": "string"
           },
           "has_backdrop": {
             "title": "Has Backdrop",
@@ -11146,6 +11323,15 @@
               }
             ],
             "title": "Collection Title"
+          },
+          "cover_aspect": {
+            "default": "poster",
+            "enum": [
+              "poster",
+              "square"
+            ],
+            "title": "Cover Aspect",
+            "type": "string"
           },
           "digital_release": {
             "anyOf": [
@@ -13128,7 +13314,10 @@
                     "aired",
                     "rating",
                     "path",
-                    "added"
+                    "added",
+                    "author",
+                    "narrator",
+                    "runtime"
                   ],
                   "type": "string"
                 },
@@ -13165,7 +13354,10 @@
                     "aired",
                     "rating",
                     "path",
-                    "added"
+                    "added",
+                    "author",
+                    "narrator",
+                    "runtime"
                   ],
                   "type": "string"
                 },

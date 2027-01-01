@@ -9,6 +9,7 @@ from solarr.accounts.preferences import (
     AddPageView,
     InterfacePreferences,
     LibraryFieldId,
+    LibraryViewOptions,
     PageViews,
 )
 from solarr.accounts.service import Account, Principal
@@ -59,10 +60,17 @@ def _page_views_payload(pages: PageViews) -> PageViewsModel:
     )
 
 
+def _views_payload(views: LibraryViewOptions) -> LibraryViewsResponse:
+    return LibraryViewsResponse(
+        table=TableViewResponse(columns=_listed(views.table_columns)),
+        list=ListViewResponse(facts=_listed(views.list_facts)),
+        poster=PosterViewResponse(facts=_listed(views.poster_facts), size=views.poster_size),
+    )
+
+
 def preferences_payload(
     preferences: InterfacePreferences, principal: Principal
 ) -> InterfacePreferencesResponse:
-    views = preferences.library_views
     pages = preferences.pages
     # Add choices name folders and profiles. They stay saved, and are
     # answered again once the account may read the library.
@@ -72,13 +80,11 @@ def preferences_payload(
         version=PREFERENCES_VERSION,
         library=LibraryPreferencesResponse(
             default_layout=preferences.library_layout,
-            views=LibraryViewsResponse(
-                table=TableViewResponse(columns=_listed(views.table_columns)),
-                list=ListViewResponse(facts=_listed(views.list_facts)),
-                poster=PosterViewResponse(
-                    facts=_listed(views.poster_facts), size=views.poster_size
-                ),
-            ),
+            views=_views_payload(preferences.library_views),
+            views_by_kind={
+                kind: _views_payload(kind_views)
+                for kind, kind_views in preferences.library_views_by_kind.items()
+            },
         ),
         notices=NoticePreferencesResponse(muted=list(preferences.muted_notices)),
         pages=_page_views_payload(pages),

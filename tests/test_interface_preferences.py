@@ -72,7 +72,7 @@ NO_DISPLAY: dict[str, Any] = {
 }
 UNSET = {
     "version": 1,
-    "library": {"default_layout": None, "views": NO_VIEWS},
+    "library": {"default_layout": None, "views": NO_VIEWS, "views_by_kind": {}},
     "notices": {"muted": list[str]()},
     "pages": NO_PAGES,
     "shell": NO_SHELL,
@@ -127,7 +127,11 @@ def _document(layout: str | None, **views: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "version": 1,
-        "library": {"default_layout": layout, "views": {**NO_VIEWS, **views}},
+        "library": {
+            "default_layout": layout,
+            "views": {**NO_VIEWS, **views},
+            "views_by_kind": {},
+        },
         "notices": {"muted": []},
         "pages": NO_PAGES,
         "shell": NO_SHELL,
@@ -309,7 +313,7 @@ def test_the_document_is_stored_versioned_with_known_keys_only(
         '{"display":{"date_style":null,"first_day_of_week":null,"hour_cycle":null,'
         '"long_date_style":null,"relative_dates":null},'
         '"library":{"default_layout":"poster","views":{"list":{"facts":null},'
-        '"poster":{"facts":null,"size":null},"table":{"columns":null}}},'
+        '"poster":{"facts":null,"size":null},"table":{"columns":null}},"views_by_kind":{}},'
         '"notices":{"muted":[]},"pages":{"add":{"kinds":{}},"blocklist":{"page_size":null},'
         '"calendar":{"days":null,"kind":null,"monitored":null,"view":null},'
         '"cleanup":{"direction":null,"page_size":null,"preset":null,"sort":null,"status":null},'
@@ -714,3 +718,154 @@ def test_requests_page_remembers_selected_media_kinds(
         '{"version": 1, "pages": {"requests": {"kinds": ["movie", "Not A Word", "movie", 123, "series"]}}}',
     )
     assert service.get(7).pages.requests.kinds == ("movie", "series")
+
+
+# --- Per-kind Library view options -------------------------------------------
+
+
+def test_library_views_by_kind_patches_independently_and_resets_with_null(
+    client: TestClient,
+) -> None:
+    admin = _sign_in(client, "admin")
+
+    first = client.patch(
+        PATH,
+        headers=admin,
+        json={
+            "library": {
+                "views_by_kind": {"audiobook": {"poster": {"facts": ["author", "runtime"]}}}
+            }
+        },
+    )
+    assert first.status_code == 200, first.text
+
+    second = client.patch(
+        PATH,
+        headers=admin,
+        json={"library": {"views_by_kind": {"movie": {"poster": {"facts": []}}}}},
+    )
+    assert second.status_code == 200, second.text
+    saved = second.json()["library"]["views_by_kind"]
+    assert saved["audiobook"]["poster"] == {"facts": ["author", "runtime"], "size": None}
+    assert saved["movie"]["poster"] == {"facts": [], "size": None}
+
+    # Sibling field patch keeps existing facts; table/list/poster merge independently.
+    sized = client.patch(
+        PATH,
+        headers=admin,
+        json={
+            "library": {
+                "views_by_kind": {
+                    "audiobook": {"poster": {"size": "small"}, "table": {"columns": ["narrator"]}}
+                }
+            }
+        },
+    )
+    assert sized.status_code == 200, sized.text
+    assert sized.json()["library"]["views_by_kind"]["audiobook"]["poster"] == {
+        "facts": ["author", "runtime"],
+        "size": "small",
+    }
+    assert sized.json()["library"]["views_by_kind"]["audiobook"]["table"] == {
+        "columns": ["narrator"]
+    }
+
+    # Resetting one key leaves sibling keys and other kinds untouched.
+    reset_facts = client.patch(
+        PATH,
+        headers=admin,
+        json={"library": {"views_by_kind": {"audiobook": {"poster": {"facts": None}}}}},
+    )
+    assert reset_facts.status_code == 200, reset_facts.text
+    after_reset = reset_facts.json()["library"]["views_by_kind"]
+    assert after_reset["audiobook"]["poster"] == {"facts": None, "size": "small"}
+    assert after_reset["movie"]["poster"] == {"facts": [], "size": None}
+    assert (
+        client.get("/api/v1/session", headers=admin).json()["preferences"]["library"][
+            "views_by_kind"
+        ]
+        == after_reset
+    )
+
+    # Setting a kind entry to null removes that kind entry while keeping others.
+    removed = client.patch(
+        PATH, headers=admin, json={"library": {"views_by_kind": {"audiobook": None}}}
+    )
+    assert removed.status_code == 200, removed.text
+    assert list(removed.json()["library"]["views_by_kind"]) == ["movie"]
+
+    # Setting views_by_kind to null clears every per-kind override.
+    cleared = client.patch(PATH, headers=admin, json={"library": {"views_by_kind": None}})
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["library"]["views_by_kind"] == {}
+
+
+def test_library_views_by_kind_accepts_new_fields_and_rejects_invalid_kind_or_field(
+    client: TestClient,
+) -> None:
+    admin = _sign_in(client, "admin")
+
+    shared = client.patch(
+        PATH,
+        headers=admin,
+        json=_views(
+            table={"columns": ["author", "narrator", "runtime"]},
+            list={"facts": ["author", "runtime"]},
+            poster={"facts": ["narrator"]},
+        ),
+    )
+    assert shared.status_code == 200, shared.text
+    assert shared.json()["library"]["views"]["table"] == {
+        "columns": ["author", "narrator", "runtime"]
+    }
+
+    per_kind = client.patch(
+        PATH,
+        headers=admin,
+        json={
+            "library": {
+                "views_by_kind": {
+                    "audiobook": {
+                        "table": {"columns": ["author", "narrator", "runtime"]},
+                        "list": {"facts": ["author", "runtime"]},
+                        "poster": {"facts": ["narrator", "runtime"]},
+                    }
+                }
+            }
+        },
+    )
+    assert per_kind.status_code == 200, per_kind.text
+
+    for invalid in (
+        {"library": {"views_by_kind": {"BAD KIND": {"poster": {"facts": ["author"]}}}}},
+        {"library": {"views_by_kind": {"BAD KIND": None}}},
+        {"library": {"views_by_kind": {"audiobook": {"poster": {"facts": ["bogus"]}}}}},
+        {"library": {"views_by_kind": {"audiobook": {"poster": {"facts": ["year", "year"]}}}}},
+        {"library": {"views_by_kind": {"audiobook": {"grid": {"facts": []}}}}},
+        {"library": {"views_by_kind": {f"kind_{i}": {} for i in range(17)}}},
+    ):
+        refused = client.patch(PATH, headers=admin, json=invalid)
+        assert refused.status_code == 422, (invalid, refused.text)
+
+
+def test_stored_library_views_by_kind_read_tolerantly_and_preserve_empty_lists(
+    stored: tuple[InterfacePreferenceService, Path],
+) -> None:
+    service, database = stored
+    _write_raw(
+        database,
+        '{"version": 1, "library": {"views_by_kind": {'
+        '"audiobook": {"poster": {"facts": ["author", "bogus", "author", "runtime"], "size": "huge"},'
+        '"table": {"columns": ["bogus"]}, "list": {"facts": []}},'
+        '"BAD KIND": {"poster": {"facts": ["year"]}},'
+        '"movie": "not-an-object"}}}',
+    )
+
+    assert service.get(7).library_views_by_kind == {
+        "audiobook": LibraryViewOptions(
+            table_columns=None,
+            list_facts=(),
+            poster_facts=("author", "runtime"),
+            poster_size=None,
+        )
+    }

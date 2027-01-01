@@ -6,6 +6,10 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Generator, TextIO, TypeVar, cas
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..models.request_candidate_response_cover_aspect import (
+    RequestCandidateResponseCoverAspect,
+    check_request_candidate_response_cover_aspect,
+)
 from ..models.request_candidate_response_request_status_type_0 import (
     RequestCandidateResponseRequestStatusType0,
     check_request_candidate_response_request_status_type_0,
@@ -38,6 +42,7 @@ class RequestCandidateResponse:
         title (str):
         value (str):
         year (int | None):
+        cover_aspect (RequestCandidateResponseCoverAspect | Unset):  Default: 'poster'.
     """
 
     abridged: bool | None
@@ -55,6 +60,7 @@ class RequestCandidateResponse:
     title: str
     value: str
     year: int | None
+    cover_aspect: RequestCandidateResponseCoverAspect | Unset = "poster"
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -101,6 +107,10 @@ class RequestCandidateResponse:
         year: int | None
         year = self.year
 
+        cover_aspect: str | Unset = UNSET
+        if not isinstance(self.cover_aspect, Unset):
+            cover_aspect = self.cover_aspect
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -122,6 +132,8 @@ class RequestCandidateResponse:
                 "year": year,
             }
         )
+        if cover_aspect is not UNSET:
+            field_dict["cover_aspect"] = cover_aspect
 
         return field_dict
 
@@ -206,6 +218,13 @@ class RequestCandidateResponse:
 
         year = _parse_year(d.pop("year"))
 
+        _cover_aspect = d.pop("cover_aspect", UNSET)
+        cover_aspect: RequestCandidateResponseCoverAspect | Unset
+        if isinstance(_cover_aspect, Unset):
+            cover_aspect = UNSET
+        else:
+            cover_aspect = check_request_candidate_response_cover_aspect(_cover_aspect)
+
         request_candidate_response = cls(
             abridged=abridged,
             authors=authors,
@@ -222,6 +241,7 @@ class RequestCandidateResponse:
             title=title,
             value=value,
             year=year,
+            cover_aspect=cover_aspect,
         )
 
         request_candidate_response.additional_properties = d

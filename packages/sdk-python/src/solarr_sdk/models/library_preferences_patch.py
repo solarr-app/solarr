@@ -13,6 +13,9 @@ from ..models.library_preferences_patch_default_layout_type_0 import (
 from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
+    from ..models.library_preferences_patch_views_by_kind_type_0 import (
+        LibraryPreferencesPatchViewsByKindType0,
+    )
     from ..models.library_views_options import LibraryViewsOptions
 
 
@@ -25,12 +28,17 @@ class LibraryPreferencesPatch:
     Attributes:
         default_layout (LibraryPreferencesPatchDefaultLayoutType0 | None | Unset):
         views (LibraryViewsOptions | None | Unset):
+        views_by_kind (LibraryPreferencesPatchViewsByKindType0 | None | Unset):
     """
 
     default_layout: LibraryPreferencesPatchDefaultLayoutType0 | None | Unset = UNSET
     views: LibraryViewsOptions | None | Unset = UNSET
+    views_by_kind: LibraryPreferencesPatchViewsByKindType0 | None | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.library_preferences_patch_views_by_kind_type_0 import (
+            LibraryPreferencesPatchViewsByKindType0,  # noqa: PLC0415
+        )
         from ..models.library_views_options import LibraryViewsOptions  # noqa: PLC0415
 
         default_layout: None | str | Unset
@@ -49,6 +57,14 @@ class LibraryPreferencesPatch:
         else:
             views = self.views
 
+        views_by_kind: dict[str, Any] | None | Unset
+        if isinstance(self.views_by_kind, Unset):
+            views_by_kind = UNSET
+        elif isinstance(self.views_by_kind, LibraryPreferencesPatchViewsByKindType0):
+            views_by_kind = self.views_by_kind.to_dict()
+        else:
+            views_by_kind = self.views_by_kind
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update({})
@@ -56,11 +72,16 @@ class LibraryPreferencesPatch:
             field_dict["default_layout"] = default_layout
         if views is not UNSET:
             field_dict["views"] = views
+        if views_by_kind is not UNSET:
+            field_dict["views_by_kind"] = views_by_kind
 
         return field_dict
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.library_preferences_patch_views_by_kind_type_0 import (
+            LibraryPreferencesPatchViewsByKindType0,  # noqa: PLC0415
+        )
         from ..models.library_views_options import LibraryViewsOptions  # noqa: PLC0415
 
         d = dict(src_dict)
@@ -103,9 +124,31 @@ class LibraryPreferencesPatch:
 
         views = _parse_views(d.pop("views", UNSET))
 
+        def _parse_views_by_kind(
+            data: object,
+        ) -> LibraryPreferencesPatchViewsByKindType0 | None | Unset:
+            if data is None:
+                return data
+            if isinstance(data, Unset):
+                return data
+            try:
+                if not isinstance(data, dict):
+                    raise TypeError()
+                views_by_kind_type_0 = (
+                    LibraryPreferencesPatchViewsByKindType0.from_dict(data)
+                )
+
+                return views_by_kind_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(LibraryPreferencesPatchViewsByKindType0 | None | Unset, data)
+
+        views_by_kind = _parse_views_by_kind(d.pop("views_by_kind", UNSET))
+
         library_preferences_patch = cls(
             default_layout=default_layout,
             views=views,
+            views_by_kind=views_by_kind,
         )
 
         return library_preferences_patch

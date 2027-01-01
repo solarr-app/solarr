@@ -314,6 +314,9 @@ class InterfacePreferences:
 
     library_layout: LibraryLayout | None = None
     library_views: LibraryViewOptions = LibraryViewOptions()
+    library_views_by_kind: Mapping[HostWord, LibraryViewOptions] = dataclass_field(
+        default_factory=dict[str, LibraryViewOptions]
+    )
     muted_notices: tuple[MutableNotice, ...] = ()
     pages: PageViews = PageViews()
     start_page: StartPage | None = None
@@ -334,16 +337,23 @@ def _fields(value: tuple[LibraryFieldId, ...] | None) -> list[LibraryFieldId] | 
     return None if value is None else list(value)
 
 
+def _views_document(views: LibraryViewOptions) -> dict[str, object]:
+    return {
+        "table": {"columns": _fields(views.table_columns)},
+        "list": {"facts": _fields(views.list_facts)},
+        "poster": {"facts": _fields(views.poster_facts), "size": views.poster_size},
+    }
+
+
 def _document(preferences: InterfacePreferences) -> dict[str, object]:
-    views = preferences.library_views
     return {
         "version": PREFERENCES_VERSION,
         "library": {
             "default_layout": preferences.library_layout,
-            "views": {
-                "table": {"columns": _fields(views.table_columns)},
-                "list": {"facts": _fields(views.list_facts)},
-                "poster": {"facts": _fields(views.poster_facts), "size": views.poster_size},
+            "views": _views_document(preferences.library_views),
+            "views_by_kind": {
+                kind: _views_document(kind_views)
+                for kind, kind_views in preferences.library_views_by_kind.items()
             },
         },
         "notices": {"muted": list(preferences.muted_notices)},
@@ -495,6 +505,32 @@ def _field(document: object, key: str) -> object:
     return cast("dict[str, object]", document).get(key) if isinstance(document, dict) else None
 
 
+def _library_view_options(stored: object) -> LibraryViewOptions:
+    poster = _field(stored, "poster")
+    return LibraryViewOptions(
+        table_columns=_field_ids(_field(_field(stored, "table"), "columns")),
+        list_facts=_field_ids(_field(_field(stored, "list"), "facts")),
+        poster_facts=_field_ids(_field(poster, "facts")),
+        poster_size=_poster_size(_field(poster, "size")),
+    )
+
+
+def _library_views_by_kind(stored: object) -> dict[HostWord, LibraryViewOptions]:
+    if not isinstance(stored, dict):
+        return {}
+    return {
+        kind: _library_view_options(views)
+        for kind, views in islice(
+            (
+                (kind, views)
+                for kind, views in cast("dict[str, object]", stored).items()
+                if _HOST_WORD.match(kind) and isinstance(views, dict)
+            ),
+            MAX_ADD_KINDS,
+        )
+    }
+
+
 def _parsed(text: str | None) -> InterfacePreferences:
     if text is None:
         return InterfacePreferences()
@@ -505,16 +541,10 @@ def _parsed(text: str | None) -> InterfacePreferences:
     if _field(document, "version") != PREFERENCES_VERSION:
         return InterfacePreferences()
     library = _field(document, "library")
-    views = _field(library, "views")
-    poster = _field(views, "poster")
     return InterfacePreferences(
         library_layout=_layout(_field(library, "default_layout")),
-        library_views=LibraryViewOptions(
-            table_columns=_field_ids(_field(_field(views, "table"), "columns")),
-            list_facts=_field_ids(_field(_field(views, "list"), "facts")),
-            poster_facts=_field_ids(_field(poster, "facts")),
-            poster_size=_poster_size(_field(poster, "size")),
-        ),
+        library_views=_library_view_options(_field(library, "views")),
+        library_views_by_kind=_library_views_by_kind(_field(library, "views_by_kind")),
         muted_notices=_muted(_field(_field(document, "notices"), "muted")),
         pages=_pages(_field(document, "pages")),
         start_page=cast(
