@@ -84,6 +84,11 @@ def test_the_host_lists_the_media_kinds_a_format_can_judge(client: TestClient) -
             "enabled": True,
             "optional": False,
             "cover_aspect": "poster",
+            "default_library_views": {
+                "table_columns": ["year", "items", "files", "missing", "monitored"],
+                "list_facts": ["files", "missing"],
+                "poster_facts": [],
+            },
         },
         {
             "id": "tv",
@@ -93,6 +98,11 @@ def test_the_host_lists_the_media_kinds_a_format_can_judge(client: TestClient) -
             "enabled": True,
             "optional": False,
             "cover_aspect": "poster",
+            "default_library_views": {
+                "table_columns": ["year", "items", "files", "missing", "monitored"],
+                "list_facts": ["files", "missing"],
+                "poster_facts": [],
+            },
         },
         {
             "id": "audiobook",
@@ -102,6 +112,11 @@ def test_the_host_lists_the_media_kinds_a_format_can_judge(client: TestClient) -
             "enabled": False,
             "optional": True,
             "cover_aspect": "square",
+            "default_library_views": {
+                "table_columns": ["author", "narrator", "runtime", "year", "files", "monitored"],
+                "list_facts": ["author", "narrator", "runtime", "files", "missing"],
+                "poster_facts": ["author", "narrator", "runtime"],
+            },
         },
     ]
 

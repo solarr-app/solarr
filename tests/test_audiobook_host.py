@@ -743,6 +743,11 @@ def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path)
                 "enabled": True,
                 "optional": False,
                 "cover_aspect": "poster",
+                "default_library_views": {
+                    "table_columns": ["year", "items", "files", "missing", "monitored"],
+                    "list_facts": ["files", "missing"],
+                    "poster_facts": [],
+                },
             },
             {
                 "id": "tv",
@@ -752,6 +757,11 @@ def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path)
                 "enabled": True,
                 "optional": False,
                 "cover_aspect": "poster",
+                "default_library_views": {
+                    "table_columns": ["year", "items", "files", "missing", "monitored"],
+                    "list_facts": ["files", "missing"],
+                    "poster_facts": [],
+                },
             },
             {
                 "id": "audiobook",
@@ -761,6 +771,18 @@ def test_media_kinds_and_metadata_search_expose_audiobook_fields(tmp_path: Path)
                 "enabled": True,
                 "optional": True,
                 "cover_aspect": "square",
+                "default_library_views": {
+                    "table_columns": [
+                        "author",
+                        "narrator",
+                        "runtime",
+                        "year",
+                        "files",
+                        "monitored",
+                    ],
+                    "list_facts": ["author", "narrator", "runtime", "files", "missing"],
+                    "poster_facts": ["author", "narrator", "runtime"],
+                },
             },
         ]
 

@@ -110,6 +110,9 @@ LibraryFieldId = Literal[
     "rating",
     "path",
     "added",
+    "author",
+    "narrator",
+    "runtime",
 ]
 LIBRARY_FIELD_IDS: tuple[LibraryFieldId, ...] = get_args(LibraryFieldId)
 

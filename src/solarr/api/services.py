@@ -71,6 +71,7 @@ from solarr.library.media_analysis import MediaAnalysisService, MediaAnalysisSet
 from solarr.library.media_server_updates import MediaServerUpdates
 from solarr.library.media_types import (
     REQUEST_DEFAULTS,
+    DefaultLibraryViews,
     HostMediaModule,
     MediaTypeDescriptor,
     MediaTypeRegistry,
@@ -423,6 +424,11 @@ def _build_media_types(
                 label="Audiobooks",
                 default_source="audible",
                 cover_aspect="square",
+                default_library_views=DefaultLibraryViews(
+                    table_columns=("author", "narrator", "runtime", "year", "files", "monitored"),
+                    list_facts=("author", "narrator", "runtime", "files", "missing"),
+                    poster_facts=("author", "narrator", "runtime"),
+                ),
             ),
         )
     )

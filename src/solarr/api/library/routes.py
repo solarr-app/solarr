@@ -302,6 +302,7 @@ def build_router() -> APIRouter:
 
     def media_kind_payload(host: Runtime, owner: str) -> dict[str, object]:
         descriptor = host.media_types.get(owner)
+        views = descriptor.default_library_views
         return {
             "id": owner,
             "presentation_kind": descriptor.presentation_kind,
@@ -310,6 +311,11 @@ def build_router() -> APIRouter:
             "enabled": host.media_types.enabled(owner),
             "optional": descriptor.optional,
             "cover_aspect": descriptor.cover_aspect,
+            "default_library_views": {
+                "table_columns": list(views.table_columns),
+                "list_facts": list(views.list_facts),
+                "poster_facts": list(views.poster_facts),
+            },
         }
 
     @router.get(

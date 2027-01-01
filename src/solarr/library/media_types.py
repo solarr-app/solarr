@@ -30,6 +30,7 @@ __all__ = [
     "OPTIONAL_OWNERS",
     "REQUEST_DEFAULTS",
     "CoverAspect",
+    "DefaultLibraryViews",
     "HostMediaModule",
     "MediaTypeDescriptor",
     "MediaTypeRegistry",
@@ -39,6 +40,16 @@ __all__ = [
 ]
 
 CoverAspect = Literal["poster", "square"]
+
+
+@dataclass(frozen=True, slots=True)
+class DefaultLibraryViews:
+    """Default Library layout fields for one media kind."""
+
+    table_columns: tuple[str, ...] = ("year", "items", "files", "missing", "monitored")
+    list_facts: tuple[str, ...] = ("files", "missing")
+    poster_facts: tuple[str, ...] = ()
+
 
 #: The built-in media owners this host composes. Offline commands that never
 #: instantiate a full host registry read the same tuple.
@@ -120,6 +131,8 @@ class MediaTypeDescriptor:
     request_variants: tuple[str, ...] = ()
     #: How cover art for this kind should be framed in the UI.
     cover_aspect: CoverAspect = "poster"
+    #: Default Library layout fields when browsing this kind.
+    default_library_views: DefaultLibraryViews = DefaultLibraryViews()
 
 
 class MediaTypeRegistry:

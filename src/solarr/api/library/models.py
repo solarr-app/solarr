@@ -195,6 +195,12 @@ class LibraryRowResponse(BaseModel):
     last_aired: str | None
     #: The provider's first rating (0–10); null when nobody rated the title.
     rating: float | None
+    #: An audiobook's author, or null where none is stated.
+    author: str | None
+    #: An audiobook's narrator, or null where none is stated.
+    narrator: str | None
+    #: Total duration in minutes; null when unknown.
+    runtime_minutes: int | None
 
 
 class LibraryFieldResponse(BaseModel):
@@ -202,10 +208,12 @@ class LibraryFieldResponse(BaseModel):
 
     ``id`` names the field in ``sort`` and in saved view options; ``format``
     says how its value is written (``text``, ``year``, ``kind``, ``count``,
-    ``flag``, ``bytes``, ``date``, ``instant``, ``rating``, ``path``). A field
-    is offered as a sort only when ``sortable``: the host then orders the whole
-    library by it before paging. ``descending_first`` is the direction a fresh
-    sort on the field starts from.
+    ``flag``, ``bytes``, ``date``, ``instant``, ``rating``, ``path``,
+    ``duration``). A field is offered as a sort only when ``sortable``: the
+    host then orders the whole library by it before paging.
+    ``descending_first`` is the direction a fresh sort on the field starts
+    from. ``media_kinds`` lists the presentation kinds the field applies to, or
+    null when it applies to all kinds.
     """
 
     id: str
@@ -213,6 +221,7 @@ class LibraryFieldResponse(BaseModel):
     sortable: bool
     filterable: bool
     descending_first: bool
+    media_kinds: list[str] | None
 
 
 class TargetRowResponse(BaseModel):
@@ -302,6 +311,14 @@ class AddedTargetResponse(BaseModel):
     created: bool
 
 
+class DefaultLibraryViewsResponse(BaseModel):
+    """Default Library layout fields for one media kind."""
+
+    table_columns: list[str]
+    list_facts: list[str]
+    poster_facts: list[str]
+
+
 class MediaKindResponse(BaseModel):
     """One media kind the host runs: the owner its titles are filed under."""
 
@@ -315,6 +332,8 @@ class MediaKindResponse(BaseModel):
     optional: bool
     #: How cover art for this kind should be framed in the UI.
     cover_aspect: CoverAspect
+    #: Default Library layout fields when browsing this kind.
+    default_library_views: DefaultLibraryViewsResponse
 
 
 class BulkEditOutcomeResponse(BaseModel):

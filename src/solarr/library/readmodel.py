@@ -209,6 +209,9 @@ class LibraryReadModel:
                         release=row.release,
                         aired=row.aired,
                         rating=row.rating,
+                        author=row.author,
+                        narrator=row.narrator,
+                        runtime_minutes=row.runtime_minutes,
                     )
                     for row in answer_page.items
                 ),
@@ -390,6 +393,9 @@ class LibraryReadModel:
                     release=None if facts is None else facts.upcoming,
                     aired=None if facts is None else facts.latest,
                     rating=first_rating(summary),
+                    author="" if facts is None else facts.author,
+                    narrator="" if facts is None else facts.narrator,
+                    runtime_minutes=None if facts is None else facts.runtime_minutes,
                 )
             )
         return tuple(entries)
