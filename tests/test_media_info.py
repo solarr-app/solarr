@@ -9,6 +9,7 @@ reads ffprobe's streams, ``GetHdrFormat`` names the HDR format, and
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import subprocess
@@ -35,6 +36,7 @@ from solarr.media import LibraryTarget
 from solarr.media.info import (
     FFPROBE_ENVIRONMENT,
     MEDIA_INFO_REVISION,
+    PROBE_TIMEOUT,
     AudioTrack,
     FfprobeReader,
     MediaFacts,
@@ -1359,3 +1361,273 @@ def test_ffprobe_reads_real_m4b_with_itunes_freeform_asin_atom_and_chapters(
     assert facts.audio
     assert facts.chapters >= 1
     assert dict(facts.tags)["asin"] == "B002V02KPU"
+
+
+def test_silent_ffprobe_failure_retries_with_warning_verbosity_to_capture_reason(
+    tmp_path: Path,
+) -> None:
+    """FFmpeg builds that log codec failures only at warning level still surface why."""
+
+    book = tmp_path / "book.m4b"
+    book.write_bytes(b"xhe-aac")
+    calls_log = tmp_path / "calls.log"
+    executable = tmp_path / "ffprobe"
+    executable.write_text(
+        f"#!{sys.executable}\n"
+        "import pathlib, sys\n"
+        f"log = pathlib.Path({str(calls_log)!r})\n"
+        "verbosity = sys.argv[sys.argv.index('-v') + 1] if '-v' in sys.argv else ''\n"
+        "with log.open('a', encoding='utf-8') as f:\n"
+        "    f.write(verbosity + '\\n')\n"
+        "if verbosity == 'warning':\n"
+        "    sys.stderr.write(\n"
+        "        '[aac @ 0x1] Audio object type 42 is not implemented.\\n'\n"
+        "        '[mov,mp4,m4a @ 0x2] Failed to open codec in avformat_find_stream_info\\n'\n"
+        "    )\n"
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    executable.chmod(0o755)
+
+    with pytest.raises(ValueError) as raised:
+        FfprobeReader(str(executable)).read(book)
+
+    assert type(raised.value) is ValueError
+    assert "Audio object type 42 is not implemented" in str(raised.value)
+    assert "Failed to open codec in avformat_find_stream_info" in str(raised.value)
+    assert calls_log.read_text(encoding="utf-8").splitlines() == ["error", "warning"]
+
+
+def test_ffprobe_with_error_stderr_does_not_retry_at_warning_verbosity(tmp_path: Path) -> None:
+    book = tmp_path / "book.m4b"
+    book.write_bytes(b"data")
+    calls_log = tmp_path / "calls.log"
+    executable = tmp_path / "ffprobe"
+    executable.write_text(
+        f"#!{sys.executable}\n"
+        "import pathlib, sys\n"
+        f"log = pathlib.Path({str(calls_log)!r})\n"
+        "verbosity = sys.argv[sys.argv.index('-v') + 1] if '-v' in sys.argv else ''\n"
+        "with log.open('a', encoding='utf-8') as f:\n"
+        "    f.write(verbosity + '\\n')\n"
+        "sys.stderr.write('book.m4b: Permission denied\\n')\n"
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    executable.chmod(0o755)
+
+    with pytest.raises(ValueError, match="Permission denied"):
+        FfprobeReader(str(executable)).read(book)
+
+    assert calls_log.read_text(encoding="utf-8").splitlines() == ["error"]
+
+
+def test_read_source_backs_off_repeated_failures_until_file_or_ffprobe_changes(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    book = tmp_path / "book.m4b"
+    book.write_bytes(b"xhe-aac")
+    probe_bin = tmp_path / "ffprobe"
+    probe_bin.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    probe_bin.chmod(0o755)
+    probe_path = [str(probe_bin)]
+    now = [datetime(2026, 10, 25, tzinfo=UTC)]
+
+    class _FailingReader:
+        def __init__(self) -> None:
+            self.calls: list[Path] = []
+            self.error: Exception | None = ValueError("Audio object type 42 is not implemented")
+
+        def read(self, path: Path, *, timeout: float | None = None) -> MediaFacts:
+            del timeout
+            self.calls.append(path)
+            if self.error is not None:
+                raise self.error
+            return MediaFacts("mp4", 60.0, None)
+
+    reader = _FailingReader()
+    database = tmp_path / "library.db"
+    migrate(database)
+    store = MediaInfoStore(create_library_engine(database))
+    service = MediaAnalysisService(
+        store,
+        list,
+        lambda _target, _items: (),
+        MediaAnalysisSettings(_Settings()),
+        ffprobe=lambda: probe_path[0],
+        reader=lambda _ffprobe: reader,
+        clock=lambda: now[0],
+    )
+
+    with caplog.at_level(logging.WARNING):
+        # First failure probes once and logs a warning.
+        assert service.read_source(book) is None
+        assert len(reader.calls) == 1
+        warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+        assert len(warnings) == 1
+        assert "Audio object type 42 is not implemented" in warnings[0].getMessage()
+
+        # Repeating every minute while unchanged skips probing and warning.
+        for _ in range(4):
+            now[0] += timedelta(minutes=1)
+            assert service.read_source(book) is None
+        assert len(reader.calls) == 1
+        assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
+
+        # Once the initial backoff expires, it probes again; an identical
+        # failure backs off longer without spamming warnings.
+        now[0] += timedelta(minutes=2)
+        assert service.read_source(book) is None
+        assert len(reader.calls) == 2
+        assert len([r for r in caplog.records if r.levelno == logging.WARNING]) == 1
+
+        # Still backed off 10 minutes later (delay grew past the initial 5 minutes).
+        now[0] += timedelta(minutes=10)
+        assert service.read_source(book) is None
+        assert len(reader.calls) == 2
+
+        # Replacing the file invalidates the backoff immediately.
+        book.write_bytes(b"replaced-file-bytes")
+        os.utime(book, ns=(2_000_000_000, 2_000_000_000))
+        assert service.read_source(book) is None
+        assert len(reader.calls) == 3
+
+        # Upgrading ffprobe in place (new binary size/mtime) invalidates immediately.
+        probe_bin.write_text("#!/bin/sh\n# ffmpeg 7.1\nexit 0\n", encoding="utf-8")
+        os.utime(probe_bin, ns=(3_000_000_000, 3_000_000_000))
+        reader.error = None
+        recovered = service.read_source(book)
+        assert recovered == MediaFacts("mp4", 60.0, None)
+        assert len(reader.calls) == 4
+
+
+def test_read_source_short_timeout_failure_is_not_backed_off(tmp_path: Path) -> None:
+    book = tmp_path / "book.m4b"
+    book.write_bytes(b"audio")
+    now = [datetime(2026, 10, 25, tzinfo=UTC)]
+    attempts = 0
+
+    class _TimeoutOnceReader:
+        def read(self, path: Path, *, timeout: float | None = None) -> MediaFacts:
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise subprocess.TimeoutExpired(["ffprobe", str(path)], timeout or 0.5)
+            return MediaFacts("mp4", 60.0, None)
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    store = MediaInfoStore(create_library_engine(database))
+    service = MediaAnalysisService(
+        store,
+        list,
+        lambda _target, _items: (),
+        MediaAnalysisSettings(_Settings()),
+        ffprobe=lambda: "ffprobe",
+        reader=lambda _ffprobe: _TimeoutOnceReader(),
+        clock=lambda: now[0],
+    )
+
+    assert service.read_source(book, timeout=0.5) is None
+    assert service.read_source(book, timeout=300.0) == MediaFacts("mp4", 60.0, None)
+    assert attempts == 2
+
+
+def test_read_source_full_timeout_backs_off_and_ctime_change_invalidates(tmp_path: Path) -> None:
+    book = tmp_path / "book.m4b"
+    book.write_bytes(b"same-size")
+    original_mtime = book.stat().st_mtime_ns
+    now = [datetime(2026, 10, 25, tzinfo=UTC)]
+    attempts = 0
+
+    class _AlwaysTimeoutReader:
+        def read(self, path: Path, *, timeout: float | None = None) -> MediaFacts:
+            nonlocal attempts
+            attempts += 1
+            raise subprocess.TimeoutExpired(["ffprobe", str(path)], timeout or PROBE_TIMEOUT)
+
+    database = tmp_path / "library.db"
+    migrate(database)
+    store = MediaInfoStore(create_library_engine(database))
+    service = MediaAnalysisService(
+        store,
+        list,
+        lambda _target, _items: (),
+        MediaAnalysisSettings(_Settings()),
+        ffprobe=lambda: "ffprobe",
+        reader=lambda _ffprobe: _AlwaysTimeoutReader(),
+        clock=lambda: now[0],
+    )
+
+    assert service.read_source(book, timeout=PROBE_TIMEOUT) is None
+    assert service.read_source(book, timeout=PROBE_TIMEOUT) is None
+    assert attempts == 1
+
+    # Same-size replacement with restored mtime still updates ctime and retries immediately.
+    replacement = tmp_path / "book.m4b.new"
+    replacement.write_bytes(b"SAME-SIZE")
+    os.utime(replacement, ns=(original_mtime, original_mtime))
+    replacement.replace(book)
+    assert service.read_source(book, timeout=PROBE_TIMEOUT) is None
+    assert attempts == 2
+
+
+@pytest.mark.parametrize(
+    ("lines", "expected_kind"),
+    [
+        (
+            [
+                "book.m4b: Invalid data found when processing input",
+                "book.m4b: Permission denied",
+                "book.m4b: Invalid data found when processing input",
+            ],
+            UnreadableVideo,
+        ),
+        (
+            [
+                "book.m4b: Permission denied",
+                "book.m4b: Invalid data found when processing input",
+                "book.m4b: Permission denied",
+            ],
+            ValueError,
+        ),
+    ],
+)
+def test_ffprobe_stderr_classification_uses_original_final_line(
+    tmp_path: Path, lines: list[str], expected_kind: type[Exception]
+) -> None:
+    book = tmp_path / "book.m4b"
+    book.write_bytes(b"data")
+    executable = tmp_path / "ffprobe"
+    payload = "\n".join(lines) + "\n"
+    executable.write_text(
+        f"#!{sys.executable}\nimport sys\nsys.stderr.write({payload!r})\nsys.exit(1)\n",
+        encoding="utf-8",
+    )
+    executable.chmod(0o755)
+
+    with pytest.raises(ValueError) as raised:
+        FfprobeReader(str(executable)).read(book)
+
+    assert type(raised.value) is expected_kind
+
+
+def test_warning_retry_never_promotes_to_unreadable_video(tmp_path: Path) -> None:
+    book = tmp_path / "book.m4b"
+    book.write_bytes(b"data")
+    executable = tmp_path / "ffprobe"
+    executable.write_text(
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        "verbosity = sys.argv[sys.argv.index('-v') + 1] if '-v' in sys.argv else ''\n"
+        "if verbosity == 'warning':\n"
+        "    sys.stderr.write('book.m4b: Invalid data found when processing input\\n')\n"
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    executable.chmod(0o755)
+
+    with pytest.raises(ValueError, match="Invalid data found when processing input") as raised:
+        FfprobeReader(str(executable)).read(book)
+
+    assert type(raised.value) is ValueError
