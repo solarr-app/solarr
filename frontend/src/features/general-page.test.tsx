@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
@@ -224,7 +225,7 @@ test('each optional kind has a switch, saved on request', async () => {
   const audiobooks = await screen.findByRole('checkbox', { name: 'Audiobooks (beta)' })
   expect(audiobooks).not.toBeChecked()
   expect(audiobooks).toHaveAccessibleDescription(HINT)
-  // Only what can be switched off has a switch: Audiobooks (beta) and Requests (beta).
+  // Only what can be switched off has a switch: Audiobooks (beta) and Household requests.
   expect(screen.getAllByRole('checkbox')).toHaveLength(2)
   const save = screen.getByRole('button', { name: 'Save' })
   expect(save).toBeDisabled()
@@ -384,7 +385,7 @@ test('Requests defaults show folder and domain-filtered profile per enabled type
   const user = userEvent.setup()
   const { container } = renderGeneral()
 
-  const region = await screen.findByRole('region', { name: 'Requests' })
+  const region = await screen.findByRole('region', { name: 'Default add destinations' })
   const movieFolder = await within(region).findByRole('button', {
     name: /Root folder for Movies/i,
   })
@@ -455,7 +456,7 @@ test('Requests defaults treat a deleted folder or profile as unset and omit disa
   })
   renderGeneral()
 
-  const region = await screen.findByRole('region', { name: 'Requests' })
+  const region = await screen.findByRole('region', { name: 'Default add destinations' })
   expect(
     await within(region).findByRole('button', { name: /Root folder for Movies/i }),
   ).toHaveTextContent('Not set')
@@ -498,7 +499,7 @@ test('when a later media type fails to save, the message names it and keeps its 
   })
   const user = userEvent.setup()
   renderGeneral()
-  const region = await screen.findByRole('region', { name: 'Requests' })
+  const region = await screen.findByRole('region', { name: 'Default add destinations' })
   for (const kind of ['Movies', 'TV']) {
     await user.click(
       await within(region).findByRole('button', { name: new RegExp(`Root folder for ${kind}`) }),
@@ -545,7 +546,7 @@ test('anime has a pair of its own under TV that saves, clears and falls back to 
   const user = userEvent.setup()
   const { container } = renderGeneral()
 
-  const region = await screen.findByRole('region', { name: 'Requests' })
+  const region = await screen.findByRole('region', { name: 'Default add destinations' })
   const group = await within(region).findByRole('group', { name: 'Anime (optional)' })
   const folder = within(group).getByRole('button', { name: /Root folder for anime/ })
   const profile = within(group).getByRole('button', { name: /Quality profile for anime/ })
@@ -608,7 +609,7 @@ test('when TV saves and anime fails, the anime choice stays and the message name
   })
   const user = userEvent.setup()
   renderGeneral()
-  const region = await screen.findByRole('region', { name: 'Requests' })
+  const region = await screen.findByRole('region', { name: 'Default add destinations' })
   const folders = [/Root folder for TV/, /Root folder for anime/] as const
   for (const [index, name] of folders.entries()) {
     await user.click(await within(region).findByRole('button', { name }))
@@ -627,10 +628,11 @@ test('when TV saves and anime fails, the anime choice stays and the message name
 })
 
 const REQUESTS_HINT =
-  'Let others at home ask for titles through a Requester account. Turning this off hides it and deletes nothing.'
+  'Controls Requester accounts, automatic external Requester sign-in, and weekly limits. Linked external Editors and Viewers keep signing in; Admins, Editors, and Viewers can always use Discover.'
 
-test('requests switch sits below Audiobooks (beta) and toggles the Requests panel without a reload', async () => {
+test('Household requests switch sits below Audiobooks (beta) and Default add destinations stay visible and cached when off', async () => {
   let enabled = false
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const requests = stubHost({
     'GET /api/v1/media-kinds': () => Response.json(mediaKindsWithoutAudiobooks),
     'GET /api/v1/quality-profiles': () => Response.json(qualityProfiles),
@@ -639,9 +641,9 @@ test('requests switch sits below Audiobooks (beta) and toggles the Requests pane
         {
           kind: 'movie',
           new_requester: { allowed: true, weekly_limit: 5 },
-          profile_key: null,
-          root_folder_key: null,
-          set_up: false,
+          profile_key: 'hd-1080p',
+          root_folder_key: '/media/movies',
+          set_up: true,
           variants: [],
         },
       ]),
@@ -651,6 +653,7 @@ test('requests switch sits below Audiobooks (beta) and toggles the Requests pane
       Response.json({
         authenticated: true,
         permissions: [
+          'discover.browse',
           'library.manage',
           'library.read',
           'requests.view',
@@ -660,6 +663,7 @@ test('requests switch sits below Audiobooks (beta) and toggles the Requests pane
         preferences: null,
         principal: 'user',
         requests_enabled: enabled,
+        setup_complete: true,
         setup_required: false,
         shows_requests: false,
         user: { id: 1, role: 'admin', username: 'admin' },
@@ -672,17 +676,26 @@ test('requests switch sits below Audiobooks (beta) and toggles the Requests pane
     },
   })
   const user = userEvent.setup()
-  const { container } = renderGeneral()
+  const { container } = renderApp(<GeneralPage />, {
+    initialPath: '/settings/general',
+    queryClient,
+    session: sessionFor('admin', 'ada'),
+  })
 
   const audiobooks = await screen.findByRole('checkbox', { name: 'Audiobooks (beta)' })
-  const toggle = await screen.findByRole('checkbox', { name: 'Requests (beta)' })
+  const toggle = await screen.findByRole('checkbox', { name: 'Household requests' })
   expect(audiobooks.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(toggle).not.toBeChecked()
   expect(toggle).toHaveAccessibleDescription(REQUESTS_HINT)
-  expect(screen.queryByRole('region', { name: 'Requests' })).not.toBeInTheDocument()
+
+  // Default add destinations are visible even when Household requests is switched off.
+  const defaultsRegion = await screen.findByRole('region', { name: 'Default add destinations' })
+  expect(
+    await within(defaultsRegion).findByRole('button', { name: /Root folder for Movies/i }),
+  ).toHaveTextContent('/media/movies')
   expect(
     requests.filter((request) => new URL(request.url).pathname === '/api/v1/requests/defaults'),
-  ).toHaveLength(0)
+  ).toHaveLength(1)
   await expectNoAccessibilityViolations(container)
 
   await user.click(toggle)
@@ -690,8 +703,7 @@ test('requests switch sits below Audiobooks (beta) and toggles the Requests pane
 
   expect(await screen.findByText('Setting saved.')).toBeInTheDocument()
   expect(toggle).toBeChecked()
-  // The Requests defaults panel appears without a reload.
-  expect(await screen.findByRole('region', { name: 'Requests' })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Default add destinations' })).toBeInTheDocument()
   const writes = requests.filter(
     (request) =>
       request.method === 'PUT' && new URL(request.url).pathname === '/api/v1/requests/enabled',
@@ -699,15 +711,20 @@ test('requests switch sits below Audiobooks (beta) and toggles the Requests pane
   expect(writes).toHaveLength(1)
   expect(await writes[0]?.json()).toEqual({ enabled: true })
 
-  // Switching back off hides the panel again.
+  // Switching back off keeps the panel visible and preserves the cached defaults.
   await user.click(toggle)
   await user.click(screen.getByRole('button', { name: 'Save' }))
-  await waitFor(() =>
-    expect(screen.queryByRole('region', { name: 'Requests' })).not.toBeInTheDocument(),
-  )
+  await waitFor(() => expect(toggle).not.toBeChecked())
+  expect(screen.getByRole('region', { name: 'Default add destinations' })).toBeInTheDocument()
+  expect(
+    within(screen.getByRole('region', { name: 'Default add destinations' })).getByRole('button', {
+      name: /Root folder for Movies/i,
+    }),
+  ).toHaveTextContent('/media/movies')
+  expect(queryClient.getQueryData(['requests', 'defaults'])).toBeDefined()
 })
 
-test('shows a Jellyfin auto-sign-in notice when Requests is checked or enabled with auto-create on', async () => {
+test('shows a Jellyfin auto-sign-in notice when Household requests is checked or enabled with auto-create on', async () => {
   let autoCreate = true
   stubHost({
     'GET /api/v1/media-kinds': () => Response.json(mediaKinds),
@@ -729,7 +746,7 @@ test('shows a Jellyfin auto-sign-in notice when Requests is checked or enabled w
   const user = userEvent.setup()
   renderGeneral()
 
-  const toggle = await screen.findByRole('checkbox', { name: 'Requests (beta)' })
+  const toggle = await screen.findByRole('checkbox', { name: 'Household requests' })
   expect(
     screen.queryByText(/Jellyfin users can sign in automatically as Requesters/),
   ).not.toBeInTheDocument()
@@ -767,7 +784,7 @@ test('hides the Jellyfin notice when auto-create is disabled or no server is con
   })
   renderGeneral()
 
-  await screen.findByRole('checkbox', { name: 'Requests (beta)' })
+  await screen.findByRole('checkbox', { name: 'Household requests' })
   expect(
     screen.queryByText(/users can sign in automatically as Requesters/),
   ).not.toBeInTheDocument()

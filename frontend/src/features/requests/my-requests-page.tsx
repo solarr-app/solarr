@@ -11,6 +11,7 @@ import { narrowDataQuery, useMediaQuery, wideLayoutQuery } from '../../design/us
 import { useTranslate } from '../../i18n/i18n-context'
 import { discoveryFeeds } from '../../routing/state'
 import { useStatePageTitle } from '../../shell/page-title'
+import { usePermission } from '../../shell/permissions'
 import { Button, EmptyState, ErrorState, PendingSkeleton, RadioGroup } from '../../ui'
 import { ReadState } from '../read-state'
 import { CandidateGrid, type CandidateChoice, isAvailable, posterGridClass } from './candidate-grid'
@@ -69,6 +70,7 @@ export function MyRequestsPage() {
 
 function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[] }>) {
   const t = useTranslate()
+  const isBrowseOperator = usePermission('discover.browse')
   const view = useRequestsView(allowed)
   const isNarrow = useMediaQuery(narrowDataQuery)
   const isWide = useMediaQuery(wideLayoutQuery)
@@ -93,7 +95,7 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   const [trailer, setTrailer] = useState<string | null>(null)
 
   const activeEntry = allowed.find((entry) => entry.kind === view.kind)
-  const canBrowse = activeEntry?.setUp === true
+  const canBrowse = isBrowseOperator || activeEntry?.setUp === true
   const isSearching = view.query !== ''
 
   // Shares cache with DiscoveryFeedList so search-only kinds hide feed pills without extra requests.

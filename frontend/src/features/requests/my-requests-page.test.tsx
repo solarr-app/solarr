@@ -168,13 +168,17 @@ function Address() {
 }
 const address = () => decodeURIComponent(screen.getByTestId('address').textContent ?? '')
 
-function open(initialPath = '/requests', role: 'admin' | 'requester' = 'requester') {
+function open(
+  initialPath = '/requests',
+  role: 'admin' | 'editor' | 'viewer' | 'requester' = 'requester',
+  overrides: Partial<ReturnType<typeof sessionFor>> = {},
+) {
   return renderApp(
     <>
       <MyRequestsPage />
       <Address />
     </>,
-    { initialPath, session: sessionFor(role) },
+    { initialPath, session: { ...sessionFor(role), ...overrides } },
   )
 }
 
@@ -1227,4 +1231,74 @@ test('an audiobook request row renders a square cover without requesting media-k
   const poster = within(list).getByRole('listitem').querySelector('[data-poster]')
   expect(poster?.className).toContain('aspect-square')
   expect(host.calls.some((call) => call.includes('/api/v1/media-kinds'))).toBe(false)
+})
+
+test.each(['admin', 'editor', 'viewer'] as const)(
+  '%s browses Discover feeds and search when defaults are unset and requests are off',
+  async (role) => {
+    const host = stubHost({
+      discover: () => feedPage([candidate('Arrival')]),
+      remaining: () => [
+        {
+          ...movies,
+          can_request: role !== 'viewer',
+          left: null,
+          set_up: false,
+          weekly_limit: null,
+        },
+        {
+          ...series,
+          can_request: role !== 'viewer',
+          left: null,
+          set_up: false,
+          weekly_limit: null,
+        },
+      ],
+      search: () => [candidate('Dune')],
+    })
+    open('/discover?kind=movie', role, { requestsEnabled: false })
+
+    expect(cardTitles(await grid())).toEqual(['Arrival'])
+    expect(
+      screen.queryByText('Movie requests are not set up yet. Ask your admin.'),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByTestId('requests-quota')).not.toBeInTheDocument()
+
+    const searchbox = screen.getByRole('searchbox')
+    await userEvent.type(searchbox, 'Dune{Enter}')
+    expect(cardTitles(await screen.findByTestId('request-search-results'))).toEqual(['Dune'])
+    expect(
+      host.calls.some((call) => call.includes('/api/v1/requests/search?kind=movie&term=Dune')),
+    ).toBe(true)
+    expect(
+      host.calls.filter(
+        (call) => call.includes('/requests/mine') || call === 'GET /api/v1/requests',
+      ),
+    ).toEqual([])
+  },
+)
+
+test('empty or failed remaining read for Viewer triggers zero /mine or /requests fetches', async () => {
+  const emptyHost = stubHost({ remaining: () => [] })
+  const first = open('/discover', 'viewer', { requestsEnabled: false })
+  expect(
+    await screen.findByText('Your admin has not switched on any requests for you.'),
+  ).toBeInTheDocument()
+  expect(
+    emptyHost.calls.filter(
+      (call) => call.includes('/requests/mine') || call === 'GET /api/v1/requests',
+    ),
+  ).toEqual([])
+  first.unmount()
+
+  const failedHost = stubHost({
+    remaining: () => Response.json({ detail: 'boom' }, { status: 500 }),
+  })
+  open('/discover', 'viewer', { requestsEnabled: false })
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(
+    failedHost.calls.filter(
+      (call) => call.includes('/requests/mine') || call === 'GET /api/v1/requests',
+    ),
+  ).toEqual([])
 })

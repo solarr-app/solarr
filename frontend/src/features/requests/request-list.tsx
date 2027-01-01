@@ -95,7 +95,7 @@ export function RequestList<TRow extends OwnRequest>({
                   <div className="flex shrink-0 items-center gap-1">
                     <RequestStatusLabel request={row} />
                     {isNarrow ? null : (
-                      <div className="relative z-[2] -my-1.5 -me-1.5">
+                      <div className="relative z-[2] -my-1.5 -me-1.5 empty:hidden">
                         <RemoveRequestAction
                           onError={setRemoveError}
                           onRemoved={() => {
@@ -137,7 +137,7 @@ export function RequestList<TRow extends OwnRequest>({
                 )}
               </div>
               {isNarrow ? (
-                <div className="relative z-[2] -mt-1 -me-1.5 shrink-0">
+                <div className="relative z-[2] -mt-1 -me-1.5 shrink-0 empty:hidden">
                   <RemoveRequestAction
                     asMenu
                     onError={setRemoveError}

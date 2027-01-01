@@ -3420,6 +3420,11 @@ msgstr "Connecting…"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.beta.hint"
+msgstr "Controls Requester accounts, automatic external Requester sign-in, and weekly limits. Linked external Editors and Viewers keep signing in; Admins, Editors, and Viewers can always use Discover."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "login.quickConnect.copied"
 msgstr "Copied"
 
@@ -3747,6 +3752,16 @@ msgstr "Days shown"
 #: src/i18n/message-manifest.ts
 msgid "system.logFiles.level.debug"
 msgstr "Debug"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaults.title"
+msgstr "Default add destinations"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaults.pending"
+msgstr "Default add destinations"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5175,6 +5190,11 @@ msgstr "Host status"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.beta.label"
+msgstr "Household requests"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "interface.dates.description"
 msgstr "How every page writes dates and times. Each option shows today in that style."
 
@@ -5787,11 +5807,6 @@ msgstr "left"
 #: src/i18n/message-manifest.ts
 msgid "requests.edition.length"
 msgstr "Length"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.beta.hint"
-msgstr "Let others at home ask for titles through a Requester account. Turning this off hides it and deletes nothing."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8915,11 +8930,6 @@ msgstr "Request audiobook"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.defaults.pending"
-msgstr "Request defaults"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "requests.defaults.save.subject"
 msgstr "Request defaults"
 
@@ -8990,11 +9000,6 @@ msgstr "Requests"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.defaults.title"
-msgstr "Requests"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "requests.all.title"
 msgstr "Requests"
 
@@ -9002,11 +9007,6 @@ msgstr "Requests"
 #: src/i18n/message-manifest.ts
 msgid "requests.all.pending"
 msgstr "Requests"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.beta.label"
-msgstr "Requests (beta)"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -9212,6 +9212,11 @@ msgstr "Role not changed for {username}"
 #: src/i18n/message-manifest.ts
 msgid "add.rootFolder"
 msgstr "Root folder"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.defaults.description"
+msgstr "Root folder and quality profile used for each enabled media type when adding from Discover or fulfilling requests. Both must be set before Requesters can ask for a media type."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -13087,11 +13092,6 @@ msgstr "Where content is filed. Removing one forgets the location; it never touc
 #: src/i18n/message-manifest.ts
 msgid "providers.kind.indexer.description"
 msgstr "Where releases are searched for, such as Newznab and Torznab indexers, and when they are read and searched automatically."
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
-msgid "requests.defaults.description"
-msgstr "Where requested titles are filed and which quality profile they get. Both must be set before anyone can request a media type."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

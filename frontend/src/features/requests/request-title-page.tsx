@@ -97,7 +97,7 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
             {t(discoverBackSearch?.query ? 'requests.title.backToResults' : 'requests.title.back')}
           </Link>
         )}
-        {data?.requestable && quota?.setUp ? (
+        {data?.requestable && quota?.setUp && quota.canRequest ? (
           <p className="text-body-sm tabular-nums text-fg-muted">{remainingLabel(t, quota)}</p>
         ) : null}
       </div>

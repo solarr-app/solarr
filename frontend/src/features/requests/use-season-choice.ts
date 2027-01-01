@@ -33,7 +33,8 @@ export function useSeasonChoice(title: RequestableTitle, request: TitleRequest):
   const open = (title.parts ?? []).filter(
     (part) => !requestedByPart.has(part.key) && !isCompleteHolding(part.holding),
   )
-  const canChoose = title.requestable && request.blocked === null && open.length > 0
+  const canChoose =
+    title.requestable && request.canSubmit && request.blocked === null && open.length > 0
   const chosen = canChoose ? open.filter((part) => picked.includes(part.key)) : []
   const due = chosen.length === 0 && canChoose && open.length === 1 ? open : chosen
   const clear = () => setPicked([])

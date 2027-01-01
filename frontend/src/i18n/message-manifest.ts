@@ -8485,12 +8485,12 @@ export const messageDescriptors = {
   }),
   'requests.beta.label': defineMessage({
     id: 'requests.beta.label',
-    message: 'Requests (beta)',
+    message: 'Household requests',
   }),
   'requests.beta.hint': defineMessage({
     id: 'requests.beta.hint',
     message:
-      'Let others at home ask for titles through a Requester account. Turning this off hides it and deletes nothing.',
+      'Controls Requester accounts, automatic external Requester sign-in, and weekly limits. Linked external Editors and Viewers keep signing in; Admins, Editors, and Viewers can always use Discover.',
   }),
   'requests.off': defineMessage({
     id: 'requests.off',
@@ -8498,16 +8498,16 @@ export const messageDescriptors = {
   }),
   'requests.defaults.title': defineMessage({
     id: 'requests.defaults.title',
-    message: 'Requests',
+    message: 'Default add destinations',
   }),
   'requests.defaults.description': defineMessage({
     id: 'requests.defaults.description',
     message:
-      'Where requested titles are filed and which quality profile they get. Both must be set before anyone can request a media type.',
+      'Root folder and quality profile used for each enabled media type when adding from Discover or fulfilling requests. Both must be set before Requesters can ask for a media type.',
   }),
   'requests.defaults.pending': defineMessage({
     id: 'requests.defaults.pending',
-    message: 'Request defaults',
+    message: 'Default add destinations',
   }),
   'requests.defaults.unset': defineMessage({
     id: 'requests.defaults.unset',

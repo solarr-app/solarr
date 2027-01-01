@@ -105,7 +105,11 @@ function wireSeries(parts: readonly unknown[], overrides: Readonly<Record<string
 /** A host with one title and a weekly limit; a request succeeds unless refused. */
 function stubHost(
   title: Readonly<Record<string, unknown>>,
-  { left = 3, refusal }: { left?: number; refusal?: Response } = {},
+  {
+    canRequest = true,
+    left = 3,
+    refusal,
+  }: { canRequest?: boolean; left?: number; refusal?: Response } = {},
 ) {
   const posted: unknown[] = []
   vi.stubGlobal(
@@ -113,7 +117,9 @@ function stubHost(
     vi.fn(async (request: Request) => {
       const { pathname } = new URL(request.url)
       if (pathname === '/api/v1/requests/remaining') {
-        return Response.json([{ kind: title['kind'], left, set_up: true, weekly_limit: 5 }])
+        return Response.json([
+          { can_request: canRequest, kind: title['kind'], left, set_up: true, weekly_limit: 5 },
+        ])
       }
       if (request.method === 'POST' && pathname === '/api/v1/requests') {
         posted.push(await request.clone().json())
@@ -630,4 +636,28 @@ test('mobile sheet closes automatically when a request succeeds, and stays open 
   await second.user.click(await within(secondSheet).findByRole('button', { name: 'Request movie' }))
   expect(await within(secondSheet).findByText(/This is over your weekly limit/)).toBeInTheDocument()
   expect(screen.getByRole('dialog')).toBeInTheDocument()
+})
+
+test('Viewer sees QuickInspect read-only with zero Request or Choose seasons actions', async () => {
+  stubHost(wireTitle(), { canRequest: false })
+  const user = userEvent.setup()
+  const movieView = renderApp(<Feed mode="drawer" />, { session: sessionFor('viewer') })
+  await user.click(await screen.findByRole('button', { name: /Arrival/ }))
+  const moviePanel = await screen.findByRole('dialog', { name: 'Arrival' })
+  expect(await within(moviePanel).findByText('Paramount')).toBeInTheDocument()
+  expect(within(moviePanel).queryByRole('button', { name: /^Request\b/i })).toBeNull()
+  expect(within(moviePanel).queryByText(/left this week|weekly limit/i)).toBeNull()
+  expect(
+    within(moviePanel).getByRole('link', { name: 'Full page & release dates' }),
+  ).toBeInTheDocument()
+  movieView.unmount()
+
+  stubHost(wireSeries([season(1), season(2)]), { canRequest: false })
+  renderApp(<Feed mode="drawer" shown={severance} />, { session: sessionFor('viewer') })
+  await user.click(await screen.findByRole('button', { name: /Severance/ }))
+  const seriesPanel = await screen.findByRole('dialog', { name: 'Severance' })
+  expect(await within(seriesPanel).findByRole('button', { name: 'Season 1' })).toBeInTheDocument()
+  expect(within(seriesPanel).queryByRole('link', { name: 'Choose seasons' })).toBeNull()
+  expect(within(seriesPanel).queryByRole('button', { name: /^Request\b/i })).toBeNull()
+  expect(within(seriesPanel).queryByText(/left this week|weekly limit/i)).toBeNull()
 })

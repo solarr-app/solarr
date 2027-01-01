@@ -47,7 +47,7 @@ export function GeneralPage() {
   return (
     <div className="grid gap-4">
       <OptionalFeatures requestsEnabled={requestsEnabled} />
-      {requestsEnabled.data === true ? <RequestDefaultsPanel /> : null}
+      <RequestDefaultsPanel />
       <Panel description={t('apiKey.description')} title={t('apiKey.title')}>
         <ReadState
           data={query.data}

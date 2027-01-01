@@ -3,6 +3,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 import type { DiscoveryFeed, RemainingRequests } from '../../api/reads'
 import { usePageViews, useRememberPage } from '../../routing/remembered'
 import type { DiscoverSearch } from '../../routing/state'
+import { usePermission } from '../../shell/permissions'
 
 export type RequestsView = {
   /** The address as it stands, for the way back from a title. */
@@ -65,12 +66,13 @@ export function useRequestsView(allowed: readonly RemainingRequests[]): Requests
   const navigate = useNavigate()
   const savedKinds = usePageViews().requests.kinds
   const remember = useRememberPage('requests')
+  const isBrowseOperator = usePermission('discover.browse')
 
   const allowedKinds = allowed.map((entry) => entry.kind)
   const kind = resolveActiveKind(asked.kind, savedKinds, allowed)
   const activeEntry = allowed.find((entry) => entry.kind === kind)
   const apiKinds: readonly string[] = kind.length > 0 ? [kind] : []
-  const scopeKey = activeEntry?.setUp === true ? kind : ''
+  const scopeKey = isBrowseOperator || activeEntry?.setUp === true ? kind : ''
 
   const show: RequestsView['show'] = (change, { replace = true, resetScroll = true } = {}) =>
     void navigate({
