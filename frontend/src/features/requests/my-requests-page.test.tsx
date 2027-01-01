@@ -1302,3 +1302,17 @@ test('empty or failed remaining read for Viewer triggers zero /mine or /requests
     ),
   ).toEqual([])
 })
+
+test('Viewer on configured /discover sees no weekly quota label', async () => {
+  stubHost({
+    discover: () => feedPage([candidate('Arrival')]),
+    remaining: () => [
+      { ...movies, can_request: false, left: null, set_up: true, weekly_limit: null },
+    ],
+  })
+  open('/discover?kind=movie', 'viewer')
+
+  expect(cardTitles(await grid())).toEqual(['Arrival'])
+  expect(screen.queryByTestId('requests-quota')).not.toBeInTheDocument()
+  expect(screen.queryByText(/no weekly limit/i)).not.toBeInTheDocument()
+})
