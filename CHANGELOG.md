@@ -5,6 +5,16 @@ Versioning; before 1.0 a minor release may contain breaking changes, and each
 one is listed. How releases are made: [docs/releasing.md](docs/releasing.md).
 Changes since the last release: [docs/changelog](docs/changelog).
 
+## [0.18.0b2] - 2027-01-01
+
+### Changed
+
+- **Discover**, title pages, and quick-inspect previews no longer display a "No weekly limit" label when a media type has no weekly request limit; finite weekly limits continue to appear as before.
+
+### Fixed
+
+- Horizontal media-type and underline tab strips on **Discover**, **Library**, and tabbed views no longer show a 1px vertical scrollbar on browsers with classic or thin scrollbars.
+
 ## [0.18.0b1] - 2027-01-01
 
 ### Added
