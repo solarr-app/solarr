@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useState } from 'react'
+import { type ReactNode, type RefObject, useRef, useState } from 'react'
 import { Tab, TabList, TabPanel, Tabs as AriaTabs } from 'react-aria-components'
 
 import type { RemainingRequests } from '../../api/reads'
@@ -81,7 +81,7 @@ export function RequestSearch({
 }
 
 const sectionTabClass = [
-  '-mb-px flex shrink-0 cursor-pointer items-center gap-2 border-b-2 border-transparent px-3 py-2',
+  '-mb-px flex cursor-pointer items-center gap-2 border-b-2 border-transparent py-2',
   'text-body-sm whitespace-nowrap text-fg-secondary outline-none',
   'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
   'data-hovered:border-border-strong data-hovered:text-fg',
@@ -141,7 +141,7 @@ export function KindTabs({
             const icon = kindIcon(entry.kind)
             return (
               <Tab
-                className={`${sectionTabClass} ${isNarrow ? 'flex-1 justify-center px-2' : ''}`.trimEnd()}
+                className={`${sectionTabClass} ${isNarrow ? 'flex-1 justify-center px-2' : 'shrink-0 px-3'}`}
                 id={entry.kind}
                 key={entry.kind}
               >
@@ -216,10 +216,11 @@ export function DiscoveryBar({
   view: RequestsView
 }>) {
   const t = useTranslate()
-  useStickyPageBarHeight()
+  const barRef = useRef<HTMLDivElement>(null)
+  useStickyPageBarHeight(barRef)
   if (!canBrowse) return null
   return (
-    <div className={stickyPageBarClass} data-testid="discovery-bar">
+    <div className={stickyPageBarClass} data-testid="discovery-bar" ref={barRef}>
       <RequestSearch
         className="min-w-0 flex-1"
         formRef={formRef}
@@ -227,7 +228,6 @@ export function DiscoveryBar({
         view={view}
       />
       <Button
-        aria-label={t('requests.feed.hideAvailable')}
         className="shrink-0"
         isSelected={view.hideAvailable}
         onPress={() =>
@@ -238,7 +238,6 @@ export function DiscoveryBar({
         }
         variant="secondary"
       >
-        {view.hideAvailable ? <Icon className="size-4 shrink-0" name="check" /> : null}
         <span>{t('requests.feed.hideAvailable')}</span>
       </Button>
     </div>

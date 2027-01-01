@@ -809,10 +809,11 @@ test('a phone has feed tabs and a search bar, and one of each control', async ()
 
   // Media type tabs sit visibly above the sticky bar, and Hide available toggles directly without a sheet.
   const mediaTabs = screen.getByRole('tablist', { name: 'Media type' })
-  expect(within(mediaTabs).getByRole('tab', { name: 'Movies' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  )
+  const moviesTab = within(mediaTabs).getByRole('tab', { name: 'Movies' })
+  expect(moviesTab).toHaveAttribute('aria-selected', 'true')
+  expect(moviesTab).not.toHaveClass('px-3')
+  expect(moviesTab).not.toHaveClass('shrink-0')
+  expect(moviesTab).toHaveClass('px-2', 'flex-1')
   expect(screen.queryByRole('button', { name: /^Filters/ })).not.toBeInTheDocument()
   const hideToggle = within(screen.getByTestId('discovery-bar')).getByRole('button', {
     name: 'Hide available',
@@ -820,6 +821,7 @@ test('a phone has feed tabs and a search bar, and one of each control', async ()
   await userEvent.click(hideToggle)
   await waitFor(() => expect(address()).toBe('?kind=movie&feed=popular&hideAvailable=true'))
   expect(hideToggle).toHaveAttribute('aria-pressed', 'true')
+  expect(hideToggle.querySelectorAll('svg')).toHaveLength(1)
   await userEvent.click(within(mediaTabs).getByRole('tab', { name: 'TV' }))
   await waitFor(() => expect(address()).toBe('?kind=series&feed=popular&hideAvailable=true'))
   await expectNoAccessibilityViolations(document.body)

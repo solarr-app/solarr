@@ -353,7 +353,11 @@ export function requests(page, outDirectory) {
       fail('Discover media type tabs offer All')
     }
     await press(mediaTabs.getByRole('tab', { name: 'Movies', exact: true }), 'ArrowRight')
-    await press(mediaTabs.getByRole('tab', { name: 'TV', exact: true }), 'Space')
+    await focused(mediaTabs.getByRole('tab', { name: 'TV', exact: true }), 'ArrowRight on Media type tabs')
+    if (await mediaTabs.getByRole('tab', { name: 'Movies', exact: true }).getAttribute('aria-selected') !== 'true') {
+      fail('ArrowRight activated TV before pressing Space (manual activation broken)')
+    }
+    await page.keyboard.press('Space')
     await page.waitForURL(
       (url) => url.searchParams.get('kind') === 'series' && url.searchParams.get('query') === 'harbour',
     )
