@@ -79,7 +79,12 @@ from solarr.api.accounts.models import (
     UserResponse,
     WantedPageViewModel,
 )
-from solarr.api.accounts.payloads import preferences_payload, session_payload, user_payload
+from solarr.api.accounts.payloads import (
+    preferences_payload,
+    session_payload,
+    user_payload,
+    user_payloads,
+)
 from solarr.api.kernel import (
     SESSION_COOKIE,
     MaybeSignedIn,
@@ -283,8 +288,23 @@ class UserUpdateBody(BaseModel):
 
     role: Role | None = None
     password: str | None = None
-    #: For a requester only; a media type left out keeps its allowance.
+    #: For a requester only; media types listed here are stored as per-user overrides.
     requests: list[RequestAllowanceBody] | None = None
+    #: Media types whose per-user override rows should be deleted to restore host defaults.
+    reset_request_kinds: list[str] | None = None
+    #: Delete every stored per-user override row (including disabled kinds).
+    reset_all_requests: bool = False
+
+
+class BulkUserRequestsBody(BaseModel):
+    """Atomically apply or reset request allowances for multiple requesters."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_ids: list[int] = Field(min_length=1)
+    requests: list[RequestAllowanceBody] | None = None
+    reset_request_kinds: list[str] | None = None
+    reset_all_requests: bool = False
 
 
 def _tupled(value: list[LibraryFieldId] | None) -> tuple[LibraryFieldId, ...] | None:
@@ -694,7 +714,30 @@ def build_router() -> APIRouter:
 
     @router.get("/api/v1/users", operation_id="listUsers", dependencies=[UsersManage])
     def list_users(host: RuntimeDep) -> list[UserResponse]:
-        return [user_payload(host, account) for account in host.accounts.list()]
+        return user_payloads(host, host.accounts.list())
+
+    @router.post(
+        "/api/v1/users/bulk-requests",
+        operation_id="bulkUpdateUserRequests",
+        dependencies=[UsersManage],
+    )
+    def bulk_update_user_requests(
+        body: BulkUserRequestsBody, host: RuntimeDep
+    ) -> list[UserResponse]:
+        """Atomically set or reset request allowances across multiple requesters."""
+
+        try:
+            accounts = host.accounts.bulk_update_requests(
+                body.user_ids,
+                requests=_allowances(body.requests),
+                reset_request_kinds=body.reset_request_kinds,
+                reset_all_requests=body.reset_all_requests,
+            )
+        except LookupError as error:
+            raise problem(error) from None
+        except ValueError as error:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+        return user_payloads(host, accounts)
 
     @router.get(
         "/api/v1/users/external-sign-in",
@@ -790,7 +833,7 @@ def build_router() -> APIRouter:
             raise problem(error) from None
         except ValueError as error:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
-        return [user_payload(host, account) for account in accounts]
+        return user_payloads(host, accounts)
 
     @router.post(
         "/api/v1/users/{user_id}/link",
@@ -885,6 +928,8 @@ def build_router() -> APIRouter:
                 password=body.password,
                 keeping=own_token(principal, user_id),
                 requests=_allowances(body.requests),
+                reset_request_kinds=body.reset_request_kinds,
+                reset_all_requests=body.reset_all_requests,
             )
         except LastAdminError as error:
             raise HTTPException(status.HTTP_409_CONFLICT, str(error)) from None

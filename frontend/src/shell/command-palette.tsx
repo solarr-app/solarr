@@ -96,7 +96,17 @@ const routeKeywords: Readonly<Record<string, readonly string[]>> = {
   ],
   '/settings/connect': ['notifications', 'webhooks', 'discord', 'notify'],
   '/settings/media-servers': ['jellyfin', 'plex', 'emby'],
-  '/settings/general': ['api key', 'apikey', 'host', 'auth', 'backup'],
+  '/settings/requests': [
+    'household',
+    'requests',
+    'request limits',
+    'default limits',
+    'quotas',
+    'destinations',
+    'default destinations',
+    'allowances',
+  ],
+  '/settings/general': ['api key', 'apikey', 'host', 'audiobooks', 'optional', 'beta'],
 }
 
 function isTypingTarget(node: EventTarget | null): boolean {
@@ -222,6 +232,9 @@ function navigateToRoute(navigate: ReturnType<typeof useNavigate>, route: string
       break
     case '/settings/tags':
       void navigate({ to: '/settings/tags' })
+      break
+    case '/settings/requests':
+      void navigate({ to: '/settings/requests' })
       break
     case '/settings/general':
       void navigate({ to: '/settings/general' })

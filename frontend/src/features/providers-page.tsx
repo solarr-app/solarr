@@ -24,7 +24,6 @@ import {
   EmptyState,
   ModalDialog,
   ModalFooter,
-  Panel,
   RowActions,
   SchemaForm,
   schemaProblems,
@@ -38,6 +37,7 @@ import {
   TextInput,
   useHeldRowFocus,
 } from '../ui'
+import { SettingsListSection } from './settings-layout'
 
 /**
  * Each plugin kind, as its Settings section words it.
@@ -113,6 +113,8 @@ const statuses: Readonly<Record<string, { label: MessageKey; tone: StatusTone }>
 export type ProvidersPageProps = {
   /** Which kind is being configured. Owned by the route: one section per kind. */
   kind: ProviderKind
+  /** Hide the section heading visually when the active tab already names this sole section. */
+  titleHidden?: boolean
 }
 
 /**
@@ -129,7 +131,7 @@ export type ProvidersPageProps = {
  * drawn from the JSON Schema the host serves for it (ADR-0065), so a plugin
  * nobody has written yet is configurable the day it is installed.
  */
-export function ProvidersPage({ kind }: ProvidersPageProps) {
+export function ProvidersPage({ kind, titleHidden = false }: ProvidersPageProps) {
   const t = useTranslate()
   const query = useQuery(providerInstancesQuery(kind))
   const tags = useQuery({ ...tagsQuery(), enabled: kind === 'indexer' })
@@ -148,8 +150,8 @@ export function ProvidersPage({ kind }: ProvidersPageProps) {
   const held = useHeldRowFocus(region)
 
   return (
-    <div className="grid gap-4" ref={region} {...held}>
-      <Panel
+    <div className="contents" ref={region} {...held}>
+      <SettingsListSection
         actions={
           canManage ? (
             <Button onPress={() => setEditing({ instance: null })} variant="primary">
@@ -159,6 +161,7 @@ export function ProvidersPage({ kind }: ProvidersPageProps) {
         }
         description={t(kindCopy[kind].description)}
         title={t(kindCopy[kind].title)}
+        titleHidden={titleHidden}
       >
         <ReadState
           data={query.data}
@@ -177,7 +180,7 @@ export function ProvidersPage({ kind }: ProvidersPageProps) {
             />
           )}
         </ReadState>
-      </Panel>
+      </SettingsListSection>
       {editing === null ? null : (
         <ProviderEditor
           instance={editing.instance}

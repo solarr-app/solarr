@@ -593,27 +593,19 @@ test('a profile cannot silently commit to the cutoff it happens to be showing', 
   expect(sent(requests, 'POST', '/api/v1/quality-profiles')).toHaveLength(0)
 })
 
-test('the landing page groups every section in setup order, and carries no section nav', async () => {
-  // Sixteen equal cards in no order became four groups, ordered the
-  // way a host is set up; the cards are the navigation here.
+test('the landing page groups every section in domain order, and carries no section nav', async () => {
   stubSetup(true)
   const { container } = renderSettingsJourney()
 
   const groups = [
-    [
-      'Essentials',
-      [
-        '/settings/media-management',
-        '/settings/metadata-sources',
-        '/settings/indexers',
-        '/settings/download-clients',
-      ],
-    ],
+    ['Media', ['/settings/media-management', '/settings/metadata-sources', '/settings/tags']],
+    ['Acquisition', ['/settings/indexers', '/settings/download-clients']],
     ['Quality', ['/settings/profiles', '/settings/formats', '/settings/quality-sizes']],
-    ['Integrations', ['/settings/connect', '/settings/media-servers']],
-    ['Host', ['/settings/tags', '/settings/general', '/settings/users']],
+    ['Household', ['/settings/requests', '/settings/users']],
+    ['Integrations', ['/settings/media-servers', '/settings/connect']],
+    ['General', ['/settings/general']],
   ] as const
-  expect(await screen.findByRole('region', { name: 'Essentials' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Media' })).toBeInTheDocument()
   expect(
     screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
   ).toEqual(groups.map(([name]) => name))
@@ -666,7 +658,7 @@ test('a finished host’s settings landing page has no setup checklist', async (
   const { requests } = stubSetup(true)
   renderSettingsJourney()
 
-  expect(await screen.findByRole('region', { name: 'Essentials' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Media' })).toBeInTheDocument()
   // Every read answered, and the answer was "finished".
   await waitFor(() => expect(requests).toHaveLength(6))
   await waitFor(() => expect(screen.queryByTestId('setup-checklist')).not.toBeInTheDocument())
@@ -756,7 +748,7 @@ test('a wrong address under settings is still named Not found, in the page and t
   await waitFor(() => expect(document.title).toMatch(/^Not found/u))
 })
 
-test('a role without settings.manage reads configuration, is told why, and never sees Users', async () => {
+test('a role without settings.manage reads configuration, is told why, and never sees Household or General', async () => {
   stubSetup(true)
   renderSettingsJourney('editor')
 
@@ -765,19 +757,33 @@ test('a role without settings.manage reads configuration, is told why, and never
     screen.getByText('Your role can read these settings but not change them.'),
   ).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: /^Users /u })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: /^Requests /u })).not.toBeInTheDocument()
   // The API key is an administrator's: General is not offered either.
   expect(screen.queryByRole('link', { name: /^General /u })).not.toBeInTheDocument()
-  // Tags is still theirs to read, so the Host group stays with only it.
-  const host = screen.getByRole('region', { name: 'Host' })
+  expect(screen.queryByRole('region', { name: 'Household' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'General' })).not.toBeInTheDocument()
+  // Tags lives under Media and stays readable for editors.
+  const media = screen.getByRole('region', { name: 'Media' })
   expect(
-    within(host)
+    within(media)
       .getAllByRole('link')
       .map((link) => link.getAttribute('href')),
-  ).toEqual(['/settings/tags'])
+  ).toEqual(['/settings/media-management', '/settings/metadata-sources', '/settings/tags'])
 
   await userEvent.click(screen.getByRole('link', { name: /^Tags /u }))
   const nav = await screen.findByRole('navigation', { name: 'Configuration sections' })
-  // A group of one section needs no row of siblings, only the way back.
+  expect(
+    within(nav)
+      .getAllByRole('link')
+      .map((link) => link.textContent),
+  ).toEqual(['All settings', 'Media management', 'Metadata sources', 'Tags'])
+})
+
+test('a singleton group like General has no sibling row of its own', async () => {
+  stubSetup(true)
+  renderSettingsJourney('admin', '/settings/general')
+
+  const nav = await screen.findByRole('navigation', { name: 'Configuration sections' })
   expect(
     within(nav)
       .getAllByRole('link')
@@ -788,7 +794,7 @@ test('a role without settings.manage reads configuration, is told why, and never
 test('a group none of whose sections a role may open is not offered at all', () => {
   const groups = [
     {
-      descriptionKey: 'settings.group.host.description',
+      descriptionKey: 'settings.group.household.description',
       id: 'admin-only',
       sections: [
         {
@@ -799,7 +805,7 @@ test('a group none of whose sections a role may open is not offered at all', () 
           to: '/settings/users',
         },
       ],
-      titleKey: 'settings.group.host',
+      titleKey: 'settings.group.household',
     },
     {
       descriptionKey: 'settings.group.quality.description',

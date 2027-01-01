@@ -79,7 +79,7 @@ from solarr.policy.season_packs import SeasonPackSettings
 from solarr.requests.browsing import RequestBrowser
 from solarr.requests.resolve import OperatorResolveService
 from solarr.requests.service import RequestService
-from solarr.requests.settings import RequestSwitch
+from solarr.requests.settings import RequesterAllowanceDefaults, RequestSwitch
 from solarr.requests.status import RequestStatusService
 from solarr.storage.database import LibraryStore
 from solarr.storage.metadata import TargetMetadataStore
@@ -206,6 +206,7 @@ class Runtime:
     #: What people asked for; the lists read it directly.
     requests: RequestStore
     request_switch: RequestSwitch
+    allowance_defaults: RequesterAllowanceDefaults
     title_requests: RequestService
     request_status: RequestStatusService
     request_browser: RequestBrowser

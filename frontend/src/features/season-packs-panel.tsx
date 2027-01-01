@@ -8,10 +8,11 @@ import {
 } from '../api/season-packs'
 import { useTranslate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
-import { Button, Panel, RadioGroup, TextField } from '../ui'
+import { Button, RadioGroup, TextField } from '../ui'
 import { ReadState } from './read-state'
 import { useSavedDraft } from './saved-draft'
 import { Facts, parsedWithin, rangeError, Row } from './settings-form'
+import { SettingsSplitSection } from './settings-layout'
 import { WriteState } from './write-state'
 
 /** The season length the percentage is explained with. */
@@ -27,7 +28,7 @@ export function SeasonPacksPanel() {
   const t = useTranslate()
   const query = useQuery(seasonPacksQuery())
   return (
-    <Panel description={t('seasonPacks.description')} title={t('seasonPacks.title')}>
+    <SettingsSplitSection description={t('seasonPacks.description')} title={t('seasonPacks.title')}>
       <ReadState
         data={query.data}
         error={query.error}
@@ -37,7 +38,7 @@ export function SeasonPacksPanel() {
       >
         {(settings) => <SeasonPacksForm settings={settings} />}
       </ReadState>
-    </Panel>
+    </SettingsSplitSection>
   )
 }
 

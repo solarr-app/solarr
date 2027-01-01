@@ -20,7 +20,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.responses import Response
 
-from solarr.accounts.service import Principal
+from solarr.accounts.service import AllowanceChoice, Principal, Unstated
 from solarr.api.kernel import (
     MAX_NAME_LENGTH,
     DiscoverBrowse,
@@ -160,6 +160,25 @@ class RequestDefaultsBody(BaseModel):
     root_folder_key: str | None
     profile_key: str | None
     variant: str | None = None
+
+
+class DefaultAllowanceBody(BaseModel):
+    """Host-wide default request allowance for one media type."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: str
+    allowed: bool
+    #: Null is no limit. Left out, the current host default limit stays.
+    weekly_limit: int | None = Field(default_factory=lambda: None)
+
+
+class DefaultAllowancesBody(BaseModel):
+    """Batch update of host-wide default request allowances."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    allowances: list[DefaultAllowanceBody] = Field(min_length=1)
 
 
 class RequestsEnabledBody(BaseModel):
@@ -663,6 +682,29 @@ def build_router() -> APIRouter:
             )
         except (LookupError, ValueError) as error:
             # An unknown media type, variant, folder or profile is a mistake in the body.
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
+        return defaults_payload(host)
+
+    @router.put(
+        "/api/v1/requests/default-allowances",
+        operation_id="updateRequestDefaultAllowances",
+    )
+    def update_request_default_allowances(
+        body: DefaultAllowancesBody, _auth: SettingsManage, host: RuntimeDep
+    ) -> list[RequestDefaultsResponse]:
+        """Atomically update host-wide default allowances inherited by requesters (ADR-0102)."""
+
+        choices = [
+            AllowanceChoice(
+                entry.kind,
+                entry.allowed,
+                entry.weekly_limit if "weekly_limit" in entry.model_fields_set else Unstated.LIMIT,
+            )
+            for entry in body.allowances
+        ]
+        try:
+            host.allowance_defaults.set(choices)
+        except (LookupError, ValueError) as error:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
         return defaults_payload(host)
 

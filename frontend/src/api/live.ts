@@ -114,13 +114,15 @@ const alsoStale: Partial<Record<string, readonly (readonly unknown[])[]>> = {
     ['naming'],
     ['metadata-search'],
     ['requests'],
+    ['users'],
     libraryResolveKey,
     // Switching on can add a quality profile, and the first time a metadata source.
     ['quality-profiles'],
     ['providers', 'metadata-provider'],
   ],
-  // Switching requests on or off changes session.requestsEnabled and showsRequests.
-  requests: [sessionKey],
+  // Switching requests or updating host-wide default allowances changes session
+  // state, request defaults, and inherited allowances displayed in Users.
+  requests: [sessionKey, ['requests', 'defaults'], ['users']],
 }
 
 /**

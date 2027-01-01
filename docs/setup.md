@@ -42,7 +42,7 @@ Search on **Discover** (`/discover`) under the **Movies**, **TV**, or **Audioboo
 (when enabled) tab, open a title, and press **Add**. For a new title, the compact Add
 modal opens pre-filled with your **Default add destinations** (root folder and quality
 profile, plus movie minimum availability or series numbering) — set them under
-Settings → General → **Default add destinations** first. Titles already in your
+Settings → Household → **Requests** first. Titles already in your
 library show **Open in Library**; those that still have missing or unmonitored items
 add in one click without requiring defaults.
 From then on Solarr acquires monitored titles in three ways:
@@ -58,7 +58,7 @@ minute. **Wanted** lists what is still missing, and why.
 ## Let others request titles
 
 **Household requests** are a beta and start switched off. Turn **Household requests** on under
-Settings → General first. Switching it off again hides the Requester role, automatic external
+Settings → Household → **Requests** first. Switching it off again hides the Requester role, automatic external
 Requester sign-in, and weekly limits without deleting anything: existing Requester accounts keep
 their role, limits and requests, already requested titles keep monitoring and downloading, and a
 signed-in Requester sees a single page saying requests are switched off. Admins, Editors, and
@@ -69,33 +69,38 @@ and audiobooks, and follow their own requests. What they ask for is added and se
 at once, without your approval. Set up your library first (above): a request is found and
 downloaded with the same sources, indexers and download clients.
 
-1. **Switch household requests on.** Settings → General → **Household requests**, then **Save**.
-2. **Choose where titles go.** Settings → General → **Default add destinations** (always visible).
-   For each media type pick **Root folder for …** and **Quality profile for …**, then
+1. **Switch household requests on.** Settings → Household → **Requests**, tick **Household requests**, then **Save**.
+2. **Tune default request limits (optional).** Under **Default request limits** on the same page,
+   configure starting weekly allowances per media type. Requesters inherit these live defaults
+   automatically unless overridden per user.
+3. **Choose where titles go.** Under **Default add destinations** (always visible on the same page),
+   pick **Root folder for …** and **Quality profile for …** for each media type, then
    **Save request defaults**. Both start as **Not set**, and nobody can request a type until both
    are set.
-3. **Add the person.** Settings → Users → **Add a user**. Enter a **Username**, choose the
-   role **Requester**, set what they **Can request**, and give them the password.
+4. **Add the person.** Settings → Household → **Users** → **Add a user**. Enter a **Username**, choose the
+   role **Requester**, leave media types on **Use host default** (or customize per kind), and give
+   them the password.
 
-   | Can request | A new Requester | Limit counts |
+   | Can request | Built-in default | Limit counts |
    | --- | --- | --- |
    | Movies | on, 5 a week | movies |
    | TV | on, 3 seasons a week | seasons |
    | Audiobooks | off, 5 a week | audiobooks |
 
-   Audiobooks are listed only while they are [switched on](#audiobooks). Tick **No limit**
-   to lift a limit.
-4. **They request.** They sign in and land on **Discover** (`/discover`), pick **Movies**, **TV**
+   Audiobooks are listed only while they are [switched on](#audiobooks) under Settings → **General**.
+   Tick **No limit** to lift a limit.
+5. **They request.** They sign in and land on **Discover** (`/discover`), pick **Movies**, **TV**
    or **Audiobooks**, search, open a title and press **Request movie** or **Request audiobook**.
    For TV they tick seasons. They follow their own requests under **My requests** (`/requests`).
-5. **You follow.** Open **Discover** from the sidebar (use **Manage** to return to the operator
+6. **You follow.** Open **Discover** from the sidebar (use **Manage** to return to the operator
    shell), then **Requests** (`/requests`) to see everyone's requests. Clicking a row opens its
    **Discover** page; held titles also carry a secondary **Library** link.
 
 To make an existing account a Requester, pick **Requester** under its role. This signs that
 person out everywhere. To change what a Requester may ask for, use **Edit requests** in the
-account's row menu. Changing a Requester to another role keeps their requests and limits.
-Removing an account removes its requests; the titles stay.
+account's row menu, or select multiple Requesters in **Users** to bulk-edit limits or reset them
+to host defaults. Changing a Requester to another role keeps any custom overrides; removing an
+account removes its requests while leaving library titles untouched.
 
 The [command line](cli.md#requests) does the same.
 

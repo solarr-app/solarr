@@ -372,7 +372,7 @@ const configuredDefaults = unsetDefaults.map((entry) => ({
   set_up: true,
 }))
 
-test('add user offers Requester with defaults, No limit disables number, hides disabled types, shows summaries and setup link', async () => {
+test('add user offers Requester inheriting host defaults by default, omits requests when unchanged, and sends only customized kinds', async () => {
   const requests = stubHost({
     'GET /api/v1/requests/defaults': () => Response.json(unsetDefaults),
     'GET /api/v1/users': () => Response.json([ada]),
@@ -381,10 +381,11 @@ test('add user offers Requester with defaults, No limit disables number, hides d
         {
           ...account(3, 'mia', 'requester'),
           requests: [
-            { allowed: true, kind: 'movie', weekly_limit: null },
-            { allowed: true, kind: 'series', weekly_limit: 3 },
-            { allowed: false, kind: 'audiobook', weekly_limit: 5 },
+            { allowed: true, inherited: false, kind: 'movie', weekly_limit: null },
+            { allowed: true, inherited: true, kind: 'series', weekly_limit: 3 },
+            { allowed: false, inherited: true, kind: 'audiobook', weekly_limit: 5 },
           ],
+          uses_default_requests: false,
         },
         { status: 201 },
       ),
@@ -415,27 +416,35 @@ test('add user offers Requester with defaults, No limit disables number, hides d
     ),
   ).toBeInTheDocument()
 
-  // Defaults filled in: Movies on 5, TV on 3, Audiobooks off 5.
-  const moviesCheck = within(dialog).getByRole('checkbox', { name: 'Movies' })
-  const tvCheck = within(dialog).getByRole('checkbox', { name: 'TV' })
-  const booksCheck = within(dialog).getByRole('checkbox', { name: 'Audiobooks' })
-  expect(moviesCheck).toBeChecked()
-  expect(tvCheck).toBeChecked()
-  expect(booksCheck).not.toBeChecked()
+  // Every enabled media kind starts inheriting host defaults.
+  const moviesDefault = within(dialog).getByRole('checkbox', {
+    name: 'Use host default for Movies',
+  })
+  const tvDefault = within(dialog).getByRole('checkbox', { name: 'Use host default for TV' })
+  const booksDefault = within(dialog).getByRole('checkbox', {
+    name: 'Use host default for Audiobooks',
+  })
+  expect(moviesDefault).toBeChecked()
+  expect(tvDefault).toBeChecked()
+  expect(booksDefault).toBeChecked()
+  expect(within(dialog).getByText(/Movies 5\/wk/)).toBeInTheDocument()
+  expect(within(dialog).getByText(/TV 3 seasons\/wk/)).toBeInTheDocument()
+  expect(within(dialog).getByText(/Audiobooks off/)).toBeInTheDocument()
 
+  // Unset allowed types link to Settings → Household → Requests#destinations.
+  const setupLink = within(dialog).getByRole('link', {
+    name: /Settings.*Household.*Requests/i,
+  })
+  expect(setupLink).toHaveAttribute('href', '/settings/requests#destinations')
+
+  // Switching only Movies to custom reveals its controls seeded from host defaults;
+  // TV and Audiobooks stay inherited and are not materialized on submit.
+  await user.click(moviesDefault)
+  const moviesAllowed = within(dialog).getByRole('checkbox', { name: 'Allow Movies requests' })
   const moviesLimit = within(dialog).getByRole('spinbutton', { name: /Movies/i })
-  const tvLimit = within(dialog).getByRole('spinbutton', { name: /TV/i })
-  const booksLimit = within(dialog).getByRole('spinbutton', { name: /Audiobooks/i })
-  expect(moviesLimit).toHaveValue(5)
-  expect(tvLimit).toHaveValue(3)
-  expect(booksLimit).toHaveValue(5)
-
-  // Unset ticked types show a link to Settings → General → Requests.
-  const setupLink = within(dialog).getByRole('link', { name: /Settings.*General.*Requests/i })
-  expect(setupLink).toHaveAttribute('href', '/settings/general#requests')
-
-  // Ticking "No limit" disables its number input.
   const moviesNoLimit = within(dialog).getByRole('checkbox', { name: /No limit.*Movies/i })
+  expect(moviesAllowed).toBeChecked()
+  expect(moviesLimit).toHaveValue(5)
   expect(moviesLimit).toBeEnabled()
   await user.click(moviesNoLimit)
   expect(moviesLimit).toBeDisabled()
@@ -448,11 +457,7 @@ test('add user offers Requester with defaults, No limit disables number, hides d
   expect(await screen.findByText('Added mia.')).toBeInTheDocument()
   expect(await sent(requests, 'POST', '/api/v1/users')[0]?.json()).toEqual({
     password: 'long enough',
-    requests: [
-      { allowed: true, kind: 'movie', weekly_limit: null },
-      { allowed: true, kind: 'series', weekly_limit: 3 },
-      { allowed: false, kind: 'audiobook', weekly_limit: 5 },
-    ],
+    requests: [{ allowed: true, kind: 'movie', weekly_limit: null }],
     role: 'requester',
     username: 'mia',
   })
@@ -471,15 +476,21 @@ test('disabled media types are not listed in Requester allowances, and setup lin
   const dialog = await screen.findByRole('dialog', { name: 'Add a user' })
   await user.click(within(dialog).getByRole('radio', { name: 'Requester' }))
 
-  expect(within(dialog).getByRole('checkbox', { name: 'Movies' })).toBeInTheDocument()
-  expect(within(dialog).getByRole('checkbox', { name: 'TV' })).toBeInTheDocument()
-  expect(within(dialog).queryByRole('checkbox', { name: 'Audiobooks' })).not.toBeInTheDocument()
   expect(
-    within(dialog).queryByRole('link', { name: /Settings.*General.*Requests/i }),
+    within(dialog).getByRole('checkbox', { name: 'Use host default for Movies' }),
+  ).toBeInTheDocument()
+  expect(
+    within(dialog).getByRole('checkbox', { name: 'Use host default for TV' }),
+  ).toBeInTheDocument()
+  expect(
+    within(dialog).queryByRole('checkbox', { name: 'Use host default for Audiobooks' }),
+  ).not.toBeInTheDocument()
+  expect(
+    within(dialog).queryByRole('link', { name: /Settings.*Household.*Requests/i }),
   ).not.toBeInTheDocument()
 })
 
-test('changing an existing user to Requester says that it signs them out and saves their allowances', async () => {
+test('changing an existing user to Requester says that it signs them out and keeps host defaults without materializing rows', async () => {
   const requests = stubHost({
     'GET /api/v1/requests/defaults': () => Response.json(configuredDefaults.slice(0, 2)),
     'GET /api/v1/session': () => Response.json(adminSession),
@@ -498,8 +509,10 @@ test('changing an existing user to Requester says that it signs them out and sav
 
   const dialog = await screen.findByRole('dialog')
   expect(dialog).toHaveTextContent('signs them out')
-  expect(within(dialog).getByRole('checkbox', { name: 'Movies' })).toBeChecked()
-  expect(within(dialog).getByRole('checkbox', { name: 'TV' })).toBeChecked()
+  expect(
+    within(dialog).getByRole('checkbox', { name: 'Use host default for Movies' }),
+  ).toBeChecked()
+  expect(within(dialog).getByRole('checkbox', { name: 'Use host default for TV' })).toBeChecked()
 
   // Nothing sent until confirmed.
   expect(sent(requests, 'PUT', '/api/v1/users/2')).toHaveLength(0)
@@ -507,21 +520,18 @@ test('changing an existing user to Requester says that it signs them out and sav
   await user.click(within(dialog).getByRole('button', { name: /Save|Make Requester/i }))
   expect(await screen.findByText('bob is now Requester.')).toBeInTheDocument()
   expect(await sent(requests, 'PUT', '/api/v1/users/2')[0]?.json()).toEqual({
-    requests: [
-      { allowed: true, kind: 'movie', weekly_limit: 5 },
-      { allowed: true, kind: 'series', weekly_limit: 3 },
-    ],
     role: 'requester',
   })
 })
 
-test('editing an existing Requester pre-fills their allowances and saves changes', async () => {
+test('editing an existing Requester shows overrides vs inherited kinds, sends minimal diffs, and supports Reset all to defaults', async () => {
   const mia = {
     ...account(3, 'mia', 'requester'),
     requests: [
-      { allowed: true, kind: 'movie', weekly_limit: null },
-      { allowed: false, kind: 'series', weekly_limit: 3 },
+      { allowed: true, inherited: false, kind: 'movie', weekly_limit: null },
+      { allowed: true, inherited: true, kind: 'series', weekly_limit: 3 },
     ],
+    uses_default_requests: false,
   }
   const requests = stubHost({
     'GET /api/v1/requests/defaults': () => Response.json(configuredDefaults.slice(0, 2)),
@@ -532,29 +542,48 @@ test('editing an existing Requester pre-fills their allowances and saves changes
   const user = userEvent.setup()
   renderUsers()
 
-  await user.click(await screen.findByRole('button', { name: 'More actions for mia' }))
+  // Users table displays summary + Custom badge for mia.
+  const table = await screen.findByTestId('users')
+  expect(within(table).getByText(/Movies unlimited · TV 3 seasons\/wk/)).toBeInTheDocument()
+  expect(within(table).getByText('Custom')).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'More actions for mia' }))
   await user.click(await screen.findByRole('menuitem', { name: 'Edit requests' }))
 
   const dialog = await screen.findByRole('dialog', { name: 'Request limits for mia' })
   expect(dialog).not.toHaveTextContent('signs them out')
-  expect(within(dialog).getByRole('checkbox', { name: 'Movies' })).toBeChecked()
+  expect(
+    within(dialog).getByRole('checkbox', { name: 'Use host default for Movies' }),
+  ).not.toBeChecked()
+  expect(within(dialog).getByRole('checkbox', { name: 'Allow Movies requests' })).toBeChecked()
   expect(within(dialog).getByRole('checkbox', { name: /No limit.*Movies/i })).toBeChecked()
   expect(within(dialog).getByRole('spinbutton', { name: /Movies/i })).toBeDisabled()
-  expect(within(dialog).getByRole('checkbox', { name: 'TV' })).not.toBeChecked()
+  expect(within(dialog).getByRole('checkbox', { name: 'Use host default for TV' })).toBeChecked()
 
-  await user.click(within(dialog).getByRole('checkbox', { name: 'TV' }))
+  // Reset Movies back to host default and switch TV to a custom override.
+  await user.click(within(dialog).getByRole('checkbox', { name: 'Use host default for Movies' }))
+  await user.click(within(dialog).getByRole('checkbox', { name: 'Use host default for TV' }))
+  await user.click(within(dialog).getByRole('checkbox', { name: 'Allow TV requests' }))
   await user.click(within(dialog).getByRole('button', { name: 'Save' }))
 
   expect(await screen.findByText('Saved request limits for mia.')).toBeInTheDocument()
   expect(await sent(requests, 'PUT', '/api/v1/users/3')[0]?.json()).toEqual({
-    requests: [
-      { allowed: true, kind: 'movie', weekly_limit: null },
-      { allowed: true, kind: 'series', weekly_limit: 3 },
-    ],
+    requests: [{ allowed: false, kind: 'series', weekly_limit: 3 }],
+    reset_request_kinds: ['movie'],
+  })
+
+  // Reopen and use "Reset all to defaults".
+  await user.click(screen.getByRole('button', { name: 'More actions for mia' }))
+  await user.click(await screen.findByRole('menuitem', { name: 'Edit requests' }))
+  const reopened = await screen.findByRole('dialog', { name: 'Request limits for mia' })
+  await user.click(within(reopened).getByRole('button', { name: 'Reset all to defaults' }))
+  await waitFor(() => expect(sent(requests, 'PUT', '/api/v1/users/3')).toHaveLength(2))
+  expect(await sent(requests, 'PUT', '/api/v1/users/3')[1]?.json()).toEqual({
+    reset_all_requests: true,
   })
 })
 
-test('the Requester form starts from what the host says a new Requester starts with', async () => {
+test('the Requester form shows what the host says a new Requester starts with', async () => {
   stubHost({
     'GET /api/v1/requests/defaults': () =>
       Response.json([{ ...unsetDefaults[0], new_requester: { allowed: false, weekly_limit: 9 } }]),
@@ -567,7 +596,14 @@ test('the Requester form starts from what the host says a new Requester starts w
   const dialog = await screen.findByRole('dialog')
   await user.click(within(dialog).getByRole('radio', { name: 'Requester' }))
 
-  expect(await within(dialog).findByRole('checkbox', { name: 'Movies' })).not.toBeChecked()
+  const useDefault = await within(dialog).findByRole('checkbox', {
+    name: 'Use host default for Movies',
+  })
+  expect(useDefault).toBeChecked()
+  expect(within(dialog).getByText(/Movies off/)).toBeInTheDocument()
+
+  await user.click(useDefault)
+  expect(within(dialog).getByRole('checkbox', { name: 'Allow Movies requests' })).not.toBeChecked()
   expect(within(dialog).getByRole('spinbutton', { name: /Movies/ })).toHaveValue(9)
 })
 
@@ -602,7 +638,9 @@ test('the Requester form says it is loading or failed, and cannot be submitted t
 
   answer = () => Response.json(unsetDefaults)
   await user.click(within(dialog).getByRole('button', { name: /again|retry/i }))
-  expect(await within(dialog).findByRole('checkbox', { name: 'Movies' })).toBeChecked()
+  expect(
+    await within(dialog).findByRole('checkbox', { name: 'Use host default for Movies' }),
+  ).toBeChecked()
   expect(submit).toBeEnabled()
 })
 
@@ -618,6 +656,9 @@ test('a weekly limit the host would refuse is refused in the form', async () => 
   await user.click(screen.getByRole('button', { name: /Role for bob/ }))
   await user.click(await screen.findByRole('option', { name: 'Requester' }))
   const dialog = await screen.findByRole('dialog')
+  await user.click(
+    await within(dialog).findByRole('checkbox', { name: 'Use host default for Movies' }),
+  )
   const limit = await within(dialog).findByRole('spinbutton', { name: /Movies/ })
   const save = within(dialog).getByRole('button', { name: 'Make Requester' })
   const problem = 'Enter a whole number from 1 to 2147483647, or tick No limit.'
@@ -649,6 +690,7 @@ test('one season a week is said in the singular', async () => {
   await user.click(screen.getByRole('button', { name: 'Add a user' }))
   const dialog = await screen.findByRole('dialog')
   await user.click(within(dialog).getByRole('radio', { name: 'Requester' }))
+  await user.click(await within(dialog).findByRole('checkbox', { name: 'Use host default for TV' }))
   const limit = await within(dialog).findByRole('spinbutton', { name: 'Seasons a week for TV' })
 
   expect(within(dialog).getByText('seasons a week')).toBeInTheDocument()
@@ -682,7 +724,11 @@ test('cancelling the dialog the role picker opened keeps the role and gives focu
 })
 
 test('the edit dialog gives focus back to the row’s menu, in keyboard order inside', async () => {
-  const mia = { ...account(3, 'mia', 'requester'), requests: [] }
+  const mia = {
+    ...account(3, 'mia', 'requester'),
+    requests: [{ allowed: true, inherited: false, kind: 'movie', weekly_limit: 5 }],
+    uses_default_requests: false,
+  }
   stubHost({
     'GET /api/v1/requests/defaults': () => Response.json(configuredDefaults.slice(0, 1)),
     'GET /api/v1/users': () => Response.json([ada, mia]),
@@ -693,7 +739,7 @@ test('the edit dialog gives focus back to the row’s menu, in keyboard order in
   await user.click(more)
   await user.click(await screen.findByRole('menuitem', { name: 'Edit requests' }))
   const dialog = await screen.findByRole('dialog')
-  const movies = await within(dialog).findByRole('checkbox', { name: 'Movies' })
+  const movies = await within(dialog).findByRole('checkbox', { name: 'Allow Movies requests' })
 
   movies.focus()
   await user.tab()
@@ -702,6 +748,8 @@ test('the edit dialog gives focus back to the row’s menu, in keyboard order in
   expect(within(dialog).getByRole('checkbox', { name: 'No limit for Movies' })).toHaveFocus()
   await user.tab()
   expect(within(dialog).getByRole('button', { name: 'Save' })).toHaveFocus()
+  await user.tab()
+  expect(within(dialog).getByRole('button', { name: 'Reset all to defaults' })).toHaveFocus()
 
   await user.keyboard('{Escape}')
   await waitFor(() => expect(more).toHaveFocus())
@@ -740,10 +788,11 @@ test('someone who was a Requester before starts from what was kept, not from the
   const eve = {
     ...account(2, 'eve', 'viewer'),
     requests: [
-      { allowed: false, kind: 'movie', weekly_limit: 5 },
-      { allowed: true, kind: 'series', weekly_limit: null },
-      { allowed: false, kind: 'audiobook', weekly_limit: 5 },
+      { allowed: false, inherited: false, kind: 'movie', weekly_limit: 5 },
+      { allowed: true, inherited: false, kind: 'series', weekly_limit: null },
+      { allowed: false, inherited: true, kind: 'audiobook', weekly_limit: 5 },
     ],
+    uses_default_requests: false,
   }
   const requests = stubHost({
     'GET /api/v1/requests/defaults': () => Response.json(configuredDefaults),
@@ -759,21 +808,31 @@ test('someone who was a Requester before starts from what was kept, not from the
   const dialog = await screen.findByRole('dialog')
 
   const group = await within(dialog).findByRole('group', { name: 'Can request' })
-  expect(within(group).getByRole('checkbox', { name: 'Movies' })).not.toBeChecked()
-  expect(within(group).getByRole('checkbox', { name: 'TV' })).toBeChecked()
+  expect(
+    within(group).getByRole('checkbox', { name: 'Use host default for Movies' }),
+  ).not.toBeChecked()
+  expect(within(group).getByRole('checkbox', { name: 'Allow Movies requests' })).not.toBeChecked()
+  expect(within(group).getByRole('checkbox', { name: 'Use host default for TV' })).not.toBeChecked()
+  expect(within(group).getByRole('checkbox', { name: 'Allow TV requests' })).toBeChecked()
   expect(within(group).getByRole('checkbox', { name: 'No limit for TV' })).toBeChecked()
-  expect(within(group).getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
+  expect(
+    within(group).getByRole('checkbox', { name: 'Use host default for Audiobooks' }),
+  ).toBeChecked()
 
   await user.click(within(dialog).getByRole('button', { name: 'Make Requester' }))
   await waitFor(() => expect(sent(requests, 'PUT', '/api/v1/users/2')).toHaveLength(1))
+  // No overrides were modified, so only the role change is sent (stored rows are preserved).
   expect(await sent(requests, 'PUT', '/api/v1/users/2')[0]?.json()).toEqual({
-    requests: eve.requests,
     role: 'requester',
   })
 })
 
 test('a failure to save limits is not called a role change', async () => {
-  const mia = { ...account(3, 'mia', 'requester'), requests: [] }
+  const mia = {
+    ...account(3, 'mia', 'requester'),
+    requests: [{ allowed: true, inherited: true, kind: 'movie', weekly_limit: 5 }],
+    uses_default_requests: true,
+  }
   stubHost({
     'GET /api/v1/requests/defaults': () => Response.json(configuredDefaults),
     'GET /api/v1/users': () => Response.json([ada, mia]),
@@ -784,10 +843,92 @@ test('a failure to save limits is not called a role change', async () => {
   await user.click(await screen.findByRole('button', { name: 'More actions for mia' }))
   await user.click(await screen.findByRole('menuitem', { name: 'Edit requests' }))
   const dialog = await screen.findByRole('dialog')
-  await user.click(await within(dialog).findByRole('button', { name: 'Save' }))
+  await user.click(
+    await within(dialog).findByRole('checkbox', { name: 'Use host default for Movies' }),
+  )
+  await user.click(within(dialog).getByRole('button', { name: 'Save' }))
 
   expect(await within(dialog).findByText('Request limits not saved for mia')).toBeInTheDocument()
   expect(within(dialog).queryByText(/Role not changed/)).not.toBeInTheDocument()
+})
+
+test('bulk-selecting Requesters supports 3-state limit edits and Reset to host defaults', async () => {
+  const alex = {
+    ...account(3, 'alex', 'requester'),
+    requests: [
+      { allowed: true, inherited: true, kind: 'movie', weekly_limit: 5 },
+      { allowed: true, inherited: true, kind: 'series', weekly_limit: 3 },
+    ],
+    uses_default_requests: true,
+  }
+  const sam = {
+    ...account(4, 'sam', 'requester'),
+    requests: [
+      { allowed: true, inherited: false, kind: 'movie', weekly_limit: 10 },
+      { allowed: true, inherited: false, kind: 'series', weekly_limit: null },
+    ],
+    uses_default_requests: false,
+  }
+  const requests = stubHost({
+    'GET /api/v1/requests/defaults': () => Response.json(configuredDefaults.slice(0, 2)),
+    'GET /api/v1/users': () => Response.json([ada, bob, alex, sam]),
+    'POST /api/v1/users/bulk-requests': async (request) => {
+      const body = (await request.json()) as { user_ids: number[] }
+      const byId = new Map([
+        [alex.id, alex],
+        [sam.id, sam],
+      ])
+      return Response.json(body.user_ids.map((id) => byId.get(id)).filter(Boolean))
+    },
+  })
+  const user = userEvent.setup()
+  const { container } = renderUsers()
+
+  await screen.findByTestId('users')
+  // Only Requesters get selection checkboxes; admins and viewers do not.
+  expect(screen.queryByRole('checkbox', { name: 'Select ada' })).toBeNull()
+  expect(screen.queryByRole('checkbox', { name: 'Select bob' })).toBeNull()
+  expect(screen.getByRole('checkbox', { name: 'Select alex' })).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: 'Select sam' })).toBeInTheDocument()
+
+  // Select all Requesters opens the sticky SelectionToolbar.
+  await user.click(screen.getByRole('checkbox', { name: 'Select all Requesters' }))
+  expect(screen.getByText('2 Requesters selected')).toBeInTheDocument()
+  await expectNoAccessibilityViolations(container)
+
+  // Open 3-state bulk edit dialog: Movies -> Custom (8/wk), TV -> Host default.
+  await user.click(screen.getByRole('button', { name: 'Set limits…' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Edit request limits' })
+  await user.click(within(dialog).getByRole('button', { name: /Change for Movies/ }))
+  await user.click(await screen.findByRole('option', { name: 'Set custom limit' }))
+  const moviesLimit = within(dialog).getByRole('spinbutton', { name: /Movies/ })
+  await user.clear(moviesLimit)
+  await user.type(moviesLimit, '8')
+  await user.click(within(dialog).getByRole('button', { name: /Change for TV/ }))
+  await user.click(await screen.findByRole('option', { name: 'Use host default' }))
+  await user.click(within(dialog).getByRole('button', { name: 'Update 2 Requesters' }))
+
+  await waitFor(() => expect(sent(requests, 'POST', '/api/v1/users/bulk-requests')).toHaveLength(1))
+  expect(await sent(requests, 'POST', '/api/v1/users/bulk-requests')[0]?.json()).toEqual({
+    requests: [{ allowed: true, kind: 'movie', weekly_limit: 8 }],
+    reset_request_kinds: ['series'],
+    user_ids: [3, 4],
+  })
+  expect(await screen.findByText('Updated limits for 2 Requesters.')).toBeInTheDocument()
+
+  // Re-select sam and reset to host defaults via confirmation dialog.
+  await user.click(screen.getByRole('checkbox', { name: 'Select sam' }))
+  await user.click(screen.getByRole('button', { name: 'Reset to host defaults' }))
+  const confirmDialog = await screen.findByRole('dialog', {
+    name: 'Reset 1 Requester to host defaults?',
+  })
+  await user.click(within(confirmDialog).getByRole('button', { name: 'Reset 1 Requester' }))
+  await waitFor(() => expect(sent(requests, 'POST', '/api/v1/users/bulk-requests')).toHaveLength(2))
+  expect(await sent(requests, 'POST', '/api/v1/users/bulk-requests')[1]?.json()).toEqual({
+    reset_all_requests: true,
+    user_ids: [4],
+  })
+  expect(await screen.findByText('Reset 1 Requester to host defaults.')).toBeInTheDocument()
 })
 
 test('making oneself a Requester says so in one’s own words and reads only the session', async () => {

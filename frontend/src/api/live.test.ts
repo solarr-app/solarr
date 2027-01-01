@@ -117,6 +117,7 @@ test('a media kind switching asks again for every read that depends on kinds', (
     ['naming'],
     ['metadata-search'],
     ['requests'],
+    ['users'],
     ['library-resolve'],
     ['quality-profiles'],
     ['providers', 'metadata-provider'],
@@ -143,10 +144,12 @@ test('activity, queue, and target notices invalidate library-resolve batch while
   expect(changeQueryKeys(notice('target', 'movie', null))).toEqual([])
 })
 
-test('requests switching asks again for the switch and the session', () => {
+test('requests switching asks again for the switch, defaults, users and the session', () => {
   expect(changeQueryKeys({ key: null, owner: null, scope: 'requests', seq: 2 })).toEqual([
     ['requests', 'enabled'],
     ['session'],
+    ['requests', 'defaults'],
+    ['users'],
   ])
 })
 

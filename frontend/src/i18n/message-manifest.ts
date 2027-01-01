@@ -3405,13 +3405,21 @@ export const messageDescriptors = {
     id: 'settings.section.mediaManagement.description',
     message: 'Where content is filed, and how new folders and imported files are named.',
   }),
-  'settings.group.essentials': defineMessage({
-    id: 'settings.group.essentials',
-    message: 'Essentials',
+  'settings.group.media': defineMessage({
+    id: 'settings.group.media',
+    message: 'Media',
   }),
-  'settings.group.essentials.description': defineMessage({
-    id: 'settings.group.essentials.description',
-    message: 'What this host needs before it can add and download titles.',
+  'settings.group.media.description': defineMessage({
+    id: 'settings.group.media.description',
+    message: 'Where titles are stored, how files are named and matched, and tags.',
+  }),
+  'settings.group.acquisition': defineMessage({
+    id: 'settings.group.acquisition',
+    message: 'Acquisition',
+  }),
+  'settings.group.acquisition.description': defineMessage({
+    id: 'settings.group.acquisition.description',
+    message: 'Indexers, automatic search schedules, and download clients.',
   }),
   'settings.group.quality': defineMessage({
     id: 'settings.group.quality',
@@ -3422,21 +3430,41 @@ export const messageDescriptors = {
     message:
       'Which releases are acceptable, how they are scored, and how large each quality may be.',
   }),
+  'settings.group.household': defineMessage({
+    id: 'settings.group.household',
+    message: 'Household',
+  }),
+  'settings.group.household.description': defineMessage({
+    id: 'settings.group.household.description',
+    message: 'Household requests, default limits, add destinations, and who may sign in.',
+  }),
   'settings.group.integrations': defineMessage({
     id: 'settings.group.integrations',
     message: 'Integrations',
   }),
   'settings.group.integrations.description': defineMessage({
     id: 'settings.group.integrations.description',
-    message: 'Other apps told about what Solarr grabs and imports, and media servers it reads.',
+    message: 'Media servers Solarr reads and other apps notified about grabs and imports.',
   }),
-  'settings.group.host': defineMessage({
-    id: 'settings.group.host',
-    message: 'Host',
+  'settings.group.general': defineMessage({
+    id: 'settings.group.general',
+    message: 'General',
   }),
-  'settings.group.host.description': defineMessage({
-    id: 'settings.group.host.description',
-    message: 'Tags, this host’s own settings, and who may sign in.',
+  'settings.group.general.description': defineMessage({
+    id: 'settings.group.general.description',
+    message: 'Optional media shelves and the host API key.',
+  }),
+  'settings.section.requests': defineMessage({
+    id: 'settings.section.requests',
+    message: 'Requests',
+  }),
+  'settings.section.requests.description': defineMessage({
+    id: 'settings.section.requests.description',
+    message: 'Household requests switch, default weekly limits, and default add destinations.',
+  }),
+  'page.settings.requests.title': defineMessage({
+    id: 'page.settings.requests.title',
+    message: 'Requests',
   }),
   'settings.section.profiles': defineMessage({
     id: 'settings.section.profiles',
@@ -7124,7 +7152,15 @@ export const messageDescriptors = {
   }),
   'settings.section.general.description': defineMessage({
     id: 'settings.section.general.description',
-    message: 'The API key Prowlarr, Seerr and other apps use to connect to Solarr.',
+    message: 'Optional media shelves and the API key other apps use to connect to Solarr.',
+  }),
+  'general.optionalMedia.title': defineMessage({
+    id: 'general.optionalMedia.title',
+    message: 'Optional media shelves',
+  }),
+  'general.optionalMedia.description': defineMessage({
+    id: 'general.optionalMedia.description',
+    message: 'Enable additional media types beyond movies and TV.',
   }),
   'apiKey.title': defineMessage({
     id: 'apiKey.title',
@@ -8448,7 +8484,199 @@ export const messageDescriptors = {
   }),
   'users.requests.setupLink': defineMessage({
     id: 'users.requests.setupLink',
-    message: 'Settings → General → Requests',
+    message: 'Settings → Household → Requests',
+  }),
+  'users.column.requests': defineMessage({
+    id: 'users.column.requests',
+    message: 'Request limits',
+  }),
+  'users.requests.notApplicable': defineMessage({
+    id: 'users.requests.notApplicable',
+    message: 'Not applicable',
+  }),
+  'users.requests.mode.default': defineMessage({
+    id: 'users.requests.mode.default',
+    message: 'Default',
+  }),
+  'users.requests.mode.custom': defineMessage({
+    id: 'users.requests.mode.custom',
+    message: 'Custom',
+  }),
+  'users.requests.useDefault': defineMessage({
+    id: 'users.requests.useDefault',
+    message: 'Use host default',
+  }),
+  'users.requests.useDefault.label': defineMessage({
+    id: 'users.requests.useDefault.label',
+    message: 'Use host default for {kind}',
+  }),
+  'users.requests.inheritingHint': defineMessage({
+    id: 'users.requests.inheritingHint',
+    message: 'Inherits host default ({value}).',
+  }),
+  'users.requests.allowed.label': defineMessage({
+    id: 'users.requests.allowed.label',
+    message: 'Allow {kind} requests',
+  }),
+  'users.requests.resetAll': defineMessage({
+    id: 'users.requests.resetAll',
+    message: 'Reset all to defaults',
+  }),
+  'users.requests.summary.off': defineMessage({
+    id: 'users.requests.summary.off',
+    message: '{kind} off',
+  }),
+  'users.requests.summary.unlimited': defineMessage({
+    id: 'users.requests.summary.unlimited',
+    message: '{kind} unlimited',
+  }),
+  'users.requests.summary.perWeek': defineMessage({
+    id: 'users.requests.summary.perWeek',
+    message: '{kind} {count}/wk',
+  }),
+  'users.requests.summary.seasonsPerWeek': defineMessage({
+    id: 'users.requests.summary.seasonsPerWeek',
+    message: '{kind} {count, plural, one {# season/wk} other {# seasons/wk}}',
+  }),
+  'users.selection.title': defineMessage({
+    id: 'users.selection.title',
+    message: 'Act on selected Requesters',
+  }),
+  'users.selection.count': defineMessage({
+    id: 'users.selection.count',
+    message: '{count, plural, one {# Requester selected} other {# Requesters selected}}',
+  }),
+  'users.selection.clear': defineMessage({
+    id: 'users.selection.clear',
+    message: 'Clear selection',
+  }),
+  'users.selection.select': defineMessage({
+    id: 'users.selection.select',
+    message: 'Select {username}',
+  }),
+  'users.selection.selectAll': defineMessage({
+    id: 'users.selection.selectAll',
+    message: 'Select all Requesters',
+  }),
+  'users.bulk.action': defineMessage({
+    id: 'users.bulk.action',
+    message: 'Set limits…',
+  }),
+  'users.bulk.title': defineMessage({
+    id: 'users.bulk.title',
+    message: 'Edit request limits',
+  }),
+  'users.bulk.description': defineMessage({
+    id: 'users.bulk.description',
+    message:
+      '{count, plural, one {Apply allowance changes to # selected Requester. Leave a media type unchanged to keep each person’s current setting.} other {Apply allowance changes to # selected Requesters. Leave a media type unchanged to keep each person’s current setting.}}',
+  }),
+  'users.bulk.mode.unchanged': defineMessage({
+    id: 'users.bulk.mode.unchanged',
+    message: 'Keep existing',
+  }),
+  'users.bulk.mode.default': defineMessage({
+    id: 'users.bulk.mode.default',
+    message: 'Use host default',
+  }),
+  'users.bulk.mode.custom': defineMessage({
+    id: 'users.bulk.mode.custom',
+    message: 'Set custom limit',
+  }),
+  'users.bulk.kindAction.label': defineMessage({
+    id: 'users.bulk.kindAction.label',
+    message: 'Change for {kind}',
+  }),
+  'users.bulk.submit': defineMessage({
+    id: 'users.bulk.submit',
+    message: '{count, plural, one {Update # Requester} other {Update # Requesters}}',
+  }),
+  'users.bulk.saved': defineMessage({
+    id: 'users.bulk.saved',
+    message:
+      '{count, plural, one {Updated limits for # Requester.} other {Updated limits for # Requesters.}}',
+  }),
+  'users.bulk.failed': defineMessage({
+    id: 'users.bulk.failed',
+    message: 'Could not update request limits',
+  }),
+  'users.bulk.subject': defineMessage({
+    id: 'users.bulk.subject',
+    message: 'the bulk request limit update',
+  }),
+  'users.bulk.reset.action': defineMessage({
+    id: 'users.bulk.reset.action',
+    message: 'Reset to host defaults',
+  }),
+  'users.bulk.reset.question': defineMessage({
+    id: 'users.bulk.reset.question',
+    message:
+      '{count, plural, one {Reset # Requester to host defaults?} other {Reset # Requesters to host defaults?}}',
+  }),
+  'users.bulk.reset.description': defineMessage({
+    id: 'users.bulk.reset.description',
+    message:
+      'Clears every per-user override (including disabled media types) so these Requesters inherit live host defaults going forward.',
+  }),
+  'users.bulk.reset.confirm': defineMessage({
+    id: 'users.bulk.reset.confirm',
+    message: '{count, plural, one {Reset # Requester} other {Reset # Requesters}}',
+  }),
+  'users.bulk.reset.saved': defineMessage({
+    id: 'users.bulk.reset.saved',
+    message:
+      '{count, plural, one {Reset # Requester to host defaults.} other {Reset # Requesters to host defaults.}}',
+  }),
+  'users.bulk.reset.failed': defineMessage({
+    id: 'users.bulk.reset.failed',
+    message: 'Could not reset request limits',
+  }),
+  'users.bulk.reset.subject': defineMessage({
+    id: 'users.bulk.reset.subject',
+    message: 'resetting request limits',
+  }),
+  'requests.defaultLimits.title': defineMessage({
+    id: 'requests.defaultLimits.title',
+    message: 'Default request limits',
+  }),
+  'requests.defaultLimits.description': defineMessage({
+    id: 'requests.defaultLimits.description',
+    message:
+      'Starting weekly allowances inherited by Requesters (including automatic media-server accounts) unless overridden per user.',
+  }),
+  'requests.defaultLimits.pending': defineMessage({
+    id: 'requests.defaultLimits.pending',
+    message: 'default request limits',
+  }),
+  'requests.defaultLimits.save': defineMessage({
+    id: 'requests.defaultLimits.save',
+    message: 'Save defaults',
+  }),
+  'requests.defaultLimits.saved': defineMessage({
+    id: 'requests.defaultLimits.saved',
+    message: 'Saved default request limits.',
+  }),
+  'requests.defaultLimits.save.failed': defineMessage({
+    id: 'requests.defaultLimits.save.failed',
+    message: 'Default request limits not saved',
+  }),
+  'requests.defaultLimits.save.subject': defineMessage({
+    id: 'requests.defaultLimits.save.subject',
+    message: 'default request limits',
+  }),
+  'requests.defaultLimits.summaryAllInheriting': defineMessage({
+    id: 'requests.defaultLimits.summaryAllInheriting',
+    message:
+      '{count, plural, one {Applies to # Requester using host defaults.} other {Applies to all # Requesters using host defaults.}}',
+  }),
+  'requests.defaultLimits.summaryWithCustom': defineMessage({
+    id: 'requests.defaultLimits.summaryWithCustom',
+    message:
+      '{inheriting, plural, one {# Requester uses host defaults} other {# Requesters use host defaults}} · {custom, plural, one {# has custom limits.} other {# have custom limits.}}',
+  }),
+  'requests.defaultLimits.manageUsers': defineMessage({
+    id: 'requests.defaultLimits.manageUsers',
+    message: 'Manage in Users',
   }),
   'users.requests.edit': defineMessage({
     id: 'users.requests.edit',
@@ -8883,13 +9111,17 @@ export const messageDescriptors = {
     message:
       'When Requests is on, first-time users get a Requester account with the default weekly limits.',
   }),
+  'users.external.autoSignIn.defaultsLink': defineMessage({
+    id: 'users.external.autoSignIn.defaultsLink',
+    message: 'Edit default limits',
+  }),
   'users.external.autoSignIn.requestsOffHint': defineMessage({
     id: 'users.external.autoSignIn.requestsOffHint',
     message: 'First-time sign-in runs only while Requests is enabled.',
   }),
   'users.external.autoSignIn.requestsLink': defineMessage({
     id: 'users.external.autoSignIn.requestsLink',
-    message: 'Open General settings',
+    message: 'Open Requests settings',
   }),
   'users.external.autoSignIn.failed': defineMessage({
     id: 'users.external.autoSignIn.failed',

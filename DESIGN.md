@@ -114,34 +114,44 @@ UX walkthrough finding R11), owned by `SolarrMark` in
   the host narrowed to that title.
 - Core routes/screens: the routes listed in `frontend/src/shell/navigation.ts` and
   `frontend/src/features/settings-sections.tsx`.
-- Settings is four groups in setup order: Essentials (Media
-  management, Metadata sources, Indexers, Download clients: what a host needs
-  before it can add and download titles), Quality (profiles, custom formats,
-  sizes), Integrations (Connect, Media servers) and Host (Tags, General,
-  Users). Sections keep Sonarr's and Radarr's names and merge where they merge:
-  root folders and naming are Media management, and the search schedule is a
-  panel on Indexers as RSS sync is in Sonarr's Indexers › Options. `/settings`
-  is the index, one panel of cards per group, led by the setup checklist while
-  anything required is missing. A quality profile is one of its steps: a
-  new host has none, and the editor offers named starting points ("HD-1080p",
-  "Ultra-HD") instead of the host installing profiles nobody chose, so an
-  existing or migrated host gets nothing new. A page that cannot go on without a
-  setting links to it. While the reader is in Settings, the unfolded
-  sidebar lists the four groups beneath its entry as links, each
-  opening its first section and current on all of them; a section page keeps
-  the position and width of every other page, as a column of its own beside
-  the content pushed it a second column to the right. A section page is
-  headed by its group ("Essentials") over an underlined tab bar of the group's
-  sections, so the section is named once, by the current tab; the browser tab
-  reads "Media management · Essentials". Group labels among the sidebar's
-  links read as links themselves, a third level nested it too deep, and a
-  "Group / Section" heading repeated the tab beneath it. The folded rail and
-  the phone bar have no room for the groups, so there the tab bar leads with
-  All settings. Settings, System and Activity share the one tab bar. Since
-  the heading is the group, every section's first panel shows its title (the
-  section's name), its description, and its primary action top right
-  ("Add a …"); an empty list says what is missing ("No indexers yet"). Moved
-  addresses redirect with `replace`. What is not administration is not here:
+- Settings is six domain-natural groups: **Media** (Media management, Metadata
+  sources, Tags), **Acquisition** (Indexers, Download clients), **Quality**
+  (Quality profiles, Custom formats, Quality sizes), **Household** (Requests,
+  Users), **Integrations** (Media servers, Connect) and **General** (Optional
+  media shelves, API key). Sections keep Sonarr's and Radarr's names and merge
+  where they merge: root folders, naming and file/library options are Media
+  management, and the search schedule sits on Indexers as RSS sync does in
+  Sonarr's Indexers › Options. Household requests (on/off switch, host-wide
+  default request limits, and default add destinations shared with Discover
+  quick-add) lives on **Household → Requests** (`/settings/requests`), leaving
+  **General** focused on optional media shelves and the API key. `/settings` is
+  a flat index directly on `bg-surface` — hairline-separated group sections
+  holding clean clickable tiles (never cards inside cards), led by the setup
+  checklist while anything required is missing. A quality profile is one of its
+  steps: a new host has none, and the editor offers named starting points
+  ("HD-1080p", "Ultra-HD") instead of the host installing profiles nobody chose,
+  so an existing or migrated host gets nothing new. A page that cannot go on
+  without a setting links to it. While the reader is in Settings, the unfolded
+  sidebar lists the six groups beneath its entry as links, each opening its
+  first section and current on all of them; a section page keeps the position
+  and width of every other page, as a column of its own beside the content
+  pushed it a second column to the right. A section page is headed by its group
+  ("Media") over an underlined tab bar of the group's sections, so the section
+  is named once, by the current tab; the browser tab reads "Media management ·
+  Media" (or just "General" for a singleton group whose group and section share
+  one name). Group labels among the sidebar's links read as links themselves, a
+  third level nested it too deep, and a "Group / Section" heading repeated the
+  tab beneath it. The folded rail and the phone bar have no room for the
+  groups, so there the tab bar leads with All settings. Settings, System and
+  Activity share the one tab bar. Settings sections render directly on
+  `bg-surface` using two shared flat primitives (`SettingsListSection` for
+  tables/lists with description and primary action inline above the list, and
+  `SettingsSplitSection` for hairline-separated forms/toggles using a
+  two-column layout from `xl:` up and stacking below), preserving accessible
+  named regions and headings without outer card boxes or stacked panels; an
+  empty list says what is missing ("No indexers yet"). Moved addresses redirect
+  with `replace` (including `/settings/general#requests` →
+  `/settings/requests#destinations`). What is not administration is not here:
   Preferences (every role's own default views) is in the account menu, and
   Parse a release, which configures nothing, is a System page beside Status
   and Events.
@@ -270,12 +280,18 @@ Keep these structural rules consistent across every feature surface:
   - Never stack pill tabs directly above pill filters, or underline tabs above
     underline tabs.
 - **Surface framing (no cards inside cards)**:
-  - Primary browse and list tabs (Library, Wanted, Activity, Discover, Requests) place
-    their filter controls, tables, and mobile cards directly on the page surface
-    (`bg-surface`). Do not wrap an entire list tab and its filters inside an outer
-    `Panel`.
-  - Reserve `Panel` for distinct grouped sections within a detail or settings page
-    (e.g., a Seasons checklist on a title page, or grouped settings forms).
+  - Primary browse, list, and settings tabs (Library, Wanted, Activity,
+    Discover, Requests, and Settings) place their controls, forms, tables, and
+    mobile cards directly on the page surface (`bg-surface`) using hairline
+    dividers rather than wrapping entire tabs or stacked settings forms in
+    heavy `Panel` cards.
+  - Reserve `Panel` for distinct raised operational cards where elevation
+    carries structure (e.g., a Seasons checklist on a title page or the setup
+    checklist).
+  - In **Settings → Household → Users**, Requester rows display their effective
+    request limits (`Default` vs `Custom`) inline and support multi-select
+    bulk limit editing and reset to host defaults via the shared
+    `SelectionToolbar`.
 - **Consistent filter bar across desktop and mobile**:
   - **Desktop**: Row 1 opens with the segmented media-type switch, so that what is
     listed is the first thing read, then the search/filter input (`flex-1`); Row 2 places the primary slice

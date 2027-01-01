@@ -1277,6 +1277,58 @@
         "title": "BulkRemovalResponse",
         "type": "object"
       },
+      "BulkUserRequestsBody": {
+        "additionalProperties": false,
+        "description": "Atomically apply or reset request allowances for multiple requesters.",
+        "properties": {
+          "requests": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RequestAllowanceBody"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requests"
+          },
+          "reset_all_requests": {
+            "default": false,
+            "title": "Reset All Requests",
+            "type": "boolean"
+          },
+          "reset_request_kinds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reset Request Kinds"
+          },
+          "user_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "minItems": 1,
+            "title": "User Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "user_ids"
+        ],
+        "title": "BulkUserRequestsBody",
+        "type": "object"
+      },
       "CalendarPageViewModel": {
         "additionalProperties": false,
         "properties": {
@@ -2150,6 +2202,56 @@
           "present"
         ],
         "title": "CutoffUnmetResponse",
+        "type": "object"
+      },
+      "DefaultAllowanceBody": {
+        "additionalProperties": false,
+        "description": "Host-wide default request allowance for one media type.",
+        "properties": {
+          "allowed": {
+            "title": "Allowed",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "weekly_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekly Limit"
+          }
+        },
+        "required": [
+          "kind",
+          "allowed"
+        ],
+        "title": "DefaultAllowanceBody",
+        "type": "object"
+      },
+      "DefaultAllowancesBody": {
+        "additionalProperties": false,
+        "description": "Batch update of host-wide default request allowances.",
+        "properties": {
+          "allowances": {
+            "items": {
+              "$ref": "#/components/schemas/DefaultAllowanceBody"
+            },
+            "minItems": 1,
+            "title": "Allowances",
+            "type": "array"
+          }
+        },
+        "required": [
+          "allowances"
+        ],
+        "title": "DefaultAllowancesBody",
         "type": "object"
       },
       "DefaultLibraryViewsResponse": {
@@ -10552,6 +10654,11 @@
             "title": "Allowed",
             "type": "boolean"
           },
+          "inherited": {
+            "default": false,
+            "title": "Inherited",
+            "type": "boolean"
+          },
           "kind": {
             "title": "Kind",
             "type": "string"
@@ -14878,6 +14985,17 @@
           "username": {
             "title": "Username",
             "type": "string"
+          },
+          "uses_default_requests": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Uses Default Requests"
           }
         },
         "required": [
@@ -14918,6 +15036,25 @@
               }
             ],
             "title": "Requests"
+          },
+          "reset_all_requests": {
+            "default": false,
+            "title": "Reset All Requests",
+            "type": "boolean"
+          },
+          "reset_request_kinds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reset Request Kinds"
           },
           "role": {
             "anyOf": [
@@ -27464,6 +27601,94 @@
         "summary": "List My Request Dates"
       }
     },
+    "/api/v1/requests/default-allowances": {
+      "put": {
+        "description": "Atomically update host-wide default allowances inherited by requesters (ADR-0102).",
+        "operationId": "updateRequestDefaultAllowances",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefaultAllowancesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RequestDefaultsResponse"
+                  },
+                  "title": "Response Updaterequestdefaultallowances",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The body is over the host's limit."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Update Request Default Allowances"
+      }
+    },
     "/api/v1/requests/defaults": {
       "get": {
         "operationId": "readRequestDefaults",
@@ -33347,6 +33572,104 @@
           }
         ],
         "summary": "Create User"
+      }
+    },
+    "/api/v1/users/bulk-requests": {
+      "post": {
+        "description": "Atomically set or reset request allowances across multiple requesters.",
+        "operationId": "bulkUpdateUserRequests",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkUserRequestsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/UserResponse"
+                  },
+                  "title": "Response Bulkupdateuserrequests",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "No credential, or a wrong one."
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "The credential lacks a permission, or the change came from another page."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Nothing the request names is held."
+          },
+          "413": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The body is over the host's limit."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HTTPValidationError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Problem"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "ApiKey": []
+          },
+          {
+            "Session": []
+          }
+        ],
+        "summary": "Bulk Update User Requests"
       }
     },
     "/api/v1/users/external-sign-in": {

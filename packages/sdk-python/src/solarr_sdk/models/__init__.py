@@ -31,6 +31,7 @@ from .bulk_edit_outcome_response import BulkEditOutcomeResponse
 from .bulk_edit_response import BulkEditResponse
 from .bulk_removal_body import BulkRemovalBody
 from .bulk_removal_response import BulkRemovalResponse
+from .bulk_user_requests_body import BulkUserRequestsBody
 from .calendar_page_view_model import CalendarPageViewModel
 from .calendar_page_view_model_days_type_0 import CalendarPageViewModelDaysType0
 from .calendar_page_view_model_view_type_0 import CalendarPageViewModelViewType0
@@ -65,6 +66,8 @@ from .custom_format_import_response import CustomFormatImportResponse
 from .custom_format_response import CustomFormatResponse
 from .custom_format_translation_response import CustomFormatTranslationResponse
 from .cutoff_unmet_response import CutoffUnmetResponse
+from .default_allowance_body import DefaultAllowanceBody
+from .default_allowances_body import DefaultAllowancesBody
 from .default_library_views_response import DefaultLibraryViewsResponse
 from .details_body import DetailsBody
 from .diagnostic_entry_page_response import DiagnosticEntryPageResponse
@@ -501,6 +504,7 @@ __all__ = (
     "BulkEditResponse",
     "BulkRemovalBody",
     "BulkRemovalResponse",
+    "BulkUserRequestsBody",
     "CalendarPageViewModel",
     "CalendarPageViewModelDaysType0",
     "CalendarPageViewModelViewType0",
@@ -535,6 +539,8 @@ __all__ = (
     "CustomFormatResponse",
     "CustomFormatTranslationResponse",
     "CutoffUnmetResponse",
+    "DefaultAllowanceBody",
+    "DefaultAllowancesBody",
     "DefaultLibraryViewsResponse",
     "DetailsBody",
     "DiagnosticEntryPageResponse",

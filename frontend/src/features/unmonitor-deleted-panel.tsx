@@ -3,10 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { unmonitorDeletedQuery, useUpdateUnmonitorDeleted } from '../api/unmonitor-deleted'
 import { useTranslate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
-import { Button, Checkbox, Panel } from '../ui'
+import { Button, Checkbox } from '../ui'
 import { ReadState } from './read-state'
 import { useSavedDraft } from './saved-draft'
 import { Facts, Row } from './settings-form'
+import { SettingsSplitSection } from './settings-layout'
 import { WriteState } from './write-state'
 
 /**
@@ -18,7 +19,10 @@ export function UnmonitorDeletedPanel() {
   const t = useTranslate()
   const query = useQuery(unmonitorDeletedQuery())
   return (
-    <Panel description={t('unmonitorDeleted.description')} title={t('unmonitorDeleted.title')}>
+    <SettingsSplitSection
+      description={t('unmonitorDeleted.description')}
+      title={t('unmonitorDeleted.title')}
+    >
       <ReadState
         data={query.data}
         error={query.error}
@@ -28,7 +32,7 @@ export function UnmonitorDeletedPanel() {
       >
         {(enabled) => <UnmonitorDeletedForm enabled={enabled} />}
       </ReadState>
-    </Panel>
+    </SettingsSplitSection>
   )
 }
 

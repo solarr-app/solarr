@@ -3110,7 +3110,7 @@ async function heldControls(page) {
  */
 async function settingsKeyboard(page) {
   const evidence = {}
-  const order = ['Essentials', 'Quality', 'Integrations', 'Host']
+  const order = ['Media', 'Acquisition', 'Quality', 'Household', 'Integrations', 'General']
   const focused = () =>
     page.evaluate(() => ({
       text: document.activeElement?.textContent?.trim() ?? null,
@@ -3164,7 +3164,7 @@ async function settingsKeyboard(page) {
     await page.getByRole('button', { name: 'Sections', exact: true }).click()
   }
   const now = await groups.getByRole('link', { name: 'Integrations', exact: true }).getAttribute('aria-current')
-  if (opened !== '/settings/connect' || now !== 'page') {
+  if (opened !== '/settings/media-servers' || now !== 'page') {
     throw new Error(`Enter on Integrations opened ${opened} with its group current ${now}`)
   }
   evidence.opened = opened

@@ -1,11 +1,12 @@
-import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { useId, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 
 import {
   externalSignInSettingsQuery,
   importCandidatesQuery,
   importSourcesQuery,
+  useBulkUpdateUserRequests,
   useCreateUser,
   useImportUsers,
   useLinkUser,
@@ -20,7 +21,6 @@ import {
 } from '../api/accounts'
 import { explainedRefusal } from '../api/host-error'
 import { requestDefaultsQuery, sessionQuery, type Role } from '../api/queries'
-import type { RequestDefaultsRow } from '../api/reads'
 import { useI18n, useTranslate, type I18nValue, type Translate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
 import {
@@ -32,10 +32,10 @@ import {
   DataTable,
   ModalDialog,
   ModalFooter,
-  Panel,
   RadioGroup,
   RowActions,
   Select,
+  SelectionToolbar,
   TextField,
   Toast,
   useHeldRowFocus,
@@ -47,69 +47,38 @@ import {
   type NewPassword,
 } from './password-fields'
 import { ReadState } from './read-state'
-import { requestKindSwitchLabel } from './requests/request-status'
+import {
+  areBulkAllowanceDraftsValid,
+  areUserAllowanceDraftsValid,
+  buildBulkAllowanceDrafts,
+  buildUserAllowanceDrafts,
+  BulkAllowancesFields,
+  formatAllowanceSummary,
+  serializeBulkAllowances,
+  serializeCreateAllowances,
+  serializeUserAllowances,
+  UserAllowancesFields,
+  type BulkAllowanceDraft,
+  type RequestDefaultsRead,
+  type UserAllowanceDraft,
+} from './requester-allowances-fields'
 import { RoleRefusal } from './role-refusal'
+import { SettingsListSection } from './settings-layout'
 import { WriteState } from './write-state'
 
 /** Least power first, so the choice a person makes by default is the safe one. */
 const roles: readonly Role[] = ['requester', 'viewer', 'editor', 'admin']
 
-type AllowanceDraft = {
-  kind: string
-  allowed: boolean
-  limit: string
-  unlimited: boolean
-}
-
-/** The host's own bound on a weekly limit. */
-const MAX_WEEKLY_LIMIT = 2 ** 31 - 1
-
-/** A saved allowance as the host keeps it, or else what a new Requester starts with. */
-function buildAllowanceDrafts(
-  defaults: readonly RequestDefaultsRow[],
-  existing: readonly RequestAllowance[] | null,
-): readonly AllowanceDraft[] {
-  return defaults.map(({ kind, newRequester }) => {
-    const saved = existing?.find((entry) => entry.kind === kind)
-    // A media type switched on later is not requestable until it is ticked.
-    const from = saved ?? (existing === null ? newRequester : { ...newRequester, allowed: false })
-    return {
-      allowed: from.allowed,
-      kind,
-      limit: String(from.weeklyLimit ?? newRequester.weeklyLimit ?? ''),
-      unlimited: from.weeklyLimit === null,
-    }
-  })
-}
-
-/** The drafts as edited; until then what {@link buildAllowanceDrafts} makes of the defaults. */
-function useAllowanceDrafts(
+/** The per-user drafts as edited; until then what {@link buildUserAllowanceDrafts} makes of the defaults. */
+function useUserAllowanceDrafts(
   defaults: RequestDefaultsRead,
   existing: readonly RequestAllowance[] | null,
 ) {
-  const [edited, setEdited] = useState<readonly AllowanceDraft[] | null>(null)
+  const [edited, setEdited] = useState<readonly UserAllowanceDraft[] | null>(null)
   const drafts =
-    edited ?? (defaults.data === undefined ? null : buildAllowanceDrafts(defaults.data, existing))
+    edited ??
+    (defaults.data === undefined ? null : buildUserAllowanceDrafts(defaults.data, existing))
   return [drafts, setEdited] as const
-}
-
-function parseLimit(raw: string): number | null {
-  const trimmed = raw.trim()
-  if (!/^\d+$/.test(trimmed)) return null
-  const parsed = Number(trimmed)
-  return parsed >= 1 && parsed <= MAX_WEEKLY_LIMIT ? parsed : null
-}
-
-function areAllowanceDraftsValid(drafts: readonly AllowanceDraft[]): boolean {
-  return drafts.every((entry) => entry.unlimited || parseLimit(entry.limit) !== null)
-}
-
-function toAllowancePayload(drafts: readonly AllowanceDraft[]): RequestAllowance[] {
-  return drafts.map((entry) => ({
-    allowed: entry.allowed,
-    kind: entry.kind,
-    weeklyLimit: entry.unlimited ? null : parseLimit(entry.limit),
-  }))
 }
 
 function RoleSummary({ role }: Readonly<{ role: Role }>) {
@@ -133,141 +102,12 @@ function RoleSummary({ role }: Readonly<{ role: Role }>) {
   )
 }
 
-type RequestDefaultsRead = UseQueryResult<readonly RequestDefaultsRow[]>
-
-/** `drafts` is null until the defaults are read, and nothing can be saved then. */
-function RequesterAllowancesFields({
-  defaults,
-  drafts,
-  isDisabled,
-  onChange,
-  onFollowSetupLink,
-  showProblems,
-}: Readonly<{
-  defaults: RequestDefaultsRead
-  drafts: readonly AllowanceDraft[] | null
-  isDisabled: boolean
-  onChange: (next: readonly AllowanceDraft[]) => void
-  onFollowSetupLink: () => void
-  showProblems: boolean
-}>) {
-  const t = useTranslate()
-  const id = useId()
-  return (
-    <ReadState
-      data={drafts ?? undefined}
-      error={defaults.error}
-      isPending={defaults.isPending}
-      onRetry={() => void defaults.refetch()}
-      subject={t('users.requests.pending')}
-    >
-      {(rows) => {
-        const updateRow = (kind: string, patch: Partial<AllowanceDraft>) => {
-          onChange(rows.map((entry) => (entry.kind === kind ? { ...entry, ...patch } : entry)))
-        }
-        const unset = rows
-          .filter(
-            (entry) =>
-              entry.allowed && defaults.data?.some((one) => one.kind === entry.kind && !one.setUp),
-          )
-          .map((entry) => requestKindSwitchLabel(t, entry.kind))
-        return (
-          <div className="grid gap-3">
-            <fieldset className="grid min-w-0 gap-2 border-0 p-0">
-              <legend className="sr-only">{t('users.requests.column.canRequest')}</legend>
-              <div
-                aria-hidden="true"
-                className="hidden grid-cols-[minmax(0,1fr)_14rem_6rem] gap-3 text-label text-fg-secondary sm:grid"
-              >
-                <span>{t('users.requests.column.canRequest')}</span>
-                <span>{t('users.requests.column.limit')}</span>
-              </div>
-              {rows.map((entry) => {
-                const kind = requestKindSwitchLabel(t, entry.kind)
-                const seasons = entry.kind === 'series'
-                const invalid = showProblems && !entry.unlimited && parseLimit(entry.limit) === null
-                const problem = `${id}-${entry.kind}`
-                return (
-                  <div
-                    className="grid items-center gap-2 border-b border-border/50 pb-2 last:border-b-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_14rem_6rem] sm:gap-3"
-                    key={entry.kind}
-                  >
-                    <Checkbox
-                      isDisabled={isDisabled}
-                      isSelected={entry.allowed}
-                      label={kind}
-                      onChange={(allowed) => updateRow(entry.kind, { allowed })}
-                    />
-                    <div className="flex items-center gap-2">
-                      <TextField
-                        {...(invalid ? { 'aria-describedby': problem } : {})}
-                        className="w-20 shrink-0"
-                        inputMode="numeric"
-                        isDisabled={isDisabled || entry.unlimited}
-                        isInvalid={invalid}
-                        label={
-                          seasons
-                            ? t('users.requests.limit.seasonsLabel', { kind })
-                            : t('users.requests.limit.label', { kind })
-                        }
-                        labelHidden
-                        onChange={(limit) => updateRow(entry.kind, { limit })}
-                        type="number"
-                        validationBehavior="aria"
-                        value={entry.limit}
-                      />
-                      <span className="text-body-sm text-fg-secondary">
-                        {seasons
-                          ? t('users.requests.unit.seasonsPerWeek', {
-                              count: parseLimit(entry.limit) ?? 0,
-                            })
-                          : t('users.requests.unit.perWeek')}
-                      </span>
-                    </div>
-                    <Checkbox
-                      aria-label={t('users.requests.noLimit.label', { kind })}
-                      isDisabled={isDisabled}
-                      isSelected={entry.unlimited}
-                      label={t('users.requests.noLimit')}
-                      onChange={(unlimited) => updateRow(entry.kind, { unlimited })}
-                    />
-                    {invalid ? (
-                      <p
-                        className="text-body-sm text-status-critical sm:col-span-full"
-                        id={problem}
-                      >
-                        {t('users.requests.limit.invalid', { max: String(MAX_WEEKLY_LIMIT) })}
-                      </p>
-                    ) : null}
-                  </div>
-                )
-              })}
-            </fieldset>
-            {unset.length === 0 ? null : (
-              <p className="text-body-sm text-fg-secondary">
-                {t('users.requests.setupNeeded', { kinds: unset.join(', ') })}{' '}
-                <Link
-                  className="text-accent underline"
-                  hash="requests"
-                  onClick={onFollowSetupLink}
-                  to="/settings/general"
-                >
-                  {t('users.requests.setupLink')}
-                </Link>
-              </p>
-            )}
-          </div>
-        )
-      }}
-    </ReadState>
-  )
-}
-
 /**
  * The accounts that may sign in to this host, and their roles (ADR-0054).
  *
- * Only an administrator reaches it from the settings index; anyone else who
- * opens the address is told by the host that their role cannot list accounts.
+ * Renders directly on `bg-surface`, displays each Requester's effective
+ * allowances (`Default` vs `Custom`), and supports multi-select bulk limit
+ * editing and reset to host defaults via `SelectionToolbar`.
  */
 export function UsersPage() {
   const t = useTranslate()
@@ -280,6 +120,7 @@ export function UsersPage() {
   const sourcesQuery = useQuery({ ...importSourcesQuery(), enabled: canManage })
   const autoSignInQuery = useQuery({ ...externalSignInSettingsQuery(), enabled: canManage })
   const setAutoSignIn = useSetExternalSignIn()
+  const bulkReset = useBulkUpdateUserRequests()
   const enabledSources = (sourcesQuery.data ?? []).filter((source) => source.enabled)
   const singleSourceLabel =
     enabledSources.length === 1 ? (enabledSources[0]?.pluginDisplayName ?? null) : null
@@ -291,6 +132,8 @@ export function UsersPage() {
   const [unlinking, setUnlinking] = useState<UserRow | null>(null)
   // The account as it was when its dialog opened.
   const [editingRequester, setEditingRequester] = useState<UserRow | null>(null)
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(() => new Set())
+  const [bulkEditing, setBulkEditing] = useState(false)
   const [receipt, setReceipt] = useState<{ id: number; message: string } | null>(null)
   const announce = (message: string) =>
     setReceipt((current) => ({ id: (current?.id ?? 0) + 1, message }))
@@ -299,6 +142,32 @@ export function UsersPage() {
   const held = useHeldRowFocus(region)
   if (!canManage) return <RoleRefusal title={t('settings.section.users')} />
 
+  const users = query.data ?? []
+  const requesters = requestsEnabled ? users.filter((user) => user.role === 'requester') : []
+  const selectedRequesters = requesters.filter((user) => selectedIds.has(user.id))
+  const allRequestersSelected =
+    requesters.length > 0 && selectedRequesters.length === requesters.length
+  const someRequestersSelected =
+    selectedRequesters.length > 0 && selectedRequesters.length < requesters.length
+
+  const toggleUserSelection = (userId: number, selected: boolean) => {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (selected) next.add(userId)
+      else next.delete(userId)
+      return next
+    })
+  }
+
+  const toggleAllRequesters = (selected: boolean) => {
+    setSelectedIds(selected ? new Set(requesters.map((user) => user.id)) : new Set())
+  }
+
+  const clearSelection = () => {
+    bulkReset.reset()
+    setSelectedIds(new Set())
+  }
+
   const importLabel =
     singleSourceLabel !== null
       ? t('users.import.button', { server: singleSourceLabel })
@@ -306,7 +175,7 @@ export function UsersPage() {
 
   return (
     <div className="contents" ref={region} {...held}>
-      <Panel
+      <SettingsListSection
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button onPress={() => setImporting(true)} variant="secondary">
@@ -319,9 +188,10 @@ export function UsersPage() {
         }
         description={t('settings.section.users.description')}
         title={t('settings.section.users')}
+        titleHidden
       >
         {enabledSources.length > 0 && autoSignInQuery.data !== undefined ? (
-          <div className="grid gap-1 border-b border-border/60 pb-3">
+          <div className="grid gap-1 border-b border-border/60 pb-4">
             <Checkbox
               isDisabled={setAutoSignIn.isPending}
               isSelected={autoSignInQuery.data}
@@ -343,11 +213,24 @@ export function UsersPage() {
             />
             <p className="text-body-sm text-fg-muted">
               {requestsEnabled ? (
-                t('users.external.autoSignIn.hint')
+                <>
+                  {t('users.external.autoSignIn.hint')}{' '}
+                  <Link
+                    className="text-accent underline"
+                    hash="default-limits"
+                    to="/settings/requests"
+                  >
+                    {t('users.external.autoSignIn.defaultsLink')}
+                  </Link>
+                </>
               ) : (
                 <>
                   {t('users.external.autoSignIn.requestsOffHint')}{' '}
-                  <Link className="text-accent underline" hash="requests" to="/settings/general">
+                  <Link
+                    className="text-accent underline"
+                    hash="household-requests"
+                    to="/settings/requests"
+                  >
                     {t('users.external.autoSignIn.requestsLink')}
                   </Link>
                 </>
@@ -362,6 +245,79 @@ export function UsersPage() {
             />
           </div>
         ) : null}
+
+        {requestsEnabled && requesters.length > 0 ? (
+          <SelectionToolbar
+            active={selectedRequesters.length > 0}
+            label={t('users.selection.title')}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p aria-live="polite" className="text-body font-semibold text-accent tabular-nums">
+                {t('users.selection.count', { count: selectedRequesters.length })}
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  isDisabled={bulkReset.isPending}
+                  onPress={clearSelection}
+                  variant="secondary"
+                >
+                  {t('users.selection.clear')}
+                </Button>
+                <Button
+                  isDisabled={bulkReset.isPending}
+                  onPress={() => {
+                    bulkReset.reset()
+                    setBulkEditing(true)
+                  }}
+                  variant="secondary"
+                >
+                  {t('users.bulk.action')}
+                </Button>
+                <ConfirmAction
+                  confirmLabel={t('users.bulk.reset.confirm', {
+                    count: selectedRequesters.length,
+                  })}
+                  isPending={bulkReset.isPending}
+                  label={t('users.bulk.reset.action')}
+                  onConfirm={() => {
+                    bulkReset.mutate(
+                      {
+                        resetAllRequests: true,
+                        userIds: selectedRequesters.map((user) => user.id),
+                      },
+                      {
+                        onSuccess: (updated) => {
+                          setSelectedIds(new Set())
+                          announce(t('users.bulk.reset.saved', { count: updated.length }))
+                        },
+                      },
+                    )
+                  }}
+                  question={t('users.bulk.reset.question', {
+                    count: selectedRequesters.length,
+                  })}
+                  tone="critical"
+                >
+                  <div className="grid gap-2">
+                    <p className="text-body text-fg">{t('users.bulk.reset.description')}</p>
+                    <p className="text-body-sm font-medium text-fg-secondary">
+                      {selectedRequesters.map((user) => user.username).join(', ')}
+                    </p>
+                  </div>
+                </ConfirmAction>
+              </div>
+            </div>
+            <WriteState
+              error={bulkReset.error}
+              failedTitle={t('users.bulk.reset.failed')}
+              floating
+              isPending={bulkReset.isPending}
+              onDismiss={() => bulkReset.reset()}
+              subject={t('users.bulk.reset.subject')}
+            />
+          </SelectionToolbar>
+        ) : null}
+
         <ReadState
           data={query.data}
           error={query.error}
@@ -370,11 +326,21 @@ export function UsersPage() {
           pending="rows"
           subject={t('users.pending')}
         >
-          {(users) => (
+          {(loadedUsers) => (
             <>
-              <p aria-live="polite" className="tabular-nums text-body-sm text-fg-muted">
-                {t('users.count', { count: users.length })}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p aria-live="polite" className="tabular-nums text-body-sm text-fg-muted">
+                  {t('users.count', { count: loadedUsers.length })}
+                </p>
+                {requestsEnabled && requesters.length > 0 ? (
+                  <Checkbox
+                    isIndeterminate={someRequestersSelected}
+                    isSelected={allRequestersSelected}
+                    label={t('users.selection.selectAll')}
+                    onChange={toggleAllRequesters}
+                  />
+                ) : null}
+              </div>
               <DataTable
                 caption={t('users.caption')}
                 columns={columns(
@@ -382,6 +348,9 @@ export function UsersPage() {
                   formatDateTime,
                   self,
                   requestsEnabled,
+                  requesters.length > 0,
+                  selectedIds,
+                  toggleUserSelection,
                   enabledSources,
                   singleSourceLabel,
                   setResetting,
@@ -391,8 +360,13 @@ export function UsersPage() {
                   announce,
                 )}
                 data-testid="users"
+                isRowSelected={
+                  requestsEnabled
+                    ? (user) => user.role === 'requester' && selectedIds.has(user.id)
+                    : undefined
+                }
                 rowKey={(user) => String(user.id)}
-                rows={users}
+                rows={loadedUsers}
               />
             </>
           )}
@@ -412,6 +386,17 @@ export function UsersPage() {
             onImported={(count) => announce(t('users.import.saved', { count }))}
             requestsEnabled={requestsEnabled}
             sources={enabledSources}
+          />
+        ) : null}
+        {bulkEditing && selectedRequesters.length > 0 ? (
+          <BulkRequesterLimitsDialog
+            defaults={defaults}
+            onDone={() => setBulkEditing(false)}
+            onSaved={(count) => {
+              setSelectedIds(new Set())
+              announce(t('users.bulk.saved', { count }))
+            }}
+            selected={selectedRequesters}
           />
         ) : null}
         {linking === null ? null : (
@@ -472,7 +457,7 @@ export function UsersPage() {
         {receipt === null ? null : (
           <Toast key={`receipt-${receipt.id}`} message={receipt.message} />
         )}
-      </Panel>
+      </SettingsListSection>
     </div>
   )
 }
@@ -482,6 +467,9 @@ function columns(
   formatDateTime: I18nValue['formatDateTime'],
   self: number | null,
   requestsEnabled: boolean,
+  hasRequesters: boolean,
+  selectedIds: ReadonlySet<number>,
+  onToggleUser: (id: number, selected: boolean) => void,
   enabledSources: readonly ImportSource[],
   singleSourceLabel: string | null,
   onReset: (user: UserRow) => void,
@@ -491,6 +479,25 @@ function columns(
   announce: (message: string) => void,
 ): readonly Column<UserRow>[] {
   return [
+    ...(requestsEnabled && hasRequesters
+      ? [
+          {
+            cell: (user: UserRow) =>
+              user.role === 'requester' ? (
+                <Checkbox
+                  isSelected={selectedIds.has(user.id)}
+                  label={t('users.selection.select', { username: user.username })}
+                  labelHidden
+                  onChange={(selected) => onToggleUser(user.id, selected)}
+                />
+              ) : null,
+            header: t('users.selection.selectAll'),
+            id: 'select',
+            mobilePriority: 'primary' as const,
+            role: 'selection' as const,
+          },
+        ]
+      : []),
     {
       cell: (user) => {
         const serverName = user.authServerName ?? t('users.external.serverFallback')
@@ -527,6 +534,39 @@ function columns(
       id: 'role',
       mobilePriority: 'primary',
     },
+    ...(requestsEnabled
+      ? [
+          {
+            cell: (user: UserRow) => {
+              if (user.role !== 'requester' || user.requests === null) {
+                return (
+                  <span className="text-fg-muted">
+                    <span aria-hidden="true">—</span>
+                    <span className="sr-only">{t('users.requests.notApplicable')}</span>
+                  </span>
+                )
+              }
+              return (
+                <span className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="min-w-0 text-body-sm text-fg-secondary tabular-nums">
+                    {formatAllowanceSummary(t, user.requests)}
+                  </span>
+                  <Badge tone={user.usesDefaultRequests ? 'neutral' : 'accent'}>
+                    {t(
+                      user.usesDefaultRequests
+                        ? 'users.requests.mode.default'
+                        : 'users.requests.mode.custom',
+                    )}
+                  </Badge>
+                </span>
+              )
+            },
+            header: t('users.column.requests'),
+            id: 'requests',
+            mobilePriority: 'primary' as const,
+          },
+        ]
+      : []),
     {
       cell: (user) =>
         formatDateTime(new Date(user.created), { dateStyle: 'medium', timeStyle: 'short' }),
@@ -581,9 +621,6 @@ function RoleControl({
       : baseRoles.filter((role) => role !== 'requester')
   return (
     <div className="grid min-w-36 gap-1.5">
-      {/* Not disabled while the write is out: the choice returns focus to
-          this trigger, and a disabled trigger would drop it. A second choice
-          made meanwhile is ignored instead, so two writes never race. */}
       <Select
         label={t('users.role.label', { username: user.username })}
         labelHidden
@@ -751,7 +788,7 @@ function AddUserDialog({
   const [username, setUsername] = useState('')
   const [role, setRole] = useState<Role>('viewer')
   const [secret, setSecret] = useState<NewPassword>(emptyNewPassword)
-  const [currentAllowances, setAllowances] = useAllowanceDrafts(defaults, null)
+  const [currentAllowances, setAllowances] = useUserAllowanceDrafts(defaults, null)
   const [submitted, setSubmitted] = useState(false)
   const availableRoles = requestsEnabled ? roles : roles.filter((one) => one !== 'requester')
   const activeRole: Role = !requestsEnabled && role === 'requester' ? 'viewer' : role
@@ -770,20 +807,19 @@ function AddUserDialog({
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
-          // Fields stay focusable while a write is out; Enter again
-          // must not send a second one.
           if (create.isPending) return
           setSubmitted(true)
           if (username.trim().length === 0 || !isNewPasswordValid(secret)) return
           if (awaitingDefaults) return
-          const requests = activeRole === 'requester' ? (currentAllowances ?? []) : null
-          if (requests !== null && !areAllowanceDraftsValid(requests)) return
+          const drafts = activeRole === 'requester' ? (currentAllowances ?? []) : null
+          if (drafts !== null && !areUserAllowanceDraftsValid(drafts)) return
+          const customRequests = drafts === null ? undefined : serializeCreateAllowances(drafts)
           create.mutate(
             {
               password: secret.password,
               role: activeRole,
               username: username.trim(),
-              ...(requests === null ? {} : { requests: toAllowancePayload(requests) }),
+              ...(customRequests === undefined ? {} : { requests: customRequests }),
             },
             {
               onSuccess: (user) => {
@@ -816,7 +852,7 @@ function AddUserDialog({
           <RoleSummary role={activeRole} />
         </div>
         {activeRole === 'requester' ? (
-          <RequesterAllowancesFields
+          <UserAllowancesFields
             defaults={defaults}
             drafts={currentAllowances}
             isDisabled={create.isPending}
@@ -876,9 +912,28 @@ function RequesterSettingsDialog({
 }>) {
   const t = useTranslate()
   const update = useUpdateUser()
-  const [currentAllowances, setAllowances] = useAllowanceDrafts(defaults, user.requests)
+  const [currentAllowances, setAllowances] = useUserAllowanceDrafts(defaults, user.requests)
   const [submitted, setSubmitted] = useState(false)
   const changingToRequester = user.role !== 'requester'
+  const hasAnyOverride = user.usesDefaultRequests === false
+
+  const submitResetAll = () => {
+    if (update.isPending) return
+    update.mutate(
+      {
+        id: user.id,
+        resetAllRequests: true,
+        ...(changingToRequester ? { isSelf, role: 'requester' } : {}),
+      },
+      {
+        onSuccess: (changed) => {
+          onSaved(changed)
+          onDone()
+        },
+      },
+    )
+  }
+
   return (
     <ModalDialog
       isOpen
@@ -900,11 +955,20 @@ function RequesterSettingsDialog({
           event.preventDefault()
           if (update.isPending || currentAllowances === null) return
           setSubmitted(true)
-          if (!areAllowanceDraftsValid(currentAllowances)) return
+          if (!areUserAllowanceDraftsValid(currentAllowances)) return
+          const { requests, resetRequestKinds } = serializeUserAllowances(
+            currentAllowances,
+            user.requests,
+          )
+          if (!changingToRequester && requests === undefined && resetRequestKinds === undefined) {
+            onDone()
+            return
+          }
           update.mutate(
             {
               id: user.id,
-              requests: toAllowancePayload(currentAllowances),
+              ...(requests === undefined ? {} : { requests }),
+              ...(resetRequestKinds === undefined ? {} : { resetRequestKinds }),
               ...(changingToRequester ? { isSelf, role: 'requester' } : {}),
             },
             {
@@ -923,7 +987,7 @@ function RequesterSettingsDialog({
               : t('users.requests.signsOut', { username: user.username })}
           </p>
         ) : null}
-        <RequesterAllowancesFields
+        <UserAllowancesFields
           defaults={defaults}
           drafts={currentAllowances}
           isDisabled={update.isPending}
@@ -955,7 +1019,106 @@ function RequesterSettingsDialog({
           >
             {changingToRequester ? t('users.requests.makeSubmit') : t('users.requests.editSubmit')}
           </Button>
+          {hasAnyOverride ? (
+            <Button isDisabled={update.isPending} onPress={submitResetAll} variant="secondary">
+              {t('users.requests.resetAll')}
+            </Button>
+          ) : null}
           <Button isDisabled={update.isPending} onPress={onDone} variant="ghost">
+            {t('action.cancel')}
+          </Button>
+        </ModalFooter>
+      </form>
+    </ModalDialog>
+  )
+}
+
+function BulkRequesterLimitsDialog({
+  defaults,
+  onDone,
+  onSaved,
+  selected,
+}: Readonly<{
+  defaults: RequestDefaultsRead
+  onDone: () => void
+  onSaved: (count: number) => void
+  selected: readonly UserRow[]
+}>) {
+  const t = useTranslate()
+  const bulk = useBulkUpdateUserRequests()
+  const [edited, setEdited] = useState<readonly BulkAllowanceDraft[] | null>(null)
+  const [submitted, setSubmitted] = useState(false)
+  const drafts =
+    edited ?? (defaults.data === undefined ? null : buildBulkAllowanceDrafts(defaults.data))
+  const serialized = drafts === null ? null : serializeBulkAllowances(drafts)
+  const hasAnyChange =
+    serialized !== null &&
+    (serialized.requests !== undefined || serialized.resetRequestKinds !== undefined)
+
+  return (
+    <ModalDialog
+      description={t('users.bulk.description', { count: selected.length })}
+      isOpen
+      onOpenChange={(open) => {
+        if (!open) onDone()
+      }}
+      title={t('users.bulk.title')}
+    >
+      <form
+        className="grid gap-4"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (bulk.isPending || drafts === null || serialized === null) return
+          setSubmitted(true)
+          if (!hasAnyChange || !areBulkAllowanceDraftsValid(drafts)) return
+          bulk.mutate(
+            {
+              userIds: selected.map((user) => user.id),
+              ...(serialized.requests === undefined ? {} : { requests: serialized.requests }),
+              ...(serialized.resetRequestKinds === undefined
+                ? {}
+                : { resetRequestKinds: serialized.resetRequestKinds }),
+            },
+            {
+              onSuccess: (updated) => {
+                onSaved(updated.length)
+                onDone()
+              },
+            },
+          )
+        }}
+      >
+        <p className="text-body-sm font-medium text-fg-secondary">
+          {selected.map((user) => user.username).join(', ')}
+        </p>
+        <BulkAllowancesFields
+          defaults={defaults}
+          drafts={drafts}
+          isDisabled={bulk.isPending}
+          onChange={setEdited}
+          showProblems={submitted}
+        />
+        <ModalFooter
+          status={
+            <WriteState
+              error={bulk.error}
+              failedTitle={t('users.bulk.failed')}
+              isPending={bulk.isPending}
+              onDismiss={() => bulk.reset()}
+              subject={t('users.bulk.subject')}
+            />
+          }
+        >
+          <Button
+            isDisabled={!hasAnyChange}
+            isPending={bulk.isPending}
+            type="submit"
+            variant="primary"
+          >
+            {t('users.bulk.submit', { count: selected.length })}
+          </Button>
+          <Button isDisabled={bulk.isPending} onPress={onDone} variant="ghost">
             {t('action.cancel')}
           </Button>
         </ModalFooter>
@@ -1063,7 +1226,7 @@ function ImportUsersDialog({
     requestsEnabled ? 'requester' : 'viewer',
   )
   const activeRole = !requestsEnabled && role === 'requester' ? 'viewer' : role
-  const [currentAllowances, setAllowances] = useAllowanceDrafts(defaults, null)
+  const [currentAllowances, setAllowances] = useUserAllowanceDrafts(defaults, null)
   const [submitted, setSubmitted] = useState(false)
 
   const title =
@@ -1144,13 +1307,13 @@ function ImportUsersForm({
 }: Readonly<{
   activeRole: 'requester' | 'viewer' | 'editor'
   availableRoles: readonly ('requester' | 'viewer' | 'editor')[]
-  currentAllowances: readonly AllowanceDraft[] | null
+  currentAllowances: readonly UserAllowanceDraft[] | null
   defaults: RequestDefaultsRead
   importUsers: ReturnType<typeof useImportUsers>
   onDone: () => void
   onImported: (count: number) => void
   selectedIds: readonly string[]
-  setAllowances: (next: readonly AllowanceDraft[]) => void
+  setAllowances: (next: readonly UserAllowanceDraft[]) => void
   setRole: (role: 'requester' | 'viewer' | 'editor') => void
   setSelectedIds: (next: readonly string[]) => void
   setServerKey: (key: string) => void
@@ -1182,14 +1345,15 @@ function ImportUsersForm({
           if (importUsers.isPending) return
           setSubmitted(true)
           if (selectedIds.length === 0 || awaitingDefaults) return
-          const requests = activeRole === 'requester' ? (currentAllowances ?? []) : null
-          if (requests !== null && !areAllowanceDraftsValid(requests)) return
+          const drafts = activeRole === 'requester' ? (currentAllowances ?? []) : null
+          if (drafts !== null && !areUserAllowanceDraftsValid(drafts)) return
+          const customRequests = drafts === null ? undefined : serializeCreateAllowances(drafts)
           importUsers.mutate(
             {
               externalUserIds: selectedIds,
               role: activeRole,
               serverKey: source.key,
-              ...(requests === null ? {} : { requests: toAllowancePayload(requests) }),
+              ...(customRequests === undefined ? {} : { requests: customRequests }),
             },
             {
               onSuccess: (created) => {
@@ -1272,7 +1436,7 @@ function ImportUsersForm({
           <RoleSummary role={activeRole} />
         </div>
         {activeRole === 'requester' ? (
-          <RequesterAllowancesFields
+          <UserAllowancesFields
             defaults={defaults}
             drafts={currentAllowances}
             isDisabled={importUsers.isPending}

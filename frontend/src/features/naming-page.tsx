@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import {
   namingQuery,
@@ -12,8 +12,9 @@ import type { NamingExampleResponse, NamingFieldResponse } from '../api/generate
 import type { MessageKey } from '../i18n/catalog'
 import { useI18n, useTranslate, type Translate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
-import { Button, Disclosure, Panel, Select, TextField } from '../ui'
+import { Button, Disclosure, Select, TextField } from '../ui'
 import { ReadState } from './read-state'
+import { SettingsListSection } from './settings-layout'
 import { WriteState } from './write-state'
 
 /** Owner and setting words the host sends as keys; the page owns their labels. */
@@ -107,7 +108,7 @@ export function NamingPage() {
   const t = useTranslate()
   const query = useQuery(namingQuery())
   return (
-    <Panel description={t('naming.description')} title={t('naming.title')}>
+    <SettingsListSection description={t('naming.description')} title={t('naming.title')}>
       <ReadState
         data={query.data}
         error={query.error}
@@ -123,7 +124,7 @@ export function NamingPage() {
           </div>
         )}
       </ReadState>
-    </Panel>
+    </SettingsListSection>
   )
 }
 
@@ -177,12 +178,22 @@ function SchemeEditor({ number, scheme }: Readonly<{ number: number; scheme: Nam
       )
     })
 
+  const headingId = useId()
   const examples: readonly NamingExampleResponse[] =
     checked === null ? scheme.examples : checked.examples
   const invalid = Object.keys(problems).length > 0
 
   return (
-    <Panel description={t('naming.scheme.description')} title={title}>
+    <section
+      aria-labelledby={headingId}
+      className="grid min-w-0 gap-4 border-t border-border/50 pt-5 first:border-t-0 first:pt-0"
+    >
+      <div className="grid gap-1">
+        <h3 className="text-body font-semibold text-fg" id={headingId}>
+          {title}
+        </h3>
+        <p className="max-w-prose text-body-sm text-fg-muted">{t('naming.scheme.description')}</p>
+      </div>
       <form
         aria-label={t('naming.form.label', { scheme: title })}
         className="grid gap-4"
@@ -274,7 +285,7 @@ function SchemeEditor({ number, scheme }: Readonly<{ number: number; scheme: Nam
         caption={checked === null ? t('naming.examples.saved') : t('naming.examples.draft')}
         examples={examples}
       />
-    </Panel>
+    </section>
   )
 }
 

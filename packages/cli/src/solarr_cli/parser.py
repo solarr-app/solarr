@@ -116,8 +116,53 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
     )
     set_requests.add_argument("username", help="the account")
     set_requests.add_argument(
+        "--use-defaults",
+        action="store_true",
+        help="clear every per-user override (including disabled kinds) so this requester inherits "
+        "all host defaults",
+    )
+    set_requests.add_argument(
+        "--reset-kind",
+        action="append",
+        default=[],
+        metavar="KIND",
+        help="clear one media kind's per-user override so it inherits the host default; repeat "
+        "per kind",
+    )
+    set_requests.add_argument(
         "request",
-        nargs="+",
+        nargs="*",
+        metavar="KIND=LIMIT",
+        help=f"{_ALLOWANCE_HELP}; a media kind left out keeps its allowance",
+    )
+    bulk_requests = user_actions.add_parser(
+        "bulk-requests",
+        help="atomically change or reset request allowances for several requesters",
+    )
+    bulk_requests.add_argument(
+        "--user",
+        action="append",
+        required=True,
+        metavar="USERNAME",
+        help="a requester account to update; repeat for each requester",
+    )
+    bulk_requests.add_argument(
+        "--use-defaults",
+        action="store_true",
+        help="clear every per-user override (including disabled kinds) so these requesters inherit "
+        "all host defaults",
+    )
+    bulk_requests.add_argument(
+        "--reset-kind",
+        action="append",
+        default=[],
+        metavar="KIND",
+        help="clear one media kind's per-user override so it inherits the host default; repeat "
+        "per kind",
+    )
+    bulk_requests.add_argument(
+        "request",
+        nargs="*",
         metavar="KIND=LIMIT",
         help=f"{_ALLOWANCE_HELP}; a media kind left out keeps its allowance",
     )
@@ -212,6 +257,16 @@ def build_parser(host: Host | None) -> argparse.ArgumentParser:
     )
     defaults.add_argument("--root-folder", metavar="KEY", help="a path root-folder list shows")
     defaults.add_argument("--profile", metavar="KEY", help="a key quality-profile list shows")
+    default_limits = request_actions.add_parser(
+        "default-limits",
+        help="set the host-wide default request allowances inherited by requesters",
+    )
+    default_limits.add_argument(
+        "request",
+        nargs="+",
+        metavar="KIND=LIMIT",
+        help=f"{_ALLOWANCE_HELP}; repeat per media kind",
+    )
 
     profile = kinds.add_parser("quality-profile", help="manage quality profiles")
     profile_actions = profile.add_subparsers(dest="action", required=True)

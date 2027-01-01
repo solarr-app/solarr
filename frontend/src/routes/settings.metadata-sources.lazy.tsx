@@ -9,7 +9,7 @@ export const Route = createLazyFileRoute('/settings/metadata-sources')({
 
 function MetadataSourcesRoute() {
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-6">
       <ProvidersPage kind="metadata-provider" />
       <SceneNumberingPanel />
     </div>

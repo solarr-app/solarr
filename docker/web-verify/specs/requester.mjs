@@ -764,12 +764,11 @@ export function requesterForm(page, outDirectory) {
       await shot(`add-${name.toLowerCase()}`)
     }
     await press(role('Requester'), 'Space')
-    for (const [label, allowed, limit] of [['Movies', true, '5'], ['TV', true, '3'], ['Audiobooks', false, '5']]) {
-      const box = dialog.getByRole('checkbox', { name: label, exact: true })
-      await box.waitFor()
-      if (await box.isChecked() !== allowed) fail(`${label} starts ${allowed ? 'unticked' : 'ticked'}`)
-      const field = dialog.getByRole('spinbutton', { name: label === 'TV' ? 'Seasons a week for TV' : `Weekly limit for ${label}` })
-      if (await field.inputValue() !== limit) fail(`${label} starts at ${await field.inputValue()}`)
+    for (const [label, summary] of [['Movies', 'Movies 5/wk'], ['TV', 'TV 3 seasons/wk'], ['Audiobooks', 'Audiobooks off']]) {
+      const useDefault = dialog.getByRole('checkbox', { name: `Use host default for ${label}`, exact: true })
+      await useDefault.waitFor()
+      if (!(await useDefault.isChecked())) fail(`${label} does not start inheriting host default`)
+      if (!(await dialog.innerText()).includes(summary)) fail(`${label} does not show host default ${summary}`)
     }
     await dialog.getByLabel('Username', { exact: true }).fill('jamie')
     await dialog.getByLabel('Password', { exact: true }).fill(PASSWORD)
@@ -788,7 +787,7 @@ export function requesterForm(page, outDirectory) {
       await press(picker)
       await press(page.getByRole('option', { name: 'Requester', exact: true }))
       await dialog.getByText('Changing morgan to Requester signs them out of every session.', { exact: true }).waitFor()
-      await dialog.getByRole('checkbox', { name: 'Movies', exact: true }).waitFor()
+      await dialog.getByRole('checkbox', { name: 'Use host default for Movies', exact: true }).waitFor()
     }
     await choose()
     await shot('make-requester')
@@ -806,7 +805,7 @@ export function requesterForm(page, outDirectory) {
     const more = table.getByRole('button', { name: /sam/ }).last()
     await press(more)
     await press(page.getByRole('menuitem', { name: 'Edit requests', exact: true }))
-    await dialog.getByRole('checkbox', { name: 'Movies', exact: true }).waitFor()
+    await dialog.getByRole('checkbox', { name: 'Allow Movies requests', exact: true }).waitFor()
     await shot('edit-limits')
     await dialog.getByRole('spinbutton', { name: 'Seasons a week for TV' }).fill('4')
     await press(dialog.getByRole('button', { name: 'Save', exact: true }))
@@ -847,8 +846,9 @@ export function requestsAdmin(page, outDirectory) {
     await page.mouse.click(facts.x + facts.width / 2, facts.y + facts.height / 2)
     await page.waitForURL((url) => url.pathname.startsWith('/discover/movie/'))
 
-    await go('/settings/general')
-    const panel = page.locator('#requests')
+    await go('/settings/requests')
+    await page.locator('#default-limits').getByRole('heading', { name: 'Default request limits', exact: true }).waitFor()
+    const panel = page.locator('#destinations')
     await panel.getByRole('heading', { name: 'Default add destinations', exact: true }).waitFor()
     const folder = panel.getByRole('button', { name: /Root folder for anime/ })
     await folder.waitFor()
@@ -944,14 +944,14 @@ export function requestsAdmin(page, outDirectory) {
 export function requestsOff(page, outDirectory) {
   return journey(page, outDirectory, 'alex', async ({ go, main, menu, phone, press, shot, signIn, world }) => {
     const held = await world.held('Harbour at Dawn')
-    await go('/settings/general')
+    await go('/settings/requests')
     const toggle = main.getByRole('checkbox', { name: 'Household requests', exact: true })
     await toggle.waitFor()
     if (!(await toggle.isChecked())) fail('requests should be on before switching off')
     await press(toggle, 'Space')
     await press(main.getByRole('button', { name: 'Save', exact: true }))
     await page.getByText('Setting saved.', { exact: true }).first().waitFor()
-    await page.locator('#requests').getByRole('heading', { name: 'Default add destinations', exact: true }).waitFor()
+    await page.locator('#destinations').getByRole('heading', { name: 'Default add destinations', exact: true }).waitFor()
 
     try {
       if (await toggle.isChecked()) fail('requests stayed on after switching off')

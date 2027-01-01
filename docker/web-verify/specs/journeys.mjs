@@ -292,13 +292,14 @@ export async function configure(page) {
     ['/settings/search-sweep', '/settings/indexers'],
     ['/settings/parse', '/system/parse'],
     ['/settings/interface', '/preferences'],
+    ['/settings/general#requests', '/settings/requests#destinations'],
   ]) {
     await page.goto(`${stack.solarr}${old}`, { waitUntil: 'domcontentloaded' })
     await page.waitForURL(`${stack.solarr}${landing}`)
   }
   // Configure Default add destinations for Discover operator intake.
-  await page.goto(`${stack.solarr}/settings/general`, { waitUntil: 'domcontentloaded' })
-  const defaults = page.locator('#requests')
+  await page.goto(`${stack.solarr}/settings/requests`, { waitUntil: 'domcontentloaded' })
+  const defaults = page.locator('#destinations')
   await defaults.getByRole('heading', { name: 'Default add destinations', exact: true }).waitFor()
   await choose(page, /Root folder for Movies/, 'Movies (/library/movies)', defaults)
   await choose(page, /Quality profile for Movies/, 'Web', defaults)

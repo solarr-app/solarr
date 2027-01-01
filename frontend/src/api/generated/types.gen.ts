@@ -810,6 +810,30 @@ export type BulkRemovalResponse = {
 };
 
 /**
+ * BulkUserRequestsBody
+ *
+ * Atomically apply or reset request allowances for multiple requesters.
+ */
+export type BulkUserRequestsBody = {
+    /**
+     * Requests
+     */
+    requests?: Array<RequestAllowanceBody> | null;
+    /**
+     * Reset All Requests
+     */
+    reset_all_requests?: boolean;
+    /**
+     * Reset Request Kinds
+     */
+    reset_request_kinds?: Array<string> | null;
+    /**
+     * User Ids
+     */
+    user_ids: Array<number>;
+};
+
+/**
  * CalendarPageViewModel
  */
 export type CalendarPageViewModel = {
@@ -1332,6 +1356,38 @@ export type CutoffUnmetResponse = {
      * Target
      */
     target: string;
+};
+
+/**
+ * DefaultAllowanceBody
+ *
+ * Host-wide default request allowance for one media type.
+ */
+export type DefaultAllowanceBody = {
+    /**
+     * Allowed
+     */
+    allowed: boolean;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Weekly Limit
+     */
+    weekly_limit?: number | null;
+};
+
+/**
+ * DefaultAllowancesBody
+ *
+ * Batch update of host-wide default request allowances.
+ */
+export type DefaultAllowancesBody = {
+    /**
+     * Allowances
+     */
+    allowances: Array<DefaultAllowanceBody>;
 };
 
 /**
@@ -6235,6 +6291,10 @@ export type RequestAllowanceResponse = {
      */
     allowed: boolean;
     /**
+     * Inherited
+     */
+    inherited?: boolean;
+    /**
      * Kind
      */
     kind: string;
@@ -8750,6 +8810,10 @@ export type UserResponse = {
      * Username
      */
     username: string;
+    /**
+     * Uses Default Requests
+     */
+    uses_default_requests?: boolean | null;
 };
 
 /**
@@ -8766,6 +8830,14 @@ export type UserUpdateBody = {
      * Requests
      */
     requests?: Array<RequestAllowanceBody> | null;
+    /**
+     * Reset All Requests
+     */
+    reset_all_requests?: boolean;
+    /**
+     * Reset Request Kinds
+     */
+    reset_request_kinds?: Array<string> | null;
     /**
      * Role
      */
@@ -14943,6 +15015,45 @@ export type ListMyRequestDatesResponses = {
 
 export type ListMyRequestDatesResponse = ListMyRequestDatesResponses[keyof ListMyRequestDatesResponses];
 
+export type UpdateRequestDefaultAllowancesData = {
+    body: DefaultAllowancesBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/requests/default-allowances';
+};
+
+export type UpdateRequestDefaultAllowancesErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+};
+
+export type UpdateRequestDefaultAllowancesError = UpdateRequestDefaultAllowancesErrors[keyof UpdateRequestDefaultAllowancesErrors];
+
+export type UpdateRequestDefaultAllowancesResponses = {
+    /**
+     * Response Updaterequestdefaultallowances
+     *
+     * Successful Response
+     */
+    200: Array<RequestDefaultsResponse>;
+};
+
+export type UpdateRequestDefaultAllowancesResponse = UpdateRequestDefaultAllowancesResponses[keyof UpdateRequestDefaultAllowancesResponses];
+
 export type ReadRequestDefaultsData = {
     body?: never;
     path?: never;
@@ -17879,6 +17990,49 @@ export type CreateUserResponses = {
 };
 
 export type CreateUserResponse = CreateUserResponses[keyof CreateUserResponses];
+
+export type BulkUpdateUserRequestsData = {
+    body: BulkUserRequestsBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/bulk-requests';
+};
+
+export type BulkUpdateUserRequestsErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+};
+
+export type BulkUpdateUserRequestsError = BulkUpdateUserRequestsErrors[keyof BulkUpdateUserRequestsErrors];
+
+export type BulkUpdateUserRequestsResponses = {
+    /**
+     * Response Bulkupdateuserrequests
+     *
+     * Successful Response
+     */
+    200: Array<UserResponse>;
+};
+
+export type BulkUpdateUserRequestsResponse = BulkUpdateUserRequestsResponses[keyof BulkUpdateUserRequestsResponses];
 
 export type GetExternalSignInSettingsData = {
     body?: never;

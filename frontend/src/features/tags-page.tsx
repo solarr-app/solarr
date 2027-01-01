@@ -15,12 +15,12 @@ import {
   EmptyState,
   ModalDialog,
   ModalFooter,
-  Panel,
   RowActions,
   TextField,
   useHeldRowFocus,
 } from '../ui'
 import { ReadState } from './read-state'
+import { SettingsListSection } from './settings-layout'
 import { WriteState } from './write-state'
 
 export function TagsPage() {
@@ -34,7 +34,7 @@ export function TagsPage() {
 
   return (
     <div className="contents" ref={region} {...held}>
-      <Panel
+      <SettingsListSection
         actions={
           canManage ? (
             <Button onPress={() => setEditing(null)} variant="primary">
@@ -44,6 +44,7 @@ export function TagsPage() {
         }
         description={t('tags.description')}
         title={t('tags.title')}
+        titleHidden
       >
         <ReadState
           data={query.data}
@@ -76,7 +77,7 @@ export function TagsPage() {
             tag={editing}
           />
         )}
-      </Panel>
+      </SettingsListSection>
     </div>
   )
 }

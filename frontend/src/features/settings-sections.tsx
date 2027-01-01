@@ -9,16 +9,17 @@ import { SectionNav } from './section-nav'
 export type SettingsRoute =
   | '/settings/media-management'
   | '/settings/metadata-sources'
+  | '/settings/tags'
   | '/settings/indexers'
   | '/settings/download-clients'
   | '/settings/profiles'
   | '/settings/formats'
   | '/settings/quality-sizes'
-  | '/settings/connect'
-  | '/settings/media-servers'
-  | '/settings/tags'
-  | '/settings/general'
+  | '/settings/requests'
   | '/settings/users'
+  | '/settings/media-servers'
+  | '/settings/connect'
+  | '/settings/general'
 
 export type SettingsSection = {
   id: string
@@ -37,23 +38,22 @@ export type SettingsGroup = {
 }
 
 /**
- * The configuration sections, grouped by the job they serve and in the order
- * a new host is set up.
+ * The configuration sections, grouped into six domain-natural areas:
  *
- * Essentials first: a host cannot add or download a title until each of them
- * is configured, which is what the setup checklist counts. Quality is tuned
- * occasionally, integrations are optional, and the host group is
- * administration. Where Sonarr and Radarr already combine pages Solarr follows
- * (Media management holds root folders and naming; Indexers holds the search
- * schedule), and every section keeps the name they give it.
+ * - Media: where files live, how titles are named/identified, and tags.
+ * - Acquisition: indexers and download clients (with their schedules/handling).
+ * - Quality: profiles, custom formats, and quality size limits.
+ * - Household: requests (enable switch, default limits, destinations) and users.
+ * - Integrations: media servers and notifications (Connect).
+ * - General: optional media shelves and the host API key.
  *
- * Shared by the settings landing page and the navigation each section
- * carries, so the two can never disagree about what configuration exists.
+ * Shared by the settings landing page, sidebar sub-navigation, command palette
+ * and section tab bar so they can never disagree about what configuration exists.
  */
 export const settingsGroups: readonly SettingsGroup[] = [
   {
-    descriptionKey: 'settings.group.essentials.description',
-    id: 'essentials',
+    descriptionKey: 'settings.group.media.description',
+    id: 'media',
     sections: [
       {
         descriptionKey: 'settings.section.mediaManagement.description',
@@ -68,6 +68,19 @@ export const settingsGroups: readonly SettingsGroup[] = [
         to: '/settings/metadata-sources',
       },
       {
+        descriptionKey: 'settings.section.tags.description',
+        id: 'tags',
+        titleKey: 'settings.section.tags',
+        to: '/settings/tags',
+      },
+    ],
+    titleKey: 'settings.group.media',
+  },
+  {
+    descriptionKey: 'settings.group.acquisition.description',
+    id: 'acquisition',
+    sections: [
+      {
         descriptionKey: 'providers.kind.indexer.description',
         id: 'indexers',
         titleKey: 'providers.kind.indexer',
@@ -80,7 +93,7 @@ export const settingsGroups: readonly SettingsGroup[] = [
         to: '/settings/download-clients',
       },
     ],
-    titleKey: 'settings.group.essentials',
+    titleKey: 'settings.group.acquisition',
   },
   {
     descriptionKey: 'settings.group.quality.description',
@@ -108,41 +121,15 @@ export const settingsGroups: readonly SettingsGroup[] = [
     titleKey: 'settings.group.quality',
   },
   {
-    descriptionKey: 'settings.group.integrations.description',
-    id: 'integrations',
+    descriptionKey: 'settings.group.household.description',
+    id: 'household',
     sections: [
       {
-        descriptionKey: 'providers.kind.notifier.description',
-        id: 'connect',
-        titleKey: 'providers.kind.notifier',
-        to: '/settings/connect',
-      },
-      {
-        descriptionKey: 'providers.kind.mediaServer.description',
-        id: 'media-servers',
-        titleKey: 'providers.kind.mediaServer',
-        to: '/settings/media-servers',
-      },
-    ],
-    titleKey: 'settings.group.integrations',
-  },
-  {
-    descriptionKey: 'settings.group.host.description',
-    id: 'host',
-    sections: [
-      {
-        descriptionKey: 'settings.section.tags.description',
-        id: 'tags',
-        titleKey: 'settings.section.tags',
-        to: '/settings/tags',
-      },
-      {
-        // Host-wide settings: the API key other apps connect with (ADR-0066).
-        descriptionKey: 'settings.section.general.description',
-        id: 'general',
+        descriptionKey: 'settings.section.requests.description',
+        id: 'requests',
         permission: 'settings.manage',
-        titleKey: 'settings.section.general',
-        to: '/settings/general',
+        titleKey: 'settings.section.requests',
+        to: '/settings/requests',
       },
       {
         descriptionKey: 'settings.section.users.description',
@@ -152,7 +139,41 @@ export const settingsGroups: readonly SettingsGroup[] = [
         to: '/settings/users',
       },
     ],
-    titleKey: 'settings.group.host',
+    titleKey: 'settings.group.household',
+  },
+  {
+    descriptionKey: 'settings.group.integrations.description',
+    id: 'integrations',
+    sections: [
+      {
+        descriptionKey: 'providers.kind.mediaServer.description',
+        id: 'media-servers',
+        titleKey: 'providers.kind.mediaServer',
+        to: '/settings/media-servers',
+      },
+      {
+        descriptionKey: 'providers.kind.notifier.description',
+        id: 'connect',
+        titleKey: 'providers.kind.notifier',
+        to: '/settings/connect',
+      },
+    ],
+    titleKey: 'settings.group.integrations',
+  },
+  {
+    descriptionKey: 'settings.group.general.description',
+    id: 'general',
+    sections: [
+      {
+        // Host-wide settings: optional shelves and the API key (ADR-0066).
+        descriptionKey: 'settings.section.general.description',
+        id: 'general',
+        permission: 'settings.manage',
+        titleKey: 'settings.section.general',
+        to: '/settings/general',
+      },
+    ],
+    titleKey: 'settings.group.general',
   },
 ]
 

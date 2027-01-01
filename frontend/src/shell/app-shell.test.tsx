@@ -490,7 +490,7 @@ test('the wide sidebar folds to icons that keep their names, and remembers it', 
   expect(localStorage.getItem(sidebarStorageKey)).toBe('expanded')
 })
 
-test('the unfolded sidebar lists Settings’ four groups beneath it on settings pages only', async () => {
+test('the unfolded sidebar lists Settings’ six groups beneath it on settings pages only', async () => {
   setMedia({ [wideLayoutQuery]: true })
   const { container, unmount } = renderApp(shell(), { initialPath: '/settings/formats' })
 
@@ -502,19 +502,19 @@ test('the unfolded sidebar lists Settings’ four groups beneath it on settings 
       .getAllByRole('link')
       .map((link) => [link.textContent, link.getAttribute('href')]),
   ).toEqual([
-    ['Essentials', '/settings/media-management'],
+    ['Media', '/settings/media-management'],
+    ['Acquisition', '/settings/indexers'],
     ['Quality', '/settings/profiles'],
-    ['Integrations', '/settings/connect'],
-    ['Host', '/settings/tags'],
+    ['Household', '/settings/requests'],
+    ['Integrations', '/settings/media-servers'],
+    ['General', '/settings/general'],
   ])
   // Current on every section of its group, not only the one it opens.
   expect(within(groups).getByRole('link', { name: 'Quality' })).toHaveAttribute(
     'aria-current',
     'page',
   )
-  expect(within(groups).getByRole('link', { name: 'Essentials' })).not.toHaveAttribute(
-    'aria-current',
-  )
+  expect(within(groups).getByRole('link', { name: 'Media' })).not.toHaveAttribute('aria-current')
   expect(within(nav).queryByRole('link', { name: 'Custom formats' })).toBeNull()
   // Only the group is the current page; Settings above it is placed, not filled.
   const settings = within(nav).getByRole('link', { name: 'Settings' })
@@ -543,11 +543,16 @@ test('the sidebar’s settings groups leave out what the role may not open', asy
   renderApp(shell(), { initialPath: '/settings/tags', session: sessionFor('editor') })
 
   const groups = await screen.findByRole('list', { name: 'Settings groups' })
-  // Host still holds Tags for an editor, and opens it.
-  expect(within(groups).getByRole('link', { name: 'Host' })).toHaveAttribute(
+  // Media holds Tags for an editor, and opens its first section.
+  expect(within(groups).getByRole('link', { name: 'Media' })).toHaveAttribute(
     'href',
-    '/settings/tags',
+    '/settings/media-management',
   )
+  expect(within(groups).getByRole('link', { name: 'Media' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  expect(screen.queryByRole('link', { name: 'Household' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Users' })).toBeNull()
   expect(screen.queryByRole('link', { name: 'General' })).toBeNull()
 })

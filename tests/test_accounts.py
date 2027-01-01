@@ -1710,6 +1710,8 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("GET", "/api/v1/requests"): "requests.view",
     ("GET", "/api/v1/requests/defaults"): "library.manage",
     ("PUT", "/api/v1/requests/defaults"): "settings.manage",
+    ("PUT", "/api/v1/requests/default-allowances"): "settings.manage",
+    ("POST", "/api/v1/users/bulk-requests"): "users.manage",
 }
 
 #: The only native route that takes no credential: it is how one is obtained.
@@ -1812,8 +1814,13 @@ def test_signed_out_callers_are_refused_with_401(client: TestClient) -> None:
 # --- what a requester may ask for --------------------------------------------
 
 
-def _allowance(kind: str, allowed: bool, weekly_limit: int | None) -> dict[str, object]:
-    return {"kind": kind, "allowed": allowed, "weekly_limit": weekly_limit}
+def _allowance(
+    kind: str, allowed: bool, weekly_limit: int | None, *, inherited: bool | None = None
+) -> dict[str, object]:
+    body: dict[str, object] = {"kind": kind, "allowed": allowed, "weekly_limit": weekly_limit}
+    if inherited is not None:
+        body["inherited"] = inherited
+    return body
 
 
 def _account(client: TestClient, user_id: int) -> dict[str, Any]:
@@ -1909,19 +1916,32 @@ def test_a_limit_out_of_range_is_refused_in_one_sentence(client: TestClient, lim
 def test_a_new_requester_gets_the_defaults(client: TestClient, tmp_path: Path) -> None:
     admin = _bootstrap(client)
     assert admin["requests"] is None
-    defaults = [_allowance("movie", True, 5), _allowance("series", True, 3)]
+    assert admin["uses_default_requests"] is None
+    defaults = [
+        _allowance("movie", True, 5, inherited=True),
+        _allowance("series", True, 3, inherited=True),
+    ]
 
     early = _add_user(client, "early", "requester")
 
-    assert _account(client, early)["requests"] == defaults
-    # A media type switched on later was never stored: not allowed until given.
-    _audiobooks(client, True)
-    assert _account(client, early)["requests"] == [*defaults, _allowance("audiobook", False, 5)]
+    early_row = _account(client, early)
+    assert early_row["requests"] == defaults
+    assert early_row["uses_default_requests"] is True
+    # Zero rows are materialized for inheriting requesters (ADR-0102).
     with closing(sqlite3.connect(tmp_path / "library.db")) as connection:
         stored = connection.execute("SELECT kind FROM request_allowances ORDER BY kind")
-        assert stored.fetchall() == [("movie",), ("series",)]
+        assert stored.fetchall() == []
+    # A media type switched on later inherits the live host default (built-in off for audiobooks).
+    _audiobooks(client, True)
+    assert _account(client, early)["requests"] == [
+        *defaults,
+        _allowance("audiobook", False, 5, inherited=True),
+    ]
     late = _add_user(client, "late", "requester")
-    assert _account(client, late)["requests"] == [*defaults, _allowance("audiobook", False, 5)]
+    assert _account(client, late)["requests"] == [
+        *defaults,
+        _allowance("audiobook", False, 5, inherited=True),
+    ]
 
 
 def test_a_requester_is_created_with_what_was_chosen(client: TestClient) -> None:
@@ -1939,9 +1959,10 @@ def test_a_requester_is_created_with_what_was_chosen(client: TestClient) -> None
     )
 
     assert created.status_code == 201, created.text
+    assert created.json()["uses_default_requests"] is False
     assert created.json()["requests"] == [
-        _allowance("movie", True, 5),
-        _allowance("series", True, None),
+        _allowance("movie", True, 5, inherited=True),
+        _allowance("series", True, None, inherited=False),
     ]
 
 
@@ -1986,7 +2007,12 @@ def test_allowances_are_only_for_a_requester(client: TestClient) -> None:
 
 def test_a_refused_allowance_write_creates_no_account(client: TestClient, tmp_path: Path) -> None:
     _bootstrap(client)
-    body = {"username": "ada", "password": PASSWORD, "role": "requester"}
+    body = {
+        "username": "ada",
+        "password": PASSWORD,
+        "role": "requester",
+        "requests": [_allowance("movie", True, 2)],
+    }
 
     refuse_writes(tmp_path / "library.db", "request_allowances", "no room")
     with pytest.raises(SQLAlchemyError):
@@ -2005,37 +2031,234 @@ def test_allowances_change_with_the_role_or_not_at_all(client: TestClient, tmp_p
     with closing(sqlite3.connect(tmp_path / "library.db")) as connection:
         assert connection.execute("SELECT * FROM request_allowances").fetchall() == []
 
-    # An existing account gets the defaults when it becomes a requester.
+    # An existing account inherits defaults when it becomes a requester; explicit
+    # overrides fail atomically with the role change when the allowance table fails.
     user = _add_user(client, "vera", "viewer")
     assert _account(client, user)["requests"] is None
     refuse_writes(tmp_path / "library.db", "request_allowances", "no room")
     with pytest.raises(SQLAlchemyError):
-        _change(client, user, {"role": "requester"})
+        _change(client, user, {"role": "requester", "requests": [_allowance("movie", True, 2)]})
     allow_writes(tmp_path / "library.db", "request_allowances")
     assert _account(client, user)["role"] == "viewer"
     assert _change(client, user, {"role": "requester"}) == 200
+    assert _account(client, user)["uses_default_requests"] is True
     assert _account(client, user)["requests"] == [
-        _allowance("movie", True, 5),
-        _allowance("series", True, 3),
+        _allowance("movie", True, 5, inherited=True),
+        _allowance("series", True, 3, inherited=True),
     ]
 
-    # A change of some media types leaves the others, and the sessions.
+    # A change of some media types leaves the others inherited, and keeps sessions.
     token = _sign_in(client, "vera")
     assert _change(client, user, {"requests": [_allowance("movie", False, None)]}) == 200
-    chosen = [_allowance("movie", False, None), _allowance("series", True, 3)]
+    chosen = [
+        _allowance("movie", False, None, inherited=False),
+        _allowance("series", True, 3, inherited=True),
+    ]
+    assert _account(client, user)["uses_default_requests"] is False
     assert _account(client, user)["requests"] == chosen
     assert client.get("/api/v1/session", headers=_as(token)).status_code == 200
     assert client.get("/api/v1/session", headers=_as(token)).json()["authenticated"]
 
-    # Another role and back keeps them, and the account still answers them: a
-    # type switched on in between is not ticked.
+    # Another role and back keeps custom overrides; a type switched on in between
+    # inherits the host default (audiobook defaults to off).
     assert _change(client, user, {"role": "viewer"}) == 200
+    assert _account(client, user)["uses_default_requests"] is False
     assert _account(client, user)["requests"] == chosen
     _audiobooks(client, True)
-    assert _account(client, user)["requests"] == [*chosen, _allowance("audiobook", False, 5)]
+    assert _account(client, user)["requests"] == [
+        *chosen,
+        _allowance("audiobook", False, 5, inherited=True),
+    ]
     _audiobooks(client, False)
     assert _change(client, user, {"role": "requester"}) == 200
     assert _account(client, user)["requests"] == chosen
+
+
+def test_host_default_allowances_propagate_to_inheriting_requesters(
+    client: TestClient, tmp_path: Path
+) -> None:
+    _bootstrap(client)
+    inheriting = _add_user(client, "sam", "requester")
+    custom = client.post(
+        "/api/v1/users",
+        headers={"X-Api-Key": KEY},
+        json={
+            "username": "pat",
+            "password": PASSWORD,
+            "role": "requester",
+            "requests": [_allowance("movie", True, 1)],
+        },
+    ).json()["id"]
+
+    # Update host defaults atomically (movie -> 10/wk, series -> unlimited, audiobook -> allowed 2/wk).
+    saved = client.put(
+        "/api/v1/requests/default-allowances",
+        headers={"X-Api-Key": KEY},
+        json={
+            "allowances": [
+                {"kind": "movie", "allowed": True, "weekly_limit": 10},
+                {"kind": "series", "allowed": True, "weekly_limit": None},
+                {"kind": "audiobook", "allowed": True, "weekly_limit": 2},
+            ]
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    defaults_by_kind = {row["kind"]: row["new_requester"] for row in saved.json()}
+    assert defaults_by_kind == {
+        "movie": {"allowed": True, "weekly_limit": 10},
+        "series": {"allowed": True, "weekly_limit": None},
+    }
+
+    # Inheriting requester sees new host defaults immediately; custom movie override stays pinned
+    # while custom user's non-overridden series inherits unlimited.
+    assert _account(client, inheriting)["requests"] == [
+        _allowance("movie", True, 10, inherited=True),
+        _allowance("series", True, None, inherited=True),
+    ]
+    assert _account(client, custom)["requests"] == [
+        _allowance("movie", True, 1, inherited=False),
+        _allowance("series", True, None, inherited=True),
+    ]
+
+    # Enabling audiobooks propagates the configured host default (allowed 2/wk) to both accounts
+    # because neither has an explicit audiobook override (ADR-0102).
+    _audiobooks(client, True)
+    assert _account(client, inheriting)["requests"][-1] == _allowance(
+        "audiobook", True, 2, inherited=True
+    )
+    assert _account(client, custom)["requests"][-1] == _allowance(
+        "audiobook", True, 2, inherited=True
+    )
+
+    # Omitting weekly_limit when disabling movie for an inheriting account stores the live host
+    # default (10), not the built-in fallback (5).
+    assert _change(client, inheriting, {"requests": [{"kind": "movie", "allowed": False}]}) == 200
+    assert _requests(client, inheriting)["movie"] == (False, 10)
+
+    # Per-kind reset restores inheritance for movie without touching other overrides.
+    assert _change(client, custom, {"requests": [_allowance("series", True, 4)]}) == 200
+    assert _change(client, custom, {"reset_request_kinds": ["movie"]}) == 200
+    assert _account(client, custom)["uses_default_requests"] is False
+    assert _account(client, custom)["requests"][:2] == [
+        _allowance("movie", True, 10, inherited=True),
+        _allowance("series", True, 4, inherited=False),
+    ]
+
+    # Disabled-kind override still marks uses_default_requests=False until reset_all_requests clears it.
+    assert _change(client, inheriting, {"requests": [_allowance("audiobook", False, 1)]}) == 200
+    assert _change(client, inheriting, {"reset_request_kinds": ["movie"]}) == 200
+    _audiobooks(client, False)
+    assert _account(client, inheriting)["uses_default_requests"] is False
+    assert _change(client, inheriting, {"reset_all_requests": True}) == 200
+    assert _account(client, inheriting)["uses_default_requests"] is True
+
+
+def test_host_default_allowances_persist_across_restart(tmp_path: Path) -> None:
+    db = tmp_path / "restart.db"
+    with TestClient(create_app(db, KEY)) as first:
+        _bootstrap(first)
+        saved = first.put(
+            "/api/v1/requests/default-allowances",
+            headers={"X-Api-Key": KEY},
+            json={
+                "allowances": [
+                    {"kind": "movie", "allowed": True, "weekly_limit": 10},
+                    {"kind": "series", "allowed": True, "weekly_limit": None},
+                ]
+            },
+        )
+        assert saved.status_code == 200, saved.text
+
+    with TestClient(create_app(db, KEY)) as restarted:
+        reloaded = {
+            row["kind"]: row["new_requester"]
+            for row in restarted.get("/api/v1/requests/defaults", headers={"X-Api-Key": KEY}).json()
+        }
+        assert reloaded == {
+            "movie": {"allowed": True, "weekly_limit": 10},
+            "series": {"allowed": True, "weekly_limit": None},
+        }
+
+
+def test_bulk_user_requests_is_atomic_and_preserves_sessions(
+    client: TestClient, tmp_path: Path
+) -> None:
+    _bootstrap(client)
+    sam = _add_user(client, "sam", "requester")
+    pat = _add_user(client, "pat", "requester")
+    viewer = _add_user(client, "vera", "viewer")
+    sam_token = _sign_in(client, "sam")
+
+    # Give pat a custom series override that bulk movie edits must preserve.
+    assert _change(client, pat, {"requests": [_allowance("series", True, 7)]}) == 200
+
+    # Rejects mixed non-requester atomically (sam stays unchanged).
+    refused = client.post(
+        "/api/v1/users/bulk-requests",
+        headers={"X-Api-Key": KEY},
+        json={"user_ids": [sam, viewer], "requests": [_allowance("movie", True, 2)]},
+    )
+    assert refused.status_code == 422
+    assert _account(client, sam)["uses_default_requests"] is True
+
+    # Rejects conflicting reset_all_requests + requests, and overlapping requests + reset_request_kinds.
+    conflict = client.post(
+        "/api/v1/users/bulk-requests",
+        headers={"X-Api-Key": KEY},
+        json={
+            "user_ids": [sam],
+            "reset_all_requests": True,
+            "requests": [_allowance("movie", True, 2)],
+        },
+    )
+    assert conflict.status_code == 422
+    overlap_bulk = client.post(
+        "/api/v1/users/bulk-requests",
+        headers={"X-Api-Key": KEY},
+        json={
+            "user_ids": [sam],
+            "requests": [_allowance("movie", True, 2)],
+            "reset_request_kinds": ["movie"],
+        },
+    )
+    assert overlap_bulk.status_code == 422
+    assert (
+        _change(
+            client,
+            sam,
+            {"requests": [_allowance("movie", True, 2)], "reset_request_kinds": ["movie"]},
+        )
+        == 422
+    )
+
+    # Partial bulk update sets movie only and preserves pat's series override and sam's session.
+    updated = client.post(
+        "/api/v1/users/bulk-requests",
+        headers={"X-Api-Key": KEY},
+        json={"user_ids": [sam, pat], "requests": [_allowance("movie", True, 2)]},
+    )
+    assert updated.status_code == 200, updated.text
+    assert _account(client, sam)["requests"] == [
+        _allowance("movie", True, 2, inherited=False),
+        _allowance("series", True, 3, inherited=True),
+    ]
+    assert _account(client, pat)["requests"] == [
+        _allowance("movie", True, 2, inherited=False),
+        _allowance("series", True, 7, inherited=False),
+    ]
+    assert client.get("/api/v1/session", headers=_as(sam_token)).json()["authenticated"] is True
+
+    # Bulk reset_all_requests restores both to host defaults.
+    reset = client.post(
+        "/api/v1/users/bulk-requests",
+        headers={"X-Api-Key": KEY},
+        json={"user_ids": [sam, pat], "reset_all_requests": True},
+    )
+    assert reset.status_code == 200, reset.text
+    assert _account(client, sam)["uses_default_requests"] is True
+    assert _account(client, pat)["uses_default_requests"] is True
+    with closing(sqlite3.connect(tmp_path / "library.db")) as connection:
+        assert connection.execute("SELECT * FROM request_allowances").fetchall() == []
 
 
 def test_a_requester_preferences_refusal_says_nothing_stored(client: TestClient) -> None:

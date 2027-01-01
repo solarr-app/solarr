@@ -467,8 +467,8 @@ async function until(what, ready, ms = 40_000) {
 async function build(page) {
   const library = process.env.WEB_VERIFY_LIBRARY
   if (!library) throw new Error('the requester checks need WEB_VERIFY_LIBRARY')
-  // Requests start off; turn them on through Settings → General by keyboard.
-  await open(page, `${stack.solarr}/settings/general`)
+  // Requests start off; turn them on through Settings → Household → Requests by keyboard.
+  await open(page, `${stack.solarr}/settings/requests`)
   const toggle = page.getByRole('checkbox', { name: 'Household requests', exact: true })
   await toggle.waitFor()
   if (await toggle.isChecked()) throw new Error('requests start switched on')
@@ -478,7 +478,7 @@ async function build(page) {
   await save.focus()
   await page.keyboard.press('Enter')
   await page.getByText('Setting saved.', { exact: true }).first().waitFor()
-  await page.locator('#requests').waitFor()
+  await page.locator('#destinations').waitFor()
 
   const source = await sources(await posters(page))
   const newznab = await indexer()

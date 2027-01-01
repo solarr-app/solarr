@@ -3,10 +3,11 @@ import { useQuery } from '@tanstack/react-query'
 import { sceneNumberingQuery, useUpdateSceneNumbering } from '../api/scene-numbering'
 import { useTranslate } from '../i18n/i18n-context'
 import { usePermission } from '../shell/permissions'
-import { Button, Checkbox, Panel } from '../ui'
+import { Button, Checkbox } from '../ui'
 import { ReadState } from './read-state'
 import { useSavedDraft } from './saved-draft'
 import { Facts, Row } from './settings-form'
+import { SettingsSplitSection } from './settings-layout'
 import { WriteState } from './write-state'
 
 /**
@@ -17,7 +18,10 @@ export function SceneNumberingPanel() {
   const t = useTranslate()
   const query = useQuery(sceneNumberingQuery())
   return (
-    <Panel description={t('sceneNumbering.description')} title={t('sceneNumbering.title')}>
+    <SettingsSplitSection
+      description={t('sceneNumbering.description')}
+      title={t('sceneNumbering.title')}
+    >
       <ReadState
         data={query.data}
         error={query.error}
@@ -27,7 +31,7 @@ export function SceneNumberingPanel() {
       >
         {(enabled) => <SceneNumberingForm enabled={enabled} />}
       </ReadState>
-    </Panel>
+    </SettingsSplitSection>
   )
 }
 

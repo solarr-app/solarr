@@ -11,6 +11,7 @@
 
 import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
 
+import { usersKey, type RequestAllowanceWrite } from './accounts'
 import { hostBaseUrl } from './deployment'
 import { codedRefusal, installHostErrors, retryTransient } from './host-error'
 import { changeQueryKeys } from './live'
@@ -58,6 +59,7 @@ import {
   type ReleaseCandidateRow,
   type RemovedAcquisition,
   type RequestableTitle,
+  type RequestDefaultsRow,
   type RootFolderRow,
   type FileRemovalResult,
   type SearchOperation,
@@ -110,6 +112,7 @@ import {
   unblockReleases,
   updateCustomFormat,
   updateQualityProfile,
+  updateRequestDefaultAllowances,
   updateRequestDefaults,
   updateRequestsEnabled,
   createTag,
@@ -2150,6 +2153,35 @@ export function useUpdateRequestDefaults(
         }
         onSaved(input)
       }
+    },
+    retry: false,
+  })
+}
+
+/** Atomically update host-wide default request allowances inherited by Requesters. */
+export function useUpdateRequestDefaultAllowances(): UseMutationResult<
+  readonly RequestDefaultsRow[],
+  Error,
+  readonly RequestAllowanceWrite[]
+> {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (allowances): Promise<readonly RequestDefaultsRow[]> =>
+      (
+        await updateRequestDefaultAllowances({
+          ...writing(),
+          body: {
+            allowances: allowances.map((entry) => ({
+              allowed: entry.allowed,
+              kind: entry.kind,
+              weekly_limit: entry.weeklyLimit,
+            })),
+          },
+        })
+      ).data.map(toRequestDefaults),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['requests', 'defaults'], updated)
+      void queryClient.invalidateQueries({ queryKey: usersKey })
     },
     retry: false,
   })

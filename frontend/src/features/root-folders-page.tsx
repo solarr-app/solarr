@@ -19,11 +19,11 @@ import {
   EmptyState,
   ModalDialog,
   ModalFooter,
-  Panel,
   RowActions,
   TextField,
   useHeldRowFocus,
 } from '../ui'
+import { SettingsListSection } from './settings-layout'
 
 /**
  * Where library content is filed.
@@ -44,8 +44,11 @@ export function RootFoldersPage() {
 
   return (
     <div className="contents" ref={region} {...held}>
-      {/* Visible: Media management's h1 is the page's, and naming shares it. */}
-      <Panel description={t('rootFolders.description')} title={t('rootFolders.title')}>
+      <SettingsListSection
+        description={t('rootFolders.description')}
+        id="root-folders"
+        title={t('rootFolders.title')}
+      >
         {canManage ? <AddFolder /> : null}
         <ReadState
           data={query.data}
@@ -56,7 +59,7 @@ export function RootFoldersPage() {
         >
           {(folders) => <Folders canManage={canManage} folders={folders} />}
         </ReadState>
-      </Panel>
+      </SettingsListSection>
     </div>
   )
 }

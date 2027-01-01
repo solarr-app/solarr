@@ -19,6 +19,9 @@ from urllib.request import Request, urlopen
 
 from solarr_sdk.models import (
     AcquisitionBody,
+    BulkUserRequestsBody,
+    DefaultAllowanceBody,
+    DefaultAllowancesBody,
     ExternalSignInSettingsBody,
     ImportUsersBody,
     InstanceBody,
@@ -207,7 +210,9 @@ def _allowed(value: object) -> str:
 def _not_in_use(user: dict[str, object]) -> str:
     """Allowances a former requester keeps are not what it may ask for now."""
 
-    return "" if user.get("role") == "requester" else "kept, not in use: "
+    if user.get("role") != "requester":
+        return "kept, not in use: "
+    return "defaults: " if user.get("uses_default_requests") is True else ""
 
 
 def _auth_label(value: object) -> str:
@@ -601,6 +606,8 @@ def execute_server(arguments: argparse.Namespace, server: str, api_key: str) -> 
     action = required_string(arguments, "action")
     key = optional_string(arguments, "key")
     if kind == "request":
+        if action == "default-limits":
+            return _request_default_limits_over_http(arguments, server, api_key)
         return _request_defaults_over_http(arguments, server, api_key)
     if kind == "user":
         return _user_over_http(arguments, server, api_key, action)
@@ -759,12 +766,46 @@ def _saved_variant(listed: object, kind: str, variant: str) -> dict[str, str | N
     raise LookupError(f"no {variant!r} variant of {kind!r} is listed")
 
 
+def _request_default_limits_over_http(
+    arguments: argparse.Namespace, server: str, api_key: str
+) -> object:
+    entries = [
+        DefaultAllowanceBody(kind=kind, allowed=allowed, weekly_limit=limit if allowed else UNSET)
+        for kind, allowed, limit in allowances(arguments)
+    ]
+    if not entries:
+        raise CliUsageError("give at least one KIND=LIMIT")
+    body = DefaultAllowancesBody(allowances=entries)
+    return http_json(server, api_key, "PUT", "/api/v1/requests/default-allowances", body.to_dict())
+
+
 def _allowance_bodies(arguments: argparse.Namespace) -> list[RequestAllowanceBody]:
     # ``off`` states no limit, so the host keeps the stored one.
     return [
         RequestAllowanceBody(kind=kind, allowed=allowed, weekly_limit=limit if allowed else UNSET)
         for kind, allowed, limit in allowances(arguments)
     ]
+
+
+def _request_mutation_payload(
+    arguments: argparse.Namespace,
+) -> tuple[
+    list[RequestAllowanceBody] | Unset,
+    list[str] | Unset,
+    bool | Unset,
+]:
+    use_defaults = argument(arguments, "use_defaults") is True
+    reset_kinds = list(strings(arguments, "reset_kind"))
+    changed = _allowance_bodies(arguments)
+    if use_defaults and (changed or reset_kinds):
+        raise CliUsageError("cannot combine --use-defaults with --reset-kind or KIND=LIMIT")
+    if not use_defaults and not changed and not reset_kinds:
+        raise CliUsageError("give --use-defaults, --reset-kind KIND, or at least one KIND=LIMIT")
+    return (
+        changed if changed else UNSET,
+        reset_kinds if reset_kinds else UNSET,
+        True if use_defaults else UNSET,
+    )
 
 
 def _resolve_import_server(server: str, api_key: str, chosen_key: str | None) -> str:
@@ -824,6 +865,38 @@ def _user_over_http(
             imported.to_dict(),
             timeout=PLUGIN_WAIT_SECONDS,
         )
+    if action == "bulk-requests":
+        usernames = list(strings(arguments, "user"))
+        listed = http_json(server, api_key, "GET", "/api/v1/users")
+        users_list: list[dict[str, object]] = (
+            cast(list[dict[str, object]], listed) if isinstance(listed, list) else []
+        )
+        by_key = {
+            key: entry
+            for entry in users_list
+            if isinstance(name := entry.get("username"), str)
+            and (key := _username_key(name)) is not None
+        }
+        seen_keys: set[str] = set()
+        target_ids: list[int] = []
+        for raw_name in usernames:
+            wanted_key = _username_key(raw_name)
+            if wanted_key is None or wanted_key not in by_key:
+                raise LookupError(f"unknown user: {raw_name!r}")
+            if wanted_key in seen_keys:
+                raise CliUsageError(f"duplicate user: {raw_name!r}")
+            seen_keys.add(wanted_key)
+            target_ids.append(int(cast(int, by_key[wanted_key]["id"])))
+        req_bodies, reset_kinds, reset_all = _request_mutation_payload(arguments)
+        bulk_body = BulkUserRequestsBody(
+            user_ids=target_ids,
+            requests=req_bodies,
+            reset_request_kinds=reset_kinds,
+            reset_all_requests=reset_all,
+        )
+        return http_json(
+            server, api_key, "POST", "/api/v1/users/bulk-requests", bulk_body.to_dict()
+        )
     username = required_string(arguments, "username")
     if action in ("add", "create"):
         asked = _allowance_bodies(arguments)
@@ -869,7 +942,12 @@ def _user_over_http(
         unlink_body = UnlinkUserBody(password=read_password(arguments))
         return http_json(server, api_key, "POST", f"{path}/unlink", unlink_body.to_dict())
     if action == "set-requests":
-        changed = UserUpdateBody(requests=_allowance_bodies(arguments))
+        req_bodies, reset_kinds, reset_all = _request_mutation_payload(arguments)
+        changed = UserUpdateBody(
+            requests=req_bodies,
+            reset_request_kinds=reset_kinds,
+            reset_all_requests=reset_all,
+        )
         return http_json(server, api_key, "PUT", path, changed.to_dict())
     if action == "remove":
         return http_json(server, api_key, "DELETE", path)

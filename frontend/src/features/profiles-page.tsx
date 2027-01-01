@@ -32,7 +32,6 @@ import {
   type MenuAction,
   ModalDialog,
   ModalFooter,
-  Panel,
   ReorderItem,
   ReorderList,
   RowActions,
@@ -41,6 +40,7 @@ import {
   TextField,
   useHeldRowFocus,
 } from '../ui'
+import { SettingsListSection } from './settings-layout'
 
 /**
  * The profiles releases are graded against, and the fixed vocabulary they are
@@ -82,7 +82,7 @@ export function ProfilesPage() {
   const isGrouped = domains.length > 1
 
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-6">
       <div className="contents" ref={region} {...held}>
         {isGrouped && loaded !== undefined ? (
           <>
@@ -92,7 +92,7 @@ export function ProfilesPage() {
             <Profiles {...loaded} canManage={canManage} editing={editing} onEdit={setEditing} />
           </>
         ) : (
-          <Panel
+          <SettingsListSection
             actions={
               canManage && loaded !== undefined ? (
                 <Button
@@ -105,6 +105,7 @@ export function ProfilesPage() {
             }
             description={t('profiles.description')}
             title={t('profiles.title')}
+            titleHidden
           >
             <ReadState
               data={loaded}
@@ -124,7 +125,7 @@ export function ProfilesPage() {
                 <Profiles {...ready} canManage={canManage} editing={editing} onEdit={setEditing} />
               )}
             </ReadState>
-          </Panel>
+          </SettingsListSection>
         )}
       </div>
       <Disclosure
@@ -289,7 +290,7 @@ function Profiles({
         ? domains.map((domain) => {
             const title = domainProfilesTitle(t, domain)
             return (
-              <Panel
+              <SettingsListSection
                 actions={
                   canManage ? (
                     <Button
@@ -309,7 +310,7 @@ function Profiles({
                 title={title}
               >
                 {renderProfilesList(profilesForDomain(profiles, domain), domain, title)}
-              </Panel>
+              </SettingsListSection>
             )
           })
         : renderProfilesList(profiles, firstDomain, t('profiles.caption'))}

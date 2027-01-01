@@ -11,7 +11,7 @@ export const Route = createLazyFileRoute('/settings/indexers')({
 // › Options holds RSS sync.
 function IndexersRoute() {
   return (
-    <div className="grid gap-4">
+    <div className="grid min-w-0 gap-6">
       <ProvidersPage kind="indexer" />
       <SearchSweepPage />
     </div>

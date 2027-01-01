@@ -294,6 +294,7 @@ def defaults_payload(host: Runtime) -> list[RequestDefaultsResponse]:
             continue
         kind = descriptor.metadata_kind.value
         folder, profile = stored[kind]
+        allowance = host.allowance_defaults.get(kind)
         answer.append(
             RequestDefaultsResponse(
                 kind=kind,
@@ -301,8 +302,8 @@ def defaults_payload(host: Runtime) -> list[RequestDefaultsResponse]:
                 profile_key=profile,
                 set_up=settings.get(kind) is not None,
                 new_requester=NewRequesterResponse(
-                    allowed=descriptor.request_default.allowed,
-                    weekly_limit=descriptor.request_default.weekly_limit,
+                    allowed=allowance.allowed,
+                    weekly_limit=allowance.weekly_limit,
                 ),
                 variants=[
                     RequestVariantDefaultsResponse(

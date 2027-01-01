@@ -7,5 +7,5 @@ export const Route = createLazyFileRoute('/settings/connect')({
 })
 
 function ConnectRoute() {
-  return <ProvidersPage kind="notifier" />
+  return <ProvidersPage kind="notifier" titleHidden />
 }
