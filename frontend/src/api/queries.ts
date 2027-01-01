@@ -1397,6 +1397,8 @@ export const searchRequestableQuery = (
   })
 }
 
+export const DISCOVER_STALE_MS = 60_000
+
 /** One page of a discovery feed; `kind` is one or more media types, or `all`. */
 export const discoverRequestableQuery = (
   kind: string | readonly string[],
@@ -1413,7 +1415,7 @@ export const discoverRequestableQuery = (
       ),
     meta: { routeProgress: false },
     retry: false,
-    staleTime: 60_000,
+    staleTime: DISCOVER_STALE_MS,
   })
 }
 

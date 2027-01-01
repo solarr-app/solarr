@@ -1,10 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useLocation, useParams } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { noPageViews } from '../../api/queries'
+import { reducedMotionQuery } from '../../design/appearance'
 import { narrowDataQuery, wideLayoutQuery } from '../../design/use-media-query'
 import { RequestsShell } from '../../shell/requests-shell'
 import { expectNoAccessibilityViolations } from '../../test/axe'
@@ -231,6 +233,11 @@ const cardTitles = (within_: HTMLElement) =>
     .map((card) => card.querySelector('.line-clamp-2')?.textContent)
 
 afterEach(() => {
+  if (vi.isFakeTimers()) {
+    cleanup()
+    // Drain jsdom's RenderingScheduler 16ms timer before restoring real timers so rAF never stalls.
+    vi.advanceTimersByTime(50)
+  }
   vi.useRealTimers()
   vi.unstubAllGlobals()
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
@@ -426,10 +433,12 @@ test('the feed loads page after page, each title once', async () => {
   expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
   // The button that was pressed is gone; the reader stays where it was.
   expect(document.activeElement).not.toBe(document.body)
-  expect(host.discovers().map((call) => call.split('?')[1])).toEqual([
-    'feed=trending&kind=movie&page=1',
-    'feed=trending&kind=movie&page=2',
-  ])
+  expect(
+    host
+      .discovers()
+      .map((call) => call.split('?')[1])
+      .filter((query) => query?.startsWith('feed=trending&')),
+  ).toEqual(['feed=trending&kind=movie&page=1', 'feed=trending&kind=movie&page=2'])
 })
 
 test('a page that did not load keeps those before it and is asked for again', async () => {
@@ -454,53 +463,505 @@ test('a page that did not load keeps those before it and is asked for again', as
   await waitFor(async () => expect(cardTitles(await grid())).toEqual(['Arrival', 'Heat']))
 })
 
-test('the spotlight turns through titles of the feed by hand, without reading any of them', async () => {
+test('the spotlight highlights one unique title per feed with feed labels and turns without extra title reads', async () => {
+  const byFeed: Readonly<Record<string, readonly unknown[]>> = {
+    popular: [
+      candidate('One', { has_backdrop: true, overview: 'Shared top.', rating: 8.1 }),
+      candidate('Four', { has_backdrop: true, overview: 'About Four.', rating: 7.9 }),
+    ],
+    top_rated: [
+      candidate('Already Owned', { has_backdrop: true, holding: held('available'), rating: 9.2 }),
+      candidate('Three', { has_backdrop: true, overview: 'About Three.', rating: 8.9 }),
+    ],
+    trending: [
+      candidate('Plain'),
+      candidate('One', { has_backdrop: true, overview: 'About One.', rating: 8.1 }),
+    ],
+    upcoming: [candidate('Two', { has_backdrop: true, overview: 'About Two.', rating: 8.4 })],
+  }
   const host = stubHost({
-    discover: () =>
-      feedPage([
-        candidate('Plain'),
-        ...['One', 'Two', 'Three', 'Four', 'Five', 'Six'].map((title) =>
-          candidate(title, { has_backdrop: true, overview: `About ${title}.`, rating: 8.1 }),
-        ),
-      ]),
+    discover: (url) => feedPage(byFeed[url.searchParams.get('feed') ?? 'trending'] ?? []),
   })
   open()
 
   const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
+  await waitFor(() =>
+    expect(within(spotlight).getAllByRole('button', { name: /^Show / })).toHaveLength(4),
+  )
   expect(within(spotlight).getByRole('heading', { name: 'One 2021' })).toBeVisible()
+  expect(spotlight).toHaveTextContent('Trending')
   expect(spotlight).toHaveTextContent('About One.')
-  expect(within(spotlight).getAllByRole('button', { name: /^Show / })).toHaveLength(5)
 
   await userEvent.click(within(spotlight).getByRole('button', { name: 'Next' }))
   expect(within(spotlight).getByRole('heading', { name: 'Two 2021' })).toBeVisible()
+  expect(spotlight).toHaveTextContent('Coming soon')
   expect(within(spotlight).getByRole('button', { name: 'Show Two' })).toHaveAttribute(
     'aria-current',
     'true',
   )
-  await userEvent.click(within(spotlight).getByRole('button', { name: 'Show Five' }))
+
+  await userEvent.click(within(spotlight).getByRole('button', { name: 'Next' }))
+  expect(within(spotlight).getByRole('heading', { name: 'Three 2021' })).toBeVisible()
+  expect(spotlight).toHaveTextContent('Top rated')
+
+  await userEvent.click(within(spotlight).getByRole('button', { name: 'Show Four' }))
+  expect(within(spotlight).getByRole('heading', { name: 'Four 2021' })).toBeVisible()
+  expect(spotlight).toHaveTextContent('Popular')
+
   await userEvent.click(within(spotlight).getByRole('button', { name: 'Next' }))
   expect(within(spotlight).getByRole('heading', { name: 'One 2021' })).toBeVisible()
   await userEvent.click(within(spotlight).getByRole('button', { name: 'Previous' }))
-  expect(within(spotlight).getByRole('heading', { name: 'Five 2021' })).toBeVisible()
-  expect(host.calls.filter((call) => call.includes('/titles/'))).toEqual([])
+  expect(within(spotlight).getByRole('heading', { name: 'Four 2021' })).toBeVisible()
+
+  // Switching to Popular below reuses the warmed page-1 cache with no second request.
+  const popularBefore = host.discovers().filter((call) => call.includes('feed=popular')).length
+  expect(popularBefore).toBe(1)
+  await userEvent.click(screen.getByRole('radio', { name: 'Popular' }))
+  await waitFor(async () => expect(cardTitles(await grid())).toEqual(['One', 'Four']))
+  expect(host.discovers().filter((call) => call.includes('feed=popular')).length).toBe(1)
+
+  // Turning slides does not trigger title-detail lookups (artwork URLs are excluded).
+  expect(
+    host.calls.filter(
+      (call) =>
+        call.includes('/api/v1/requests/titles/') &&
+        !call.endsWith('/backdrop') &&
+        !call.endsWith('/poster'),
+    ),
+  ).toEqual([])
   await expectNoAccessibilityViolations(document.body)
 })
 
-test('the spotlight offers View details for both available and unrequested titles', async () => {
+test('the spotlight links directly to the title page without opening QuickInspect and returns with filters', async () => {
+  const byFeed: Readonly<Record<string, readonly unknown[]>> = {
+    popular: [candidate('NextUp', { has_backdrop: true, value: '202' })],
+    top_rated: [],
+    trending: [candidate('Here', { has_backdrop: true, holding: held('available'), value: '101' })],
+    upcoming: [],
+  }
   stubHost({
-    discover: () =>
+    discover: (url) => feedPage(byFeed[url.searchParams.get('feed') ?? 'trending'] ?? []),
+    remaining: () => [movies, series],
+    title: () => ({
+      abridged: null,
+      authors: [],
+      certification: null,
+      collection_position: null,
+      collection_title: null,
+      digital_release: null,
+      genres: ['Drama'],
+      has_backdrop: true,
+      has_poster: true,
+      holding: null,
+      kind: 'movie',
+      namespace: 'tmdb',
+      narrators: [],
+      network: null,
+      overview: 'Full title overview.',
+      parts: null,
+      physical_release: null,
+      publisher: null,
+      rating: 8.2,
+      rating_votes: 120,
+      requestable: true,
+      requests: [],
+      runtime_minutes: 118,
+      status: null,
+      studio: null,
+      theatrical_release: null,
+      title: 'NextUp',
+      trailer_id: null,
+      value: '202',
+      year: 2021,
+    }),
+  })
+  setMedia({ [wideLayoutQuery]: true })
+  let latestPathname = ''
+  let latestSearch: unknown
+  function ReadLocation() {
+    const location = useLocation()
+    latestPathname = location.pathname
+    latestSearch = location.search
+    return null
+  }
+  function TitleRoute() {
+    const { kind = '', namespace = '', value = '' } = useParams({ strict: false })
+    return <RequestTitlePage kind={kind} namespace={namespace} value={value} />
+  }
+  renderApp(<ReadLocation />, {
+    initialPath: '/discover?kind=movie&feed=popular&hideAvailable=true',
+    pages: {
+      '/discover': () => <MyRequestsPage />,
+      '/discover/$kind/$namespace/$value': () => <TitleRoute />,
+    },
+    session: sessionFor('requester'),
+  })
+
+  const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
+  const link = within(spotlight).getByRole('link', { name: 'View details' })
+  expect(link).toBeVisible()
+  expect(link).toHaveAttribute('href', '/discover/movie/tmdb/202')
+
+  await userEvent.click(link)
+  await waitFor(() => expect(latestPathname).toBe('/discover/movie/tmdb/202'))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'NextUp (2021)' })).toBeVisible()
+
+  await userEvent.click(await screen.findByRole('link', { name: 'Back to discovery' }))
+  await waitFor(() => expect(latestPathname).toBe('/discover'))
+  expect(latestSearch).toEqual({ feed: 'popular', hideAvailable: true, kind: 'movie' })
+})
+
+test('the spotlight warms background feeds one at a time, isolates errors, and skips search-only kinds', async () => {
+  const pending = new Map<string, (value: unknown) => void>()
+  let inFlight = 0
+  let maxInFlight = 0
+  const host = stubHost({
+    discover: (url) => {
+      const feed = url.searchParams.get('feed') ?? 'trending'
+      inFlight += 1
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      return new Promise((resolve) => {
+        pending.set(feed, (body) => {
+          inFlight -= 1
+          resolve(body)
+        })
+      })
+    },
+  })
+  open('/requests?feed=popular')
+
+  await waitFor(() => expect(pending.has('popular')).toBe(true))
+  expect(maxInFlight).toBe(1)
+  expect([...pending.keys()]).toEqual(['popular'])
+
+  // Resolving active feed paints slide 1 immediately, then kicks off only trending next.
+  act(() => {
+    pending.get('popular')?.(
       feedPage([
-        candidate('Here', { has_backdrop: true, holding: held('available') }),
-        candidate('NextUp', { has_backdrop: true }),
+        candidate('Shared', { has_backdrop: true }),
+        candidate('PopSecond', { has_backdrop: true }),
       ]),
+    )
+  })
+  const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
+  expect(within(spotlight).getByRole('heading', { name: 'Shared 2021' })).toBeVisible()
+  expect(spotlight).toHaveTextContent('Popular')
+
+  await waitFor(() => expect(pending.has('trending')).toBe(true))
+  expect(maxInFlight).toBe(1)
+  expect(pending.has('upcoming')).toBe(false)
+
+  // Trending claims Shared, Popular advances to PopSecond; active slide stays on Shared without jumping!
+  act(() => {
+    pending.get('trending')?.(feedPage([candidate('Shared', { has_backdrop: true })]))
+  })
+  await waitFor(() => expect(spotlight).toHaveTextContent('Trending'))
+  expect(within(spotlight).getByRole('heading', { name: 'Shared 2021' })).toBeVisible()
+
+  await waitFor(() => expect(pending.has('upcoming')).toBe(true))
+  expect(maxInFlight).toBe(1)
+  // Partial failure on upcoming must not hide surviving slides.
+  act(() => {
+    pending.get('upcoming')?.(Response.json({ detail: 'down' }, { status: 503 }))
+  })
+
+  await waitFor(() => expect(pending.has('top_rated')).toBe(true))
+  expect(maxInFlight).toBe(1)
+  act(() => {
+    pending.get('top_rated')?.(feedPage([candidate('Classic', { has_backdrop: true })]))
+  })
+  await waitFor(() =>
+    expect(within(spotlight).getAllByRole('button', { name: /^Show / })).toHaveLength(3),
+  )
+  expect(
+    host.discovers().map((call) => new URL(call, 'http://x').searchParams.get('feed')),
+  ).toEqual(['popular', 'trending', 'upcoming', 'top_rated'])
+})
+
+test('a search-only kind does not trigger background spotlight feed requests', async () => {
+  const host = stubHost({
+    discover: () => feedPage([], { unsupported_kinds: ['audiobook'] }),
+    remaining: () => [audiobooks],
+  })
+  open('/requests?kind=audiobook')
+
+  expect(await screen.findByText('Search to find a title')).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'Spotlight' })).not.toBeInTheDocument()
+  expect(host.discovers()).toHaveLength(1)
+})
+
+test('a single unique title across all feeds omits spotlight turner controls', async () => {
+  stubHost({
+    discover: () => feedPage([candidate('Only One', { has_backdrop: true })]),
   })
   open()
 
   const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
-  expect(within(spotlight).getByRole('button', { name: 'View details' })).toBeVisible()
+  expect(within(spotlight).getByRole('heading', { name: 'Only One 2021' })).toBeVisible()
+  expect(within(spotlight).queryByRole('button', { name: 'Next' })).not.toBeInTheDocument()
+  expect(
+    within(spotlight).queryByRole('button', { name: 'Pause spotlight rotation' }),
+  ).not.toBeInTheDocument()
+})
+
+test('spotlight auto-rotates every 8 seconds and pauses on Pause, hover, focus, hidden tab, and reduced motion', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const byFeed: Readonly<Record<string, readonly unknown[]>> = {
+    popular: [candidate('Four', { has_backdrop: true })],
+    top_rated: [candidate('Three', { has_backdrop: true })],
+    trending: [candidate('One', { has_backdrop: true })],
+    upcoming: [candidate('Two', { has_backdrop: true })],
+  }
+  stubHost({
+    discover: (url) => feedPage(byFeed[url.searchParams.get('feed') ?? 'trending'] ?? []),
+  })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  const { unmount } = open()
+
+  const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
+  await waitFor(() =>
+    expect(within(spotlight).getAllByRole('button', { name: /^Show / })).toHaveLength(4),
+  )
+
+  // Pause button is first in keyboard order inside the turner controls.
+  const turnerButtons = within(spotlight).getAllByRole('button')
+  expect(turnerButtons[0]).toHaveAccessibleName('Pause spotlight rotation')
+
+  // Live region stays silent on automatic turns.
+  const live = spotlight.querySelector('[aria-live="polite"]')
+  expect(live).not.toBeNull()
+  expect(live).toHaveTextContent('')
+
+  await act(() => vi.advanceTimersByTimeAsync(8_000))
+  expect(within(spotlight).getByRole('heading', { name: 'Two 2021' })).toBeVisible()
+  expect(live).toHaveTextContent('')
+
+  // Hovering pauses rotation.
+  fireEvent.pointerEnter(spotlight)
+  await act(() => vi.advanceTimersByTimeAsync(16_000))
+  expect(within(spotlight).getByRole('heading', { name: 'Two 2021' })).toBeVisible()
+  fireEvent.pointerLeave(spotlight)
+
+  // Focusing inside the spotlight pauses rotation; blurring resumes.
+  const link = within(spotlight).getByRole('link', { name: 'View details' })
+  fireEvent.focus(link)
+  await act(() => vi.advanceTimersByTimeAsync(16_000))
+  expect(within(spotlight).getByRole('heading', { name: 'Two 2021' })).toBeVisible()
+  fireEvent.blur(link)
+
+  // Hidden tab pauses rotation.
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' })
+  fireEvent(document, new Event('visibilitychange'))
+  await act(() => vi.advanceTimersByTimeAsync(16_000))
+  expect(within(spotlight).getByRole('heading', { name: 'Two 2021' })).toBeVisible()
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' })
+  fireEvent(document, new Event('visibilitychange'))
+
+  // Explicit Pause button stops rotation until resumed.
+  await user.click(within(spotlight).getByRole('button', { name: 'Pause spotlight rotation' }))
+  fireEvent.blur(within(spotlight).getByRole('button', { name: 'Resume spotlight rotation' }))
+  fireEvent.pointerLeave(spotlight)
+  await act(() => vi.advanceTimersByTimeAsync(16_000))
+  expect(within(spotlight).getByRole('heading', { name: 'Two 2021' })).toBeVisible()
+
+  // Manual turn updates the polite live region.
+  await user.click(within(spotlight).getByRole('button', { name: 'Next' }))
+  expect(within(spotlight).getByRole('heading', { name: 'Three 2021' })).toBeVisible()
+  expect(live).toHaveTextContent('Top rated: Three')
+
+  // Resuming advances after a full 8s cycle once pointer and focus leave the spotlight.
+  await user.click(within(spotlight).getByRole('button', { name: 'Resume spotlight rotation' }))
+  fireEvent.blur(within(spotlight).getByRole('button', { name: 'Pause spotlight rotation' }))
+  fireEvent.pointerLeave(spotlight)
+  await act(() => vi.advanceTimersByTimeAsync(8_000))
+  expect(within(spotlight).getByRole('heading', { name: 'Four 2021' })).toBeVisible()
+  unmount()
+  vi.advanceTimersByTime(50)
+  vi.useRealTimers()
+})
+
+test('spotlight disables auto-rotation under prefers-reduced-motion', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  setMedia({ [reducedMotionQuery]: true })
+  const byFeed: Readonly<Record<string, readonly unknown[]>> = {
+    popular: [candidate('Four', { has_backdrop: true })],
+    top_rated: [candidate('Three', { has_backdrop: true })],
+    trending: [candidate('One', { has_backdrop: true })],
+    upcoming: [candidate('Two', { has_backdrop: true })],
+  }
+  stubHost({
+    discover: (url) => feedPage(byFeed[url.searchParams.get('feed') ?? 'trending'] ?? []),
+  })
+  const { unmount } = open()
+
+  const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
+  await waitFor(() =>
+    expect(within(spotlight).getAllByRole('button', { name: /^Show / })).toHaveLength(4),
+  )
+  await act(() => vi.advanceTimersByTimeAsync(16_000))
+  expect(within(spotlight).getByRole('heading', { name: 'One 2021' })).toBeVisible()
+  unmount()
+  vi.advanceTimersByTime(50)
+  vi.useRealTimers()
+})
+
+test('toggling Hide available hides the spotlight cleanly when all slides were available', async () => {
+  stubHost({
+    discover: () =>
+      feedPage([candidate('Owned', { has_backdrop: true, holding: held('available') })]),
+  })
+  open()
+
+  const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
+  expect(within(spotlight).getByRole('heading', { name: 'Owned 2021' })).toBeVisible()
+
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Hide available' }))
+  await waitFor(() =>
+    expect(screen.queryByRole('region', { name: 'Spotlight' })).not.toBeInTheDocument(),
+  )
+})
+
+test('invalidating cached spotlight feeds refetches them one at a time instead of in parallel', async () => {
+  let deferring = false
+  let inFlight = 0
+  let maxInFlight = 0
+  const pending = new Map<string, () => void>()
+  const byFeed: Readonly<Record<string, readonly unknown[]>> = {
+    popular: [candidate('Four', { has_backdrop: true })],
+    top_rated: [candidate('Three', { has_backdrop: true })],
+    trending: [candidate('One', { has_backdrop: true })],
+    upcoming: [candidate('Two', { has_backdrop: true })],
+  }
+  stubHost({
+    discover: (url) => {
+      const feed = url.searchParams.get('feed') ?? 'trending'
+      const body = feedPage(byFeed[feed] ?? [])
+      if (!deferring) return body
+      inFlight += 1
+      maxInFlight = Math.max(maxInFlight, inFlight)
+      return new Promise((resolve) => {
+        pending.set(feed, () => {
+          inFlight -= 1
+          resolve(body)
+        })
+      })
+    },
+  })
+  let qc: ReturnType<typeof useQueryClient> | undefined
+  function CaptureClient() {
+    qc = useQueryClient()
+    return null
+  }
+  renderApp(
+    <>
+      <MyRequestsPage />
+      <CaptureClient />
+    </>,
+    { initialPath: '/requests', session: sessionFor('requester') },
+  )
+
+  const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
+  await waitFor(() =>
+    expect(within(spotlight).getAllByRole('button', { name: /^Show / })).toHaveLength(4),
+  )
+
+  deferring = true
+  act(() => {
+    void qc?.invalidateQueries({ queryKey: ['requests', 'discover'] })
+  })
+
+  await waitFor(() => expect(pending.has('trending')).toBe(true))
+  expect(maxInFlight).toBe(1)
+  expect([...pending.keys()]).toEqual(['trending'])
+
+  for (const feed of ['trending', 'upcoming', 'top_rated', 'popular']) {
+    await waitFor(() => expect(pending.has(feed)).toBe(true))
+    expect(maxInFlight).toBe(1)
+    act(() => pending.get(feed)?.())
+  }
+})
+
+test('unrelated parent rerenders do not restart the 8-second spotlight rotation timer', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const byFeed: Readonly<Record<string, readonly unknown[]>> = {
+    popular: [candidate('Four', { has_backdrop: true })],
+    top_rated: [candidate('Three', { has_backdrop: true })],
+    trending: [candidate('One', { has_backdrop: true })],
+    upcoming: [candidate('Two', { has_backdrop: true })],
+  }
+  stubHost({
+    discover: (url) => feedPage(byFeed[url.searchParams.get('feed') ?? 'trending'] ?? []),
+  })
+  let bump: (() => void) | undefined
+  function Wrapper() {
+    const [, setTick] = useState(0)
+    bump = () => setTick((n) => n + 1)
+    return <MyRequestsPage />
+  }
+  const { unmount } = renderApp(<Wrapper />, {
+    initialPath: '/requests',
+    session: sessionFor('requester'),
+  })
+
+  const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
+  await waitFor(() =>
+    expect(within(spotlight).getAllByRole('button', { name: /^Show / })).toHaveLength(4),
+  )
+
+  await act(() => vi.advanceTimersByTimeAsync(5_000))
+  act(() => bump?.())
+  await act(() => vi.advanceTimersByTimeAsync(3_100))
+  expect(within(spotlight).getByRole('heading', { name: 'Two 2021' })).toBeVisible()
+  unmount()
+  vi.advanceTimersByTime(50)
+  vi.useRealTimers()
+})
+
+test('spotlight backdrop waits for the incoming image to load before fading in and removing the previous backdrop', async () => {
+  const byFeed: Readonly<Record<string, readonly unknown[]>> = {
+    popular: [candidate('Four', { has_backdrop: true, value: '4' })],
+    top_rated: [candidate('Three', { has_backdrop: true, value: '3' })],
+    trending: [candidate('One', { has_backdrop: true, value: '1' })],
+    upcoming: [candidate('Two', { has_backdrop: true, value: '2' })],
+  }
+  stubHost({
+    discover: (url) => feedPage(byFeed[url.searchParams.get('feed') ?? 'trending'] ?? []),
+  })
+  open()
+
+  const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
+  await waitFor(() =>
+    expect(within(spotlight).getAllByRole('button', { name: /^Show / })).toHaveLength(4),
+  )
+  const art = spotlight.querySelector('[data-spotlight-art]')
+  expect(art).not.toBeNull()
+  const initialImg = art?.querySelector('img')
+  expect(initialImg).not.toBeNull()
+  fireEvent.load(initialImg!)
 
   await userEvent.click(within(spotlight).getByRole('button', { name: 'Next' }))
-  expect(within(spotlight).getByRole('button', { name: 'View details' })).toBeVisible()
+  const imgs = art?.querySelectorAll('img') ?? []
+  expect(imgs).toHaveLength(2)
+  const [prevImg, nextImg] = imgs
+  expect(prevImg?.getAttribute('src')).toContain('/1/')
+  expect(nextImg?.getAttribute('src')).toContain('/2/')
+  // Before load, incoming art stays hidden and does not start fading yet.
+  expect(nextImg?.className).toContain('opacity-0')
+  expect(nextImg?.className).not.toContain('animate-spotlight-fade')
+
+  fireEvent.load(nextImg!)
+  expect(nextImg?.className).not.toContain('opacity-0')
+  expect(nextImg?.className).toContain('animate-spotlight-fade')
+
+  // React DOM maps onAnimationEnd to webkitAnimationEnd in jsdom (no AnimationEvent global).
+  fireEvent(
+    nextImg!,
+    new Event('AnimationEvent' in window ? 'animationend' : 'webkitAnimationEnd', {
+      bubbles: true,
+    }),
+  )
+  expect(art?.querySelectorAll('img')).toHaveLength(1)
 })
 
 test('hiding available titles goes by the title, never by one season', async () => {
@@ -571,7 +1032,7 @@ test('a media type that did not load is retried without hiding the others', asyn
   await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await waitFor(async () => expect(cardTitles(await grid())).toEqual(['Arrival', 'Severance']))
   expect(screen.queryByText('TV did not load.')).not.toBeInTheDocument()
-  expect(host.discovers()).toHaveLength(2)
+  expect(host.discovers().filter((call) => call.includes('feed=trending'))).toHaveLength(2)
 })
 
 test('a feed that did not load says so and can be asked again', async () => {
@@ -697,7 +1158,7 @@ test('polls every 15 seconds while visible and does not poll in a hidden tab', a
   await act(() => vi.advanceTimersByTimeAsync(45_000))
   expect(reads()).toBe(2)
   // The feed is read once: it does not move under the reader.
-  expect(host.discovers()).toHaveLength(1)
+  expect(host.discovers().filter((call) => call.includes('feed=trending'))).toHaveLength(1)
 })
 
 test('a failed refresh keeps the typed search and its focus, and recovers', async () => {
@@ -973,10 +1434,12 @@ test('scrolling near the end of a discovery feed loads the next page automatical
 
   await waitFor(() => expect(cardTitles(cards)).toEqual(['Arrival', 'Heat']))
   expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument()
-  expect(host.discovers().map((call) => call.split('?')[1])).toEqual([
-    'feed=trending&kind=movie&page=1',
-    'feed=trending&kind=movie&page=2',
-  ])
+  expect(
+    host
+      .discovers()
+      .map((call) => call.split('?')[1])
+      .filter((query) => query?.startsWith('feed=trending&')),
+  ).toEqual(['feed=trending&kind=movie&page=1', 'feed=trending&kind=movie&page=2'])
 })
 
 test('an admin sees discovery and toggles everyone’s requests without polling /requests/mine', async () => {

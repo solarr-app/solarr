@@ -67,6 +67,20 @@ test('reduced motion is expressed by zeroing the duration tokens', () => {
   expect(tokens).toContain('@media (prefers-reduced-motion: reduce)')
 })
 
+test('spotlight motion keyframes exist and are disabled under reduced motion', () => {
+  expect(tokens).toContain('@keyframes solarr-spotlight-enter-next')
+  expect(tokens).toContain('@keyframes solarr-spotlight-enter-prev')
+  expect(tokens).toContain('@keyframes solarr-spotlight-fade')
+  expect(tokens).toContain('@keyframes solarr-spotlight-progress')
+  expect(tokens).toContain('[data-spotlight-animated]')
+  // Progress keyframe is referenced via inline animation style, so it must live
+  // outside @theme inline or Tailwind v4 tree-shakes it from the built CSS.
+  const themeEnd = tokens.indexOf('\n}\n', tokens.indexOf('@theme inline'))
+  const progressPos = tokens.indexOf('@keyframes solarr-spotlight-progress')
+  expect(themeEnd).toBeGreaterThan(-1)
+  expect(progressPos).toBeGreaterThan(themeEnd)
+})
+
 test('the density axis only changes what a row is made of', () => {
   // A closed list on purpose: density is the height of a row and of the things
   // sized against one — the control, the two paddings, and the cover art a row

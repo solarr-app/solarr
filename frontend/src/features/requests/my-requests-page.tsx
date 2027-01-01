@@ -165,10 +165,11 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
         {isSearching || isNarrow || isSearchOnly ? null : (
           <>
             <DiscoverySpotlight
+              activeFeed={view.feed}
+              from={view.asked}
               hideAvailable={view.hideAvailable}
               key={kindsKey}
               kinds={view.apiKinds}
-              onSelect={choice.onSelect}
               scope={kindsKey}
             />
             <FilterRow view={view} />

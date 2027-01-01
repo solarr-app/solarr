@@ -114,6 +114,55 @@
       translate: 300% 0;
     }
   }
+
+  /* Discover spotlight slide transitions and active-dot progress bar. */
+  --animate-spotlight-enter-next: solarr-spotlight-enter-next var(--solarr-duration-slow)
+    var(--solarr-ease-standard) both;
+  --animate-spotlight-enter-prev: solarr-spotlight-enter-prev var(--solarr-duration-slow)
+    var(--solarr-ease-standard) both;
+  --animate-spotlight-fade: solarr-spotlight-fade var(--solarr-duration-slow)
+    var(--solarr-ease-standard) both;
+
+  @keyframes solarr-spotlight-enter-next {
+    from {
+      opacity: 0;
+      translate: 12px 0;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+
+  @keyframes solarr-spotlight-enter-prev {
+    from {
+      opacity: 0;
+      translate: -12px 0;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+
+  @keyframes solarr-spotlight-fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+
+/* Referenced from inline style on the active spotlight dot; kept outside @theme so Tailwind never tree-shakes it. */
+@keyframes solarr-spotlight-progress {
+  from {
+    scale: 0 1;
+  }
+  to {
+    scale: 1 1;
+  }
 }
 
 /*
@@ -294,10 +343,18 @@
   --solarr-duration-slow: 0ms;
 }
 
+:root[data-motion='reduced'] [data-spotlight-animated] {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --solarr-duration-fast: 0ms;
     --solarr-duration-slow: 0ms;
+  }
+
+  [data-spotlight-animated] {
+    animation: none !important;
   }
 }
 

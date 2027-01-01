@@ -12,11 +12,13 @@ published image, so Compose builds one.
 ```bash
 git clone https://github.com/solarr-app/solarr
 cd solarr
-git checkout "$(git describe --tags --abbrev=0 --match 'v[0-9]*' origin/main)"
+git checkout "$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*[a-z]*' origin/main)"
 ```
 
-The last line selects the newest [release](https://github.com/solarr-app/solarr/releases);
-`main` holds unreleased work. Git says you are in a "detached HEAD" state, which is expected.
+The last line selects the newest stable [release](https://github.com/solarr-app/solarr/releases);
+`main` holds unreleased work. To run a pre-release (`vX.Y.ZbN` or `vX.Y.ZrcN`), check out
+that tag directly (or drop `--exclude 'v*[a-z]*'`). Git says you are in a "detached HEAD"
+state, which is expected.
 
 ### Give Solarr and the download client one shared folder
 
@@ -232,12 +234,12 @@ configure the proxy to omit query strings and restrict access-log permissions.
    `plugins.json`. Migrations only run forwards, so the backup is the only way back to
    the older version.
 2. Read the [changelog](../CHANGELOG.md) for breaking changes.
-3. Move the checkout to the newest release, build it, check your plugins against it and
-   switch over:
+3. Move the checkout to the newest stable release (or a specific pre-release tag such as
+   `vX.Y.Zb1`), build it, check your plugins against it and switch over:
 
    ```bash
    git fetch --tags origin
-   git checkout "$(git describe --tags --abbrev=0 --match 'v[0-9]*' origin/main)"
+   git checkout "$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*[a-z]*' origin/main)"
    docker compose build
    docker compose run --rm solarr solarr plugin check   # the new version; the old one still runs
    docker compose up -d
@@ -261,7 +263,7 @@ Without Docker the checkout is updated in place, so stop Solarr first. With
 ```bash
 # stop Solarr, then:
 git fetch --tags origin
-git checkout "$(git describe --tags --abbrev=0 --match 'v[0-9]*' origin/main)"
+git checkout "$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*[a-z]*' origin/main)"
 uv sync
 uv build --wheel            # rebuilds the web UI into the checkout
 uv run solarr plugin check
