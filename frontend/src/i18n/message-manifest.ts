@@ -8067,6 +8067,18 @@ export const messageDescriptors = {
     id: 'requests.spotlight.show',
     message: 'Show {title}',
   }),
+  'requests.spotlight.pause': defineMessage({
+    id: 'requests.spotlight.pause',
+    message: 'Pause spotlight rotation',
+  }),
+  'requests.spotlight.play': defineMessage({
+    id: 'requests.spotlight.play',
+    message: 'Resume spotlight rotation',
+  }),
+  'requests.spotlight.announced': defineMessage({
+    id: 'requests.spotlight.announced',
+    message: '{feed}: {title}',
+  }),
   'requests.inspect.noParts': defineMessage({
     id: 'requests.inspect.noParts',
     message: 'No seasons to request yet.',
