@@ -18,6 +18,8 @@
   or Quick Connect) with a nullable `password_hash`, explicit login mode,
   import/link/unlink, and opt-out first-sign-in creation as `requester` while
   `requests.enabled` is on.
+- Amended (2027-01-01): added `discover.browse` for `viewer`, `editor`, and
+  `admin`, separating Discover browsing from `requests.view` and `requests.own`.
 
 ## Problem
 
@@ -169,3 +171,29 @@ has been signed out, revoked or has expired.
   authority and answers 403.
 - PLAN.md moves multi-user permissions from post-v1 candidates into delivered
   scope. Login throttling is per process and resets on restart.
+
+## Amendment (2027-01-01): `discover.browse` permission
+
+Browsing Discover and viewing title/person pages are separated from household
+request administration (`requests.view`) and Requester-only access
+(`requests.own`) through a new `discover.browse` permission:
+
+- `viewer` holds `library.read` and `discover.browse` (read-only Discover
+  browsing; `403` on submit, own-list, and remove routes).
+- `editor` holds `library.read`, `library.manage`, and `discover.browse` (may
+  browse Discover, submit requests, and view/remove their own requests without
+  seeing anyone else's).
+- `admin` (and the API key) holds `ADMIN_PERMISSIONS`, which includes
+  `discover.browse` and `requests.view`, and still excludes `requests.own`.
+- `requester` remains scoped strictly to `requests.own`.
+
+The native `/api/v1/requests` route guards reflect those roles directly:
+
+| Guard | Requirement | Routes |
+| --- | --- | --- |
+| `DiscoverBrowse` | `requests.own` or `discover.browse` (accounts only) | `discover`, `search`, title, part items, `explore`, person, artwork, `remaining` |
+| `RequestsSubmit` | `requests.own`, `library.manage`, or `requests.view` (accounts only) | `POST /api/v1/requests` |
+| `RequestsSelf` | `requests.own` or `library.manage` (accounts only) | `GET /api/v1/requests/mine` |
+| `RequestsRemove` | `requests.own`, `library.manage`, or `requests.view` | `DELETE /api/v1/requests/{request_id}` (`requests.view` removes any active row; `requests.own` and `library.manage` remove only their own) |
+| `RequestsOwn` | `requests.own` (accounts only) | `GET /api/v1/requests/calendar` |
+| `RequestsView` | `requests.view` | `GET /api/v1/requests` |

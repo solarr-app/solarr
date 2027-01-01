@@ -153,8 +153,8 @@ export async function signIn(page) {
   } while (Date.now() < deadline)
   if (!(await submit.isEnabled())) throw new Error('login form did not hydrate within 10000ms')
   await submit.click()
-  // The root address opens the home: the library, or a Requester's requests.
-  await page.waitForURL(/\/(library|requests)(?:[?#]|$)/, { timeout: LONG })
+  // The root address opens the home: Discover or Library.
+  await page.waitForURL(/\/(discover|library)(?:[?#]|$)/, { timeout: LONG })
   return { landed: page.url() }
 }
 

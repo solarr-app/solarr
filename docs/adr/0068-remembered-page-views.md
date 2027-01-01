@@ -209,3 +209,22 @@ the add itself. It is the one page memory whose values are host keys and paths,
 so a folder or profile removed since is ignored rather than refused. A reader
 who has not added that kind starts from where the title of that kind added last
 is filed, never from the first folder in the list: that filed series under films.
+
+## Amendment (2027-01-01): explicit `library` start page and automatic `/` landing
+
+`shell.start_page` now accepts `"discover"`, `"library"`, `"wanted"`,
+`"calendar"`, `"queue"`, or `null` (**Automatic**):
+
+- Choosing **Library** in Preferences writes `"library"` explicitly instead of
+  clearing the key to `null`, so accounts that pick Library keep landing there
+  after setup finishes.
+- Choosing **Automatic** writes `null`: visiting `/` refreshes the session to
+  read `setup_complete` and opens **Discover** (`/discover`) once local setup
+  is complete, or **Library** (`/library`) before setup finishes. Requesters
+  always land on `/discover`.
+- The operator shell's brand link (`StartLink` with `operatorOnly`) stays
+  inside the Manage surface, resolving `null` to `/library` rather than
+  `/discover`.
+- Legacy `/requests?tab=discover` links and `/requests` links carrying
+  discovery query parameters (`kind`, `query`, `feed`, `hideAvailable`)
+  redirect to `/discover`. Bare `/requests` opens the requests list.

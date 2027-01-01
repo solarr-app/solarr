@@ -225,3 +225,20 @@ session's copy, so an earlier answer or refusal never undoes a later choice.
 A link's `hidden` columns change what the page draws, not the saved set:
 Options always edit the saved columns, and choosing there drops the link's
 override.
+
+## Amendment (2027-01-01): version 2 preferences document and v1 upgrade
+
+`PREFERENCES_VERSION` is bumped from `1` to `2` because `shell.start_page`
+changed its meaning: `"requests"` is replaced by `"discover"`, and `null` now
+means **Automatic** instead of always opening the Library (see
+[ADR-0068](0068-remembered-page-views.md)).
+
+- `solarr.accounts.preferences._upgrade_document` upgrades stored `version: 1`
+  documents into `version: 2` on read, rewriting `shell.start_page: "requests"`
+  to `"discover"` while preserving every other preference (`library`, `pages`,
+  `display`, `notices`, and other `shell.start_page` values).
+- Unrecognized versions or malformed JSON still fall back tolerantly to
+  built-in defaults so a preference document never blocks sign-in.
+- `GET /api/v1/session` also exposes `setup_complete: bool`, computed locally
+  from the five readiness prerequisites without outbound calls, so the browser
+  resolves Automatic landing from the session read alone.

@@ -51,21 +51,23 @@ minute. **Wanted** lists what is still missing, and why.
 
 ## Let others request titles
 
-Requests are a beta and start switched off. Turn **Requests (beta)** on under
-Settings → General first. Switching it off again hides the role and pages without deleting
-anything: existing Requester accounts keep their role, limits and requests, already
-requested titles keep monitoring and downloading, and a signed-in Requester sees a single
-page saying requests are switched off.
+**Household requests** are a beta and start switched off. Turn **Household requests** on under
+Settings → General first. Switching it off again hides the Requester role, automatic external
+Requester sign-in, and weekly limits without deleting anything: existing Requester accounts keep
+their role, limits and requests, already requested titles keep monitoring and downloading, and a
+signed-in Requester sees a single page saying requests are switched off. Admins, Editors, and
+Viewers can always use **Discover** (`/discover`), and Admins and Editors keep `/requests` open.
 
 A **Requester** is an account for someone at home. They search, ask for movies, TV seasons
 and audiobooks, and follow their own requests. What they ask for is added and searched for
 at once, without your approval. Set up your library first (above): a request is found and
 downloaded with the same sources, indexers and download clients.
 
-1. **Switch requests on.** Settings → General → **Requests (beta)**, then **Save**.
-2. **Choose where requests go.** Settings → General → **Requests**. For each media type pick
-   **Root folder for …** and **Quality profile for …**, then **Save request defaults**. Both
-   start as **Not set**, and nobody can request a type until both are set.
+1. **Switch household requests on.** Settings → General → **Household requests**, then **Save**.
+2. **Choose where titles go.** Settings → General → **Default add destinations** (always visible).
+   For each media type pick **Root folder for …** and **Quality profile for …**, then
+   **Save request defaults**. Both start as **Not set**, and nobody can request a type until both
+   are set.
 3. **Add the person.** Settings → Users → **Add a user**. Enter a **Username**, choose the
    role **Requester**, set what they **Can request**, and give them the password.
 
@@ -77,10 +79,12 @@ downloaded with the same sources, indexers and download clients.
 
    Audiobooks are listed only while they are [switched on](#audiobooks). Tick **No limit**
    to lift a limit.
-4. **They request.** They sign in, pick **Movies**, **TV** or **Audiobooks**, search, open a
-   title and press **Request movie** or **Request audiobook**. For TV they tick seasons.
-5. **You follow.** **Requests** in your menu lists everyone's requests. It appears once an
-   account is a Requester or a request exists. It only shows; open the title to act on it.
+4. **They request.** They sign in and land on **Discover** (`/discover`), pick **Movies**, **TV**
+   or **Audiobooks**, search, open a title and press **Request movie** or **Request audiobook**.
+   For TV they tick seasons. They follow their own requests under **My requests** (`/requests`).
+5. **You follow.** Open **Discover** from the sidebar (use **Manage** to return to the operator
+   shell), then **Requests** (`/requests`) to see everyone's requests. Clicking a row opens its
+   **Discover** page; held titles also carry a secondary **Library** link.
 
 To make an existing account a Requester, pick **Requester** under its role. This signs that
 person out everywhere. To change what a Requester may ask for, use **Edit requests** in the
@@ -139,7 +143,7 @@ language. A series already in your library stays where it is. Anime counts as TV
 
 | They read | What to check |
 | --- | --- |
-| "… requests are not set up yet. Ask your admin." | Settings → General → Requests; a deleted folder or profile counts as not set |
+| "… requests are not set up yet. Ask your admin." | Settings → General → Default add destinations; a deleted folder or profile counts as not set |
 | "This could not be requested. Ask your admin." | **System → Events** says why, for example: the source did not answer, or Solarr cannot tell which of your titles is meant |
 | **On hold** | A finished download is waiting to be imported (**Activity**), or the missing items are not monitored |
 | **Not found yet** | Solarr keeps looking. Search by hand from the title's page |
