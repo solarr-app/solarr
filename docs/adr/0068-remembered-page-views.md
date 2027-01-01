@@ -222,9 +222,10 @@ is filed, never from the first folder in the list: that filed series under films
   read `setup_complete` and opens **Discover** (`/discover`) once local setup
   is complete, or **Library** (`/library`) before setup finishes. Requesters
   always land on `/discover`.
-- The operator shell's brand link (`StartLink` with `operatorOnly`) stays
-  inside the Manage surface, resolving `null` to `/library` rather than
-  `/discover`.
+- The operator shell's brand link and Manage switch (`StartLink` with
+  `operatorOnly`) stay inside the Manage surface, resolving `'discover'`
+  (whether derived from `null` once setup is complete or explicitly set to
+  `"discover"`) to `/library`.
 - Legacy `/requests?tab=discover` links and `/requests` links carrying
   discovery query parameters (`kind`, `query`, `feed`, `hideAvailable`)
   redirect to `/discover`. Bare `/requests` opens the requests list.

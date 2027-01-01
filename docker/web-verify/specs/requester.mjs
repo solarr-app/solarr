@@ -900,6 +900,12 @@ export function requestsOff(page, outDirectory) {
         fail('an admin got Not found at /requests while Household requests is off')
       }
 
+      await go('/discover')
+      await main.getByRole('tablist', { name: 'Media type' }).waitFor()
+      if (await main.getByRole('heading', { level: 1, name: 'Not found', exact: true }).count() > 0) {
+        fail('an admin got Not found at /discover while Household requests is off')
+      }
+
       await go('/settings/users')
       const table = page.getByTestId('users')
       await table.getByText('sam', { exact: true }).waitFor()

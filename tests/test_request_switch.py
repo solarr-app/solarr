@@ -462,6 +462,24 @@ def test_switching_off_between_resolving_and_writing_allows_admin(
         assert rows[0].target is not None
 
 
+def test_remove_refuses_requester_while_off_in_service_and_http(
+    tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with running_host(tmp_path, monkeypatch) as host:
+        user_id, token = host.person("sam")
+        (requested,) = host.request(token, a_film())
+        host.runtime.request_switch.set_enabled(False)
+
+        response = host.client.delete(f"/api/v1/requests/{requested.id}", headers=_as(token))
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"]["code"] == "requests_off"
+
+        with pytest.raises(RequestRefused) as refusal:
+            host.runtime.title_requests.remove(requested.id, token=token)
+        assert refusal.value.code == "requests_off"
+        assert [row.id for row in host.runtime.requests.of_user(user_id)] == [requested.id]
+
+
 def test_session_fields_follow_switch_and_signed_out_stays_false(
     tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
