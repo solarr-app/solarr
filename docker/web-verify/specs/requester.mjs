@@ -333,36 +333,46 @@ export function requests(page, outDirectory) {
     await page.reload()
     await searched('a reload')
 
-    // Select multiple media types (Movies + TV) by keyboard, then narrow to TV;
-    // desktop uses the Media type popover and a phone uses its Filters sheet.
-    if (phone) await press(main.getByRole('button', { name: /^Filters/ }))
-    else await press(main.getByRole('button', { name: /^Media type/ }))
-    await press(page.getByRole('checkbox', { name: 'Movies', exact: true }), 'Space')
-    await page.waitForURL((url) => url.searchParams.get('kind') === 'movie')
-    await press(page.getByRole('checkbox', { name: 'TV', exact: true }), 'Space')
-    await page.waitForURL(
-      (url) => url.searchParams.get('kind') === 'movie,series' && url.searchParams.get('query') === 'harbour',
-    )
-    if (!await page.getByRole('checkbox', { name: 'Movies', exact: true }).isChecked()) fail('Movies was not checked')
-    if (!await page.getByRole('checkbox', { name: 'TV', exact: true }).isChecked()) fail('TV was not checked')
-    await shot('multi-kind')
-    await press(page.getByRole('checkbox', { name: 'Movies', exact: true }), 'Space')
+    // Switch media types via the single-select underline tabs while keeping the
+    // active search query; no "All" tab or multi-select popover exists on Discover.
+    const mediaTabs = main.getByRole('tablist', { name: 'Media type' })
+    if (await mediaTabs.getByRole('tab', { name: 'All', exact: true }).count() > 0) {
+      fail('Discover media type tabs offer All')
+    }
+    await press(mediaTabs.getByRole('tab', { name: 'Movies', exact: true }), 'ArrowRight')
+    await press(mediaTabs.getByRole('tab', { name: 'TV', exact: true }), 'Space')
     await page.waitForURL(
       (url) => url.searchParams.get('kind') === 'series' && url.searchParams.get('query') === 'harbour',
     )
-    if (!await page.getByRole('checkbox', { name: 'TV', exact: true }).isChecked()) fail('TV did not stay checked')
-    if (phone) {
-      await shot('filters')
-      await press(page.getByRole('button', { name: 'Done', exact: true }))
-    } else {
-      await page.keyboard.press('Escape')
+    if (await mediaTabs.getByRole('tab', { name: 'TV', exact: true }).getAttribute('aria-selected') !== 'true') {
+      fail('TV tab did not become selected')
     }
+    if (phone) {
+      const toggle = page.getByTestId('discovery-bar').getByRole('button', { name: 'Hide available', exact: true })
+      await press(toggle)
+      await page.waitForURL((url) => url.searchParams.get('hideAvailable') === 'true')
+      await press(toggle)
+      await page.waitForURL((url) => !url.searchParams.has('hideAvailable'))
+    }
+    await shot('switch-kind-tv')
     await main.getByText(/seasons? left this week$/).waitFor()
     await search('tide')
     if ((await marks('Tidewater')).join() !== 'Partly available') fail('Tidewater is not Partly available')
     if ((await marks('High Tide House')).join() !== 'Available') fail('High Tide House is not Available')
     if ((await marks('Tide Tables')).length > 0) fail('a series that is not held is marked')
     await shot('search-tv')
+
+    // Audiobooks are search-only: clearing search and switching to Audiobooks shows the calm prompt.
+    await press(mediaTabs.getByRole('tab', { name: 'Audiobooks', exact: true }))
+    await page.waitForURL((url) => url.searchParams.get('kind') === 'audiobook')
+    await press(main.getByRole('button', { name: 'Clear search', exact: true }))
+    await main.getByText('Search to find a title', { exact: true }).waitFor()
+    if (await main.getByRole('searchbox', { name: 'Search', exact: true }).getAttribute('placeholder') !== 'Search audiobooks…') {
+      fail('Audiobooks search placeholder did not adapt')
+    }
+    await shot('audiobooks-search-only')
+    await press(mediaTabs.getByRole('tab', { name: 'TV', exact: true }))
+    await page.waitForURL((url) => url.searchParams.get('kind') === 'series')
 
     await search(UNAVAILABLE_TERM)
     await main.getByText('The metadata source is unavailable right now. Try again later.', { exact: true }).waitFor()
