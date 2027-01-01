@@ -43,7 +43,7 @@ export function SectionNav({
       strip.scrollLeft += (tab.left + tab.right - frame.left - frame.right) / 2
   }, [pathname])
   return (
-    <nav aria-label={label} className="min-w-0 overflow-x-auto" ref={nav}>
+    <nav aria-label={label} className="min-w-0 overflow-x-auto overflow-y-hidden" ref={nav}>
       <ul className="flex min-w-max list-none border-b border-border p-0">
         {items.map((item) => (
           <li key={item.to}>

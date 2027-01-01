@@ -70,10 +70,10 @@ export function kindNotAllowedMessage(t: Translate, kind: string): string {
   return t('requests.kindNotAllowed', { kind: requestKindWord(t, kind) })
 }
 
-/** How many requests remain this week for one allowed media type. */
-export function remainingLabel(t: Translate, remaining: RemainingRequests): string {
+/** How many requests remain this week for one allowed media type, or null when unlimited. */
+export function remainingLabel(t: Translate, remaining: RemainingRequests): string | null {
   if (remaining.weeklyLimit === null || remaining.left === null) {
-    return t('requests.remaining.unlimited')
+    return null
   }
   const key = remainingKeys[remaining.kind] ?? 'requests.remaining.other'
   return t(key, { left: remaining.left, limit: remaining.weeklyLimit })

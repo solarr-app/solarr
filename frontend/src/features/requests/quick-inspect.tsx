@@ -541,11 +541,15 @@ function InspectRequest({
               )}
             </div>
           ) : null}
-          {canRequest && !isOperator && kindRemaining !== undefined ? (
-            <p className="order-last tabular-nums text-body-sm text-fg-muted">
-              {atLimit ? t('requests.title.noneLeft') : remainingLabel(t, kindRemaining)}
-            </p>
-          ) : null}
+          {(() => {
+            if (!canRequest || isOperator || kindRemaining === undefined) return null
+            const quotaText = atLimit
+              ? t('requests.title.noneLeft')
+              : remainingLabel(t, kindRemaining)
+            return quotaText === null ? null : (
+              <p className="order-last tabular-nums text-body-sm text-fg-muted">{quotaText}</p>
+            )
+          })()}
         </>
       )}
       <AddRequestModal

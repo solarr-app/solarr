@@ -108,7 +108,7 @@ function uniquePresentationKinds(kinds: readonly MediaKindRow[]): readonly Media
 }
 
 const sectionTabClass = [
-  '-mb-px flex cursor-pointer items-center gap-2 border-b-2 border-transparent py-2',
+  'flex cursor-pointer items-center gap-2 border-b-2 border-transparent py-2',
   'text-body-sm whitespace-nowrap text-fg-secondary outline-none',
   'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
   'data-hovered:border-border-strong data-hovered:text-fg',
@@ -150,8 +150,8 @@ function LibraryKindTabs({
           aria-label={t('library.kind.label')}
           className={
             isNarrow
-              ? 'relative flex min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]'
-              : 'relative flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]'
+              ? 'relative -mb-px flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:thin]'
+              : 'relative -mb-px flex min-w-0 items-center gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:thin]'
           }
         >
           {kinds.map((entry) => {

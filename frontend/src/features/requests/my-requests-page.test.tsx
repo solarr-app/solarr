@@ -287,18 +287,20 @@ test('offers allowed media types as single-select tabs with active quota and sea
 
   await userEvent.click(within(tablist).getByRole('tab', { name: 'Audiobooks' }))
   await waitFor(() => expect(address()).toBe('?kind=audiobook'))
-  expect(screen.getByTestId('requests-quota').textContent).toBe('No weekly limit')
+  expect(screen.queryByTestId('requests-quota')).not.toBeInTheDocument()
+  expect(screen.queryByText('No weekly limit')).not.toBeInTheDocument()
   expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Search audiobooks…')
   await expectNoAccessibilityViolations(container)
 })
 
-test('a single allowed media type needs no tabs, and no limit is said in words', async () => {
+test('a single allowed media type needs no tabs, and an unlimited quota is omitted', async () => {
   const host = stubHost({ remaining: () => [audiobooks] })
   open()
 
-  expect(await screen.findByText('No weekly limit')).toBeInTheDocument()
+  expect(await screen.findByRole('searchbox')).toHaveAttribute('placeholder', 'Search audiobooks…')
+  expect(screen.queryByTestId('requests-quota')).not.toBeInTheDocument()
+  expect(screen.queryByText('No weekly limit')).not.toBeInTheDocument()
   expect(screen.queryByRole('tablist', { name: 'Media type' })).not.toBeInTheDocument()
-  expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Search audiobooks…')
   await waitFor(() => expect(host.discovers()[0]).toContain('kind=audiobook'))
 })
 

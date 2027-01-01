@@ -2120,3 +2120,45 @@ test('background resolve refetch keeps checkboxes, SeasonRequestBar, and Add but
   })
   expect(within(bar).getByRole('button', { name: 'Add 2 seasons' })).toBeEnabled()
 })
+
+test('unlimited weekly quota hides the limit label on title pages and season bar', async () => {
+  setMedia({ [narrowDataQuery]: true })
+  const user = userEvent.setup()
+  stubHost((url) => {
+    if (url.pathname === '/api/v1/requests/remaining') {
+      return Response.json([
+        {
+          can_request: true,
+          cover_aspect: 'poster',
+          kind: 'series',
+          left: null,
+          set_up: true,
+          weekly_limit: null,
+        },
+      ])
+    }
+    if (url.pathname === '/api/v1/requests/titles/series/tvdb/371980') {
+      return Response.json(
+        seriesTitle({
+          parts: [
+            { holding: null, key: 'season:1', kind: 'season', label: 'Season 1', number: 1 },
+            { holding: null, key: 'season:2', kind: 'season', label: 'Season 2', number: 2 },
+          ],
+        }),
+      )
+    }
+    return Response.json([])
+  })
+
+  renderApp(<RequestTitlePage kind="series" namespace="tvdb" value="371980" />, {
+    session: sessionFor('requester'),
+  })
+
+  expect(await screen.findByRole('heading', { level: 1, name: 'Severance (2022)' })).toBeVisible()
+  expect(screen.queryByText(/No weekly limit|left this week/i)).toBeNull()
+
+  await user.click(await screen.findByRole('checkbox', { name: 'Include Season 1 in request' }))
+  const bar = await screen.findByTestId('season-request-bar')
+  expect(within(bar).getByRole('button', { name: 'Request Season 1' })).toBeEnabled()
+  expect(within(bar).queryByText(/No weekly limit|left this week/i)).toBeNull()
+})

@@ -250,6 +250,16 @@ export function requests(page, outDirectory) {
     const card = (within, title) => within.getByRole('button', { name: new RegExp(title) })
     await card(feed, 'Night Ferry').getByText('Downloading', { exact: true }).waitFor()
     await page.getByTestId('requests-quota').getByText(/movies left this week/).waitFor()
+    const discoverTabs = await page
+      .locator('[role="tablist"][aria-label="Media type"]')
+      .evaluate((el) => ({
+        overflowY: getComputedStyle(el).overflowY,
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+      }))
+    if (discoverTabs.overflowY !== 'hidden' || discoverTabs.scrollHeight > discoverTabs.clientHeight) {
+      fail(`Discover Media type tablist overflows vertically: ${JSON.stringify(discoverTabs)}`)
+    }
     await shot('start')
     if (phone) {
       // Scrolled, the search stays under the top bar and the feed tabs under the search.
@@ -866,10 +876,45 @@ export function requestsAdmin(page, outDirectory) {
     }
     await page.getByText('Request defaults saved.', { exact: true }).first().waitFor()
 
-    // On Discover, Admin sees Open in Library on held titles and opens the
-    // compact Add modal pre-filled with configured defaults on unheld titles.
+    // On Discover and Library, Admin sees no vertical tablist scrollbar and no
+    // "No weekly limit" label; held titles show Open in Library and unheld titles
+    // open the compact Add modal pre-filled with configured defaults.
+    await go('/discover')
+    const adminDiscoverTabs = await page
+      .locator('[role="tablist"][aria-label="Media type"]')
+      .evaluate((el) => ({
+        overflowY: getComputedStyle(el).overflowY,
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+      }))
+    if (
+      adminDiscoverTabs.overflowY !== 'hidden' ||
+      adminDiscoverTabs.scrollHeight > adminDiscoverTabs.clientHeight
+    ) {
+      fail(`Admin Discover tablist overflows vertically: ${JSON.stringify(adminDiscoverTabs)}`)
+    }
+    if ((await page.getByTestId('requests-quota').count()) > 0 || (await main.innerText()).includes('No weekly limit')) {
+      fail('unlimited quota should not render on Discover')
+    }
+    await shot('operator-discover')
+
+    await go('/library')
+    const libraryTabs = await page
+      .locator('[role="tablist"][aria-label="Media type"]')
+      .evaluate((el) => ({
+        overflowY: getComputedStyle(el).overflowY,
+        scrollHeight: el.scrollHeight,
+        clientHeight: el.clientHeight,
+      }))
+    if (libraryTabs.overflowY !== 'hidden' || libraryTabs.scrollHeight > libraryTabs.clientHeight) {
+      fail(`Library Media type tablist overflows vertically: ${JSON.stringify(libraryTabs)}`)
+    }
+
     await go(titlePath(movie('dawn')))
     await main.getByRole('link', { name: 'Open in Library', exact: true }).waitFor()
+    if ((await main.innerText()).includes('No weekly limit')) {
+      fail('unlimited quota should not render on title detail')
+    }
     await shot('operator-held')
 
     await go(titlePath(show('tables')))

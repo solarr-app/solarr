@@ -55,6 +55,8 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
   const discoverBackSearch = origin?.to === '/discover' ? origin.search : cameFrom
   const canViewAll = usePermission('requests.view')
   const quota = remainingQuery.data?.find((entry) => entry.kind === kind)
+  const quotaLabel =
+    data?.requestable && quota?.setUp && quota.canRequest ? remainingLabel(t, quota) : null
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -98,9 +100,9 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
             {t(discoverBackSearch?.query ? 'requests.title.backToResults' : 'requests.title.back')}
           </Link>
         )}
-        {data?.requestable && quota?.setUp && quota.canRequest ? (
-          <p className="text-body-sm tabular-nums text-fg-muted">{remainingLabel(t, quota)}</p>
-        ) : null}
+        {quotaLabel === null ? null : (
+          <p className="text-body-sm tabular-nums text-fg-muted">{quotaLabel}</p>
+        )}
       </div>
       {data === undefined ? <PageHeader title={t('page.request.title')} /> : null}
       <ReadState
