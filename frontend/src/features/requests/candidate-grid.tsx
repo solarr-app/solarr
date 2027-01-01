@@ -1,8 +1,9 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 
-import type { RequestCandidate } from '../../api/reads'
+import type { OperatorTarget, RequestCandidate } from '../../api/reads'
 import { DiscoveryCard } from './discovery-card'
 import { candidateKey } from './use-discovery-feed'
+import { operatorOverlayKey } from './use-operator-overlay'
 import { useTitlePrefetch } from './use-title-prefetch'
 
 /** Two columns on a phone; beyond it as many as fit the room beside the inspector. */
@@ -26,9 +27,16 @@ export type CandidateChoice = {
 export function CandidateGrid({
   candidates,
   onSelect,
+  operatorTargets,
   selectedKey,
   testId,
-}: Readonly<CandidateChoice & { candidates: readonly RequestCandidate[]; testId: string }>) {
+}: Readonly<
+  CandidateChoice & {
+    candidates: readonly RequestCandidate[]
+    operatorTargets?: ReadonlyMap<string, OperatorTarget> | undefined
+    testId: string
+  }
+>) {
   // One function for the grid's life, so that the cards need not be drawn again.
   const latest = useRef(onSelect)
   useLayoutEffect(() => {
@@ -62,6 +70,9 @@ export function CandidateGrid({
               candidate={candidate}
               isSelected={key === selectedKey}
               onSelect={select}
+              operatorTarget={operatorTargets?.get(
+                operatorOverlayKey(candidate.kind, candidate.namespace, candidate.value),
+              )}
             />
           </li>
         )

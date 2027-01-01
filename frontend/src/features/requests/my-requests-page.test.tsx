@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
-import { noPageViews } from '../../api/queries'
+import { libraryResolveKey, noPageViews } from '../../api/queries'
 import { reducedMotionQuery } from '../../design/appearance'
 import { narrowDataQuery, wideLayoutQuery } from '../../design/use-media-query'
 import { RequestsShell } from '../../shell/requests-shell'
@@ -73,16 +73,21 @@ function feedPage(items: readonly unknown[], overrides: Wire = {}) {
   return { has_more: false, items, unavailable_kinds: [], unsupported_kinds: [], ...overrides }
 }
 
+type ResolveBatchItemWire = Readonly<{ kind: string; namespace: string; value: string }>
+
 /** A host whose reads answer as told; what is left out is empty. A `Response` is sent as it is. */
 function stubHost(
   answers: Readonly<
     Partial<
       Record<'all' | 'discover' | 'mine' | 'preferences' | 'remaining' | 'search' | 'title', Answer>
-    >
+    > & {
+      resolveBatch?: (items: readonly ResolveBatchItemWire[], url: URL) => unknown
+    }
   >,
 ) {
   const calls: string[] = []
   const patches: unknown[] = []
+  const resolveBatches: (readonly ResolveBatchItemWire[])[] = []
   const reads: Readonly<Record<string, readonly [Answer | undefined, unknown]>> = {
     '/api/v1/requests': [answers.all, []],
     '/api/v1/requests/discover': [answers.discover, feedPage([])],
@@ -95,6 +100,16 @@ function stubHost(
     vi.fn(async (request: Request) => {
       const url = new URL(request.url)
       calls.push(`${request.method} ${url.pathname}${url.search}`)
+      if (url.pathname === '/api/v1/library/resolve/batch' && request.method === 'POST') {
+        const body = (await request.clone().json()) as { items?: ResolveBatchItemWire[] }
+        const items = body.items ?? []
+        resolveBatches.push(items)
+        const answer =
+          answers.resolveBatch === undefined
+            ? { matches: [] }
+            : await answers.resolveBatch(items, url)
+        return answer instanceof Response ? answer.clone() : Response.json(answer)
+      }
       if (url.pathname === '/api/v1/session/preferences' && request.method === 'PATCH') {
         const patch = (await request.clone().json()) as {
           pages?: { requests?: { kinds?: string[] | null } }
@@ -161,6 +176,7 @@ function stubHost(
     calls,
     discovers: () => calls.filter((call) => call.includes('/requests/discover')),
     patches,
+    resolveBatches,
   }
 }
 
@@ -1778,4 +1794,212 @@ test('Viewer on configured /discover sees no weekly quota label', async () => {
   expect(cardTitles(await grid())).toEqual(['Arrival'])
   expect(screen.queryByTestId('requests-quota')).not.toBeInTheDocument()
   expect(screen.queryByText(/no weekly limit/i)).not.toBeInTheDocument()
+})
+
+function resolveMatch(
+  item: ResolveBatchItemWire,
+  status:
+    | 'available'
+    | 'downloading'
+    | 'monitored'
+    | 'partly_available'
+    | 'removing'
+    | 'searching'
+    | 'unmonitored',
+  overrides: Wire = {},
+) {
+  return {
+    files: status === 'available' || status === 'partly_available' ? 1 : 0,
+    items: 1,
+    kind: item.kind,
+    namespace: item.namespace,
+    so_far: false,
+    status,
+    target: `movie/${item.value}`,
+    value: item.value,
+    ...overrides,
+  }
+}
+
+test.each(['admin', 'editor', 'viewer'] as const)(
+  '%s on /discover overlays chunked live operator statuses across >50 cards and refreshes on invalidation',
+  async (role) => {
+    const page1 = Array.from({ length: 30 }, (_, index) =>
+      candidate(`Film ${index + 1}`, { value: `${index + 1}` }),
+    )
+    const page2 = [
+      // Duplicate of an earlier item should not consume a second batch slot.
+      candidate('Film 1', { value: '1' }),
+      ...Array.from({ length: 25 }, (_, index) =>
+        candidate(`Film ${index + 31}`, { value: `${index + 31}` }),
+      ),
+    ]
+    let film2Status: 'monitored' | 'downloading' = 'monitored'
+    let invalidateResolve: (() => Promise<void>) | undefined
+    function Probe() {
+      const client = useQueryClient()
+      invalidateResolve = () => client.invalidateQueries({ queryKey: libraryResolveKey })
+      return null
+    }
+    const host = stubHost({
+      discover: (url) => {
+        const feed = url.searchParams.get('feed') ?? 'trending'
+        if (feed !== 'trending') return feedPage([])
+        return url.searchParams.get('page') === '1'
+          ? feedPage(page1, { has_more: true })
+          : feedPage(page2, { has_more: false })
+      },
+      remaining: () => [movies],
+      resolveBatch: (items) => ({
+        matches: items.flatMap((item) => {
+          if (item.value === '2') return [resolveMatch(item, film2Status)]
+          if (item.value === '3') return [resolveMatch(item, 'searching')]
+          if (item.value === '4') return [resolveMatch(item, 'downloading')]
+          if (item.value === '5') return [resolveMatch(item, 'removing')]
+          if (item.value === '51') return [resolveMatch(item, 'available')]
+          if (item.value === '52') return [resolveMatch(item, 'unmonitored')]
+          if (item.value === '53') return [resolveMatch(item, 'removing')]
+          return []
+        }),
+      }),
+    })
+
+    renderApp(
+      <>
+        <MyRequestsPage />
+        <Probe />
+      </>,
+      { initialPath: '/discover?kind=movie', session: sessionFor(role) },
+    )
+
+    const cards = await grid()
+    const cardByTitle = (title: string) =>
+      within(cards)
+        .getAllByRole('button')
+        .find((button) => button.querySelector('.line-clamp-2')?.textContent === title)
+
+    await waitFor(() => expect(cardByTitle('Film 2')).toHaveTextContent('Monitored'))
+    expect(cardByTitle('Film 3')).toHaveTextContent('Searching')
+    expect(cardByTitle('Film 4')).toHaveTextContent('Downloading')
+    expect(cardByTitle('Film 5')).toHaveTextContent('Removing')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Load more' }))
+    await waitFor(() => expect(cardTitles(cards)).toHaveLength(55))
+
+    await waitFor(() => expect(cardByTitle('Film 51')).toHaveTextContent('Available'))
+    expect(cardByTitle('Film 52')).toHaveTextContent('Not monitored')
+    expect(cardByTitle('Film 53')).toHaveTextContent('Removing')
+
+    expect(host.resolveBatches.length).toBeGreaterThanOrEqual(2)
+    expect(host.resolveBatches.every((batch) => batch.length > 0 && batch.length <= 50)).toBe(true)
+    expect(host.resolveBatches.some((batch) => batch.length === 50)).toBe(true)
+    expect(host.resolveBatches.some((batch) => batch.some((item) => item.value === '51'))).toBe(
+      true,
+    )
+    const sentValuesAfterLoad = host.resolveBatches
+      .filter((batch) => batch.length === 50 || batch.length === 5)
+      .flatMap((batch) => batch.map((item) => item.value))
+    expect(new Set(sentValuesAfterLoad).size).toBe(55)
+    expect(sentValuesAfterLoad).toHaveLength(55)
+
+    // Invalidating libraryResolveKey refreshes overlays in place.
+    film2Status = 'downloading'
+    await act(async () => {
+      await invalidateResolve?.()
+    })
+    await waitFor(() => expect(cardByTitle('Film 2')).toHaveTextContent('Downloading'))
+  },
+)
+
+test('DiscoverySpotlight overlays live operator statuses on 0-file slides without title-detail fetches', async () => {
+  const byFeed: Readonly<Record<string, readonly unknown[]>> = {
+    popular: [candidate('PopFilm', { has_backdrop: true, value: '404' })],
+    top_rated: [candidate('TopFilm', { has_backdrop: true, value: '303' })],
+    trending: [candidate('TrendFilm', { has_backdrop: true, value: '101' })],
+    upcoming: [candidate('SoonFilm', { has_backdrop: true, value: '202' })],
+  }
+  const host = stubHost({
+    discover: (url) => feedPage(byFeed[url.searchParams.get('feed') ?? 'trending'] ?? []),
+    remaining: () => [movies],
+    resolveBatch: (items) => ({
+      matches: items.flatMap((item) => {
+        if (item.value === '101') return [resolveMatch(item, 'monitored')]
+        if (item.value === '202') return [resolveMatch(item, 'searching')]
+        if (item.value === '303') return [resolveMatch(item, 'removing')]
+        if (item.value === '404') return [resolveMatch(item, 'available', { so_far: true })]
+        return []
+      }),
+    }),
+  })
+  open('/discover?kind=movie', 'admin')
+
+  const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
+  await waitFor(() =>
+    expect(within(spotlight).getAllByRole('button', { name: /^Show / })).toHaveLength(4),
+  )
+  await waitFor(() => expect(spotlight).toHaveTextContent('Monitored'))
+
+  await userEvent.click(within(spotlight).getByRole('button', { name: 'Show SoonFilm' }))
+  await waitFor(() => expect(spotlight).toHaveTextContent('Searching'))
+
+  await userEvent.click(within(spotlight).getByRole('button', { name: 'Show TopFilm' }))
+  await waitFor(() => expect(spotlight).toHaveTextContent('Removing'))
+
+  await userEvent.click(within(spotlight).getByRole('button', { name: 'Show PopFilm' }))
+  await waitFor(() => expect(spotlight).toHaveTextContent('Available so far'))
+
+  expect(
+    host.calls.filter(
+      (call) =>
+        call.includes('/api/v1/requests/titles/') &&
+        !call.endsWith('/backdrop') &&
+        !call.endsWith('/poster'),
+    ),
+  ).toEqual([])
+})
+
+test('operator search results overlay live statuses while Requester issues zero resolve/batch calls', async () => {
+  const adminHost = stubHost({
+    discover: () => feedPage([candidate('Trend', { value: '10' })]),
+    remaining: () => [movies],
+    resolveBatch: (items) => ({
+      matches: items.flatMap((item) =>
+        item.value === '99' ? [resolveMatch(item, 'downloading')] : [],
+      ),
+    }),
+    search: () => [candidate('Dune', { value: '99' })],
+  })
+  const first = open('/discover?kind=movie&query=Dune', 'admin')
+  const adminResults = await screen.findByTestId('request-search-results')
+  await waitFor(() => expect(adminResults).toHaveTextContent('Downloading'))
+  expect(adminHost.resolveBatches.length).toBeGreaterThan(0)
+  first.unmount()
+
+  const requesterHost = stubHost({
+    discover: () =>
+      feedPage([
+        candidate('Requested Film', { request_status: 'not_found_yet', value: '11' }),
+        candidate('Held Film', { holding: held('available'), value: '12' }),
+      ]),
+    remaining: () => [movies],
+    search: () => [candidate('Dune', { request_status: 'searching', value: '99' })],
+  })
+  const second = open('/discover?kind=movie', 'requester')
+  const requesterGrid = await grid()
+  expect(requesterGrid).toHaveTextContent('Requested')
+  expect(requesterGrid).toHaveTextContent('Available')
+  await waitFor(() => expect(requesterHost.discovers().length).toBeGreaterThanOrEqual(4))
+  expect(requesterHost.resolveBatches).toEqual([])
+  expect(
+    requesterHost.calls.filter((call) => call.includes('/api/v1/library/resolve/batch')),
+  ).toEqual([])
+  second.unmount()
+
+  const requesterSearchHost = stubHost({
+    remaining: () => [movies],
+    search: () => [candidate('Dune', { request_status: 'searching', value: '99' })],
+  })
+  open('/discover?kind=movie&query=Dune', 'requester')
+  expect(await screen.findByTestId('request-search-results')).toHaveTextContent('Searching')
+  expect(requesterSearchHost.resolveBatches).toEqual([])
 })

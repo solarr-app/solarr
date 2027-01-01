@@ -30,7 +30,10 @@ import { loadFailure, notSetUpMessage } from './request-status'
 import { SwipePager } from './swipe-pager'
 import { TrailerModal } from './trailer-modal'
 import { candidateKey } from './use-discovery-feed'
+import { useOperatorOverlay } from './use-operator-overlay'
 import { type RequestsView, useRequestsView } from './use-requests-view'
+
+const EMPTY_CANDIDATES: readonly RequestCandidate[] = []
 
 /**
  * A Requester's start page: titles to browse or search in the active media
@@ -285,6 +288,7 @@ function SearchResults({ view, ...choice }: Readonly<CandidateChoice & { view: R
   const isNarrow = useMediaQuery(narrowDataQuery)
   const scope = view.scopeKey || view.apiKinds.join(',')
   const search = useQuery(searchRequestableQuery(view.apiKinds, view.query, scope))
+  const operatorTargets = useOperatorOverlay(search.data ?? EMPTY_CANDIDATES)
   const shown = view.hideAvailable
     ? search.data?.filter((candidate) => !isAvailable(candidate))
     : search.data
@@ -310,7 +314,12 @@ function SearchResults({ view, ...choice }: Readonly<CandidateChoice & { view: R
           />
         )
       ) : shown.length > 0 ? (
-        <CandidateGrid {...choice} candidates={shown} testId="request-search-results" />
+        <CandidateGrid
+          {...choice}
+          candidates={shown}
+          operatorTargets={operatorTargets}
+          testId="request-search-results"
+        />
       ) : search.data.length > 0 ? (
         <EmptyState
           action={

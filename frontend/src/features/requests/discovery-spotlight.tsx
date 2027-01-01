@@ -1,5 +1,5 @@
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { requestableBackdropUrl, requestablePosterUrl } from '../../api/artwork'
 import { DISCOVER_STALE_MS, discoverRequestableQuery } from '../../api/queries'
@@ -19,6 +19,7 @@ import {
   selectSpotlightSlides,
   type SpotlightSlide,
 } from './spotlight-slides'
+import { operatorOverlayKey, useOperatorOverlay } from './use-operator-overlay'
 
 const SPOTLIGHT_INTERVAL_MS = 8_000
 
@@ -126,13 +127,16 @@ export function DiscoverySpotlight({
     notifyOnChangeProps: tracked,
   })
 
-  const byFeed: Partial<Record<DiscoveryFeed, readonly RequestCandidate[]>> = {}
-  if (qTrending.data !== undefined) byFeed.trending = qTrending.data.items
-  if (qUpcoming.data !== undefined) byFeed.upcoming = qUpcoming.data.items
-  if (qTopRated.data !== undefined) byFeed.top_rated = qTopRated.data.items
-  if (qPopular.data !== undefined) byFeed.popular = qPopular.data.items
-
-  const slides = selectSpotlightSlides(byFeed, hideAvailable)
+  const slides = useMemo(() => {
+    const byFeed: Partial<Record<DiscoveryFeed, readonly RequestCandidate[]>> = {}
+    if (qTrending.data !== undefined) byFeed.trending = qTrending.data.items
+    if (qUpcoming.data !== undefined) byFeed.upcoming = qUpcoming.data.items
+    if (qTopRated.data !== undefined) byFeed.top_rated = qTopRated.data.items
+    if (qPopular.data !== undefined) byFeed.popular = qPopular.data.items
+    return selectSpotlightSlides(byFeed, hideAvailable)
+  }, [hideAvailable, qPopular.data, qTopRated.data, qTrending.data, qUpcoming.data])
+  const slideCandidates = useMemo(() => slides.map((one) => one.candidate), [slides])
+  const operatorTargets = useOperatorOverlay(slideCandidates)
   const anyPending =
     states[activeFeed] !== 'settled' ||
     (!activeIsSearchOnly && fetchOrder.slice(1).some((feed) => states[feed] !== 'settled'))
@@ -204,6 +208,7 @@ export function DiscoverySpotlight({
   const { candidate, feed } = slide
   const { hasBackdrop, hasPoster, holding, namespace, overview, rating, requestStatus } = candidate
   const { title, value, year } = candidate
+  const operatorTarget = operatorTargets.get(operatorOverlayKey(candidate.kind, namespace, value))
 
   const selectManual = (nextIndex: number, turnDirection: TurnDirection) => {
     const nextSlide = slides[nextIndex]
@@ -282,7 +287,11 @@ export function DiscoverySpotlight({
               <span className="text-label font-medium uppercase tracking-wide text-fg-secondary">
                 {t(feedLabelKeys[feed])}
               </span>
-              <TitleStateBadge holding={holding} requestStatus={requestStatus} />
+              <TitleStateBadge
+                holding={holding}
+                operatorTarget={operatorTarget}
+                requestStatus={requestStatus}
+              />
             </div>
             <h2 className="line-clamp-2 text-heading text-fg">
               {title}{' '}

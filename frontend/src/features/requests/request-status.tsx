@@ -1,5 +1,6 @@
 import { codedRefusal, HostError } from '../../api/host-error'
 import type {
+  OperatorTarget,
   OperatorTargetStatus,
   OwnRequest,
   RemainingRequests,
@@ -245,9 +246,17 @@ export function rollUpRequests(
  */
 export function TitleStateBadge({
   holding,
+  operatorTarget,
   requestStatus,
-}: Readonly<{ holding: RequestHolding | null; requestStatus: RequestStatus | null }>) {
+}: Readonly<{
+  holding: RequestHolding | null
+  operatorTarget?: OperatorTarget | undefined
+  requestStatus: RequestStatus | null
+}>) {
   const t = useTranslate()
+  if (operatorTarget !== undefined) {
+    return <OperatorTargetStatusBadge soFar={operatorTarget.soFar} status={operatorTarget.status} />
+  }
   const state = titleState(holding, requestStatus)
   if (state === null) return null
   const [key, tone] = state

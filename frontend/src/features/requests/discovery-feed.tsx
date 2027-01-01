@@ -1,12 +1,15 @@
 import { useEffect, useRef } from 'react'
 
-import type { DiscoveryFeed } from '../../api/reads'
+import type { DiscoveryFeed, RequestCandidate } from '../../api/reads'
 import type { MessageKey } from '../../i18n/catalog'
 import { useI18n } from '../../i18n/i18n-context'
 import { Button, EmptyState, ErrorState, PendingSkeleton } from '../../ui'
 import { CandidateGrid, type CandidateChoice, isAvailable, posterGridClass } from './candidate-grid'
 import { loadFailure, requestKindSwitchLabel } from './request-status'
 import { useDiscoveryFeed } from './use-discovery-feed'
+import { useOperatorOverlay } from './use-operator-overlay'
+
+const EMPTY_CANDIDATES: readonly RequestCandidate[] = []
 
 export const feedLabelKeys: Readonly<Record<DiscoveryFeed, MessageKey>> = {
   popular: 'requests.feed.popular',
@@ -38,6 +41,7 @@ export function DiscoveryFeedList({
   const end = useRef<HTMLParagraphElement>(null)
   const more = useRef<HTMLDivElement>(null)
   const { hasMore, isLoadingMore, items, loadMore, moreError } = read
+  const operatorTargets = useOperatorOverlay(items ?? EMPTY_CANDIDATES)
   const shown =
     items === undefined
       ? []
@@ -112,6 +116,7 @@ export function DiscoveryFeedList({
         <CandidateGrid
           candidates={shown}
           onSelect={onSelect}
+          operatorTargets={operatorTargets}
           selectedKey={selectedKey}
           testId="discovery-grid"
         />

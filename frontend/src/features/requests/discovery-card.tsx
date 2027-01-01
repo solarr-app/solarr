@@ -1,7 +1,7 @@
 import { memo } from 'react'
 
 import { requestablePosterUrl } from '../../api/artwork'
-import type { RequestCandidate } from '../../api/reads'
+import type { OperatorTarget, RequestCandidate } from '../../api/reads'
 import { kindLabel } from '../../i18n/host-words'
 import { useTranslate } from '../../i18n/i18n-context'
 import { Poster } from '../../ui'
@@ -13,6 +13,8 @@ export type DiscoveryCardProps = {
   /** Whether this is the title being inspected. */
   isSelected: boolean
   onSelect: (candidate: RequestCandidate, anchor?: HTMLElement | null) => void
+  /** Reconciled live library status overlay for operators and viewers. */
+  operatorTarget?: OperatorTarget | undefined
 }
 
 /**
@@ -24,6 +26,7 @@ export const DiscoveryCard = memo(function DiscoveryCard({
   candidate,
   isSelected,
   onSelect,
+  operatorTarget,
 }: Readonly<DiscoveryCardProps>) {
   const t = useTranslate()
   const {
@@ -70,7 +73,11 @@ export const DiscoveryCard = memo(function DiscoveryCard({
           />
         </span>
         <span className="absolute start-1.5 top-1.5 flex max-w-[calc(100%-0.75rem)] drop-shadow-sm">
-          <TitleStateBadge holding={holding} requestStatus={requestStatus} />
+          <TitleStateBadge
+            holding={holding}
+            operatorTarget={operatorTarget}
+            requestStatus={requestStatus}
+          />
         </span>
       </span>{' '}
       <span className="line-clamp-2 text-body font-medium text-fg">{title}</span>{' '}
