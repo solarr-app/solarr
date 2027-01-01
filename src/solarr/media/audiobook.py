@@ -355,6 +355,21 @@ class AudiobookModule:
         del claim
         return None
 
+    def needs_release_nfo(
+        self, claim: MediaClaim, requested: frozenset[MediaItem], refusal: str | None
+    ) -> bool:
+        del requested, refusal
+        name = release_name(claim.reading)
+        return False if name is None else self._books().needs_nfo(claim.target.key, name)
+
+    def needs_discovery_nfo(self, claims: frozenset[MediaClaim]) -> bool:
+        keys = [claim.target.key for claim in claims]
+        name = next(
+            (found for claim in claims if (found := release_name(claim.reading)) is not None),
+            None,
+        )
+        return False if name is None else self._books().needs_discovery_nfo(keys, name)
+
     def wanted_exclusions(self, target: LibraryTarget, today: date) -> WantedExclusions:
         record = self._state(target).record
         return WantedExclusions(

@@ -15,11 +15,18 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from threading import Event
+from time import monotonic
 from typing import Protocol
 
 from solarr.acquisition.availability import AvailabilityGate
 from solarr.acquisition.contract import AcquirableModule
-from solarr.acquisition.judging import INDEXER_SLOTS, IndexerSlots
+from solarr.acquisition.judging import (
+    INDEXER_SLOTS,
+    MAX_NFO_LOOKUPS,
+    NFO_PASS_LIMIT,
+    NFO_REQUEST_TIMEOUT,
+    IndexerSlots,
+)
 from solarr.acquisition.search_operations import SearchBusyError, SearchOutcome, SearchTerminalError
 from solarr.acquisition.upgrades import UpgradeCandidate
 from solarr.files.item_state import live_items
@@ -29,10 +36,12 @@ from solarr.media import (
     ClaimCoordinator,
     ClaimScopedModule,
     LibraryTarget,
+    ReleaseEnrichingModule,
     ReleaseReader,
     ReleaseReading,
 )
 from solarr.plugins.channel import PluginStarting, PluginUnavailable
+from solarr.plugins.indexers import NfoSources, merge_release_nfo
 from solarr.policy.decision import feed_since, revision_bar, revision_key
 from solarr.policy.season_packs import PackUpgradeMode, PackUpgradeRule
 from solarr.quality.definitions import VIDEO_DOMAIN
@@ -207,7 +216,9 @@ class RssSync:
         groups: dict[tuple[LibraryTarget, tuple[str, ...]], list[tuple[Release, str]]] = {}
         held: dict[LibraryTarget, Availability] = {}
         if not halted:
-            groups, held = self._groups(modules, releases, [domain for *_, domain in brought])
+            groups, held = self._groups(
+                modules, releases, [domain for *_, domain in brought], stop=stop
+            )
         judged = grabbed = busy = failed = 0
         live = self._live()
         for (target, item_keys), candidates in sorted(
@@ -395,6 +406,8 @@ class RssSync:
         modules: Mapping[str, AcquirableModule],
         releases: Sequence[tuple[Release, str]],
         domains: Sequence[str] = (),
+        *,
+        stop: StopSignal | None = None,
     ) -> tuple[
         dict[tuple[LibraryTarget, tuple[str, ...]], list[tuple[Release, str]]],
         dict[LibraryTarget, Availability],
@@ -422,6 +435,20 @@ class RssSync:
         verdicts: dict[LibraryTarget, Availability | None] = {}
         selections: dict[frozenset[int], frozenset[str]] = {}
         groups: dict[tuple[LibraryTarget, tuple[str, ...]], list[tuple[Release, str]]] = {}
+        skip_indexers: set[str] = set()
+        nfo_lookups = 0
+        nfo_deadline = monotonic() + NFO_PASS_LIMIT
+
+        def admits(target: LibraryTarget, source: str) -> bool:
+            if target not in admitted:
+                tag_ids = frozenset(self._tag_ids_for(target))
+                if tag_ids not in selections:
+                    selections[tag_ids] = frozenset(
+                        self._indexers.capable_selection(_FEED, target_tag_ids=tag_ids)[0]
+                    )
+                admitted[target] = selections[tag_ids]
+            return source in admitted[target]
+
         for index, (release, source) in enumerate(releases):
             try:
                 claims = coordinator.resolve(
@@ -434,6 +461,79 @@ class RssSync:
                     and (not domains or modules[claim.target.owner].reader.domain == domains[index])
                 )
                 targets = {claim.target for claim in enabled_claims}
+                if (
+                    len(targets) > 1
+                    and release.protocol == "usenet"
+                    and isinstance(self._indexers, NfoSources)
+                    and release.has_nfo is not False
+                    and len({target.owner for target in targets}) == 1
+                ):
+                    owner = next(iter(targets)).owner
+                    enricher = modules[owner]
+                    if isinstance(enricher, ReleaseEnrichingModule):
+                        eligible_claims = frozenset(
+                            claim
+                            for claim in enabled_claims
+                            if admits(claim.target, source)
+                            and all(
+                                (claim.target, item.key) in wanted
+                                and (claim.target, item.key) not in live
+                                for item in claim.items
+                            )
+                            and (
+                                any
+                                if partial_packs
+                                and isinstance(enricher, ClaimScopedModule)
+                                and enricher.claim_pack(claim) is not None
+                                else all
+                            )(
+                                _may_revise(
+                                    wanted[claim.target, item.key],
+                                    claim.reading,
+                                    oldest,
+                                    enricher.reader,
+                                )
+                                for item in claim.items
+                            )
+                        )
+                        if eligible_claims and enricher.needs_discovery_nfo(enabled_claims):
+                            nfo = self._indexers.cached_nfo(source, release)
+                            if nfo is None:
+                                pass_left = nfo_deadline - monotonic()
+                                if (
+                                    (stop is not None and stop.is_set())
+                                    or source in skip_indexers
+                                    or nfo_lookups >= MAX_NFO_LOOKUPS
+                                    or pass_left <= 0
+                                ):
+                                    continue
+                                nfo_lookups += 1
+                                nfo = self._indexers.read_nfo(
+                                    source, release, timeout=min(NFO_REQUEST_TIMEOUT, pass_left)
+                                )
+                                if nfo is None:
+                                    skip_indexers.add(source)
+                                    continue
+                            if nfo.status == "ok":
+                                enriched = merge_release_nfo(release, nfo)
+                                if enriched != release:
+                                    release = enriched
+                                    claims = coordinator.resolve(
+                                        release.title,
+                                        categories=release.categories,
+                                        offered=release,
+                                    )
+                                    enabled_claims = frozenset(
+                                        claim
+                                        for claim in claims
+                                        if self._acquisition_enabled(claim.target.owner)
+                                        and (
+                                            not domains
+                                            or modules[claim.target.owner].reader.domain
+                                            == domains[index]
+                                        )
+                                    )
+                                    targets = {claim.target for claim in enabled_claims}
                 if len(targets) != 1:
                     # Nothing in the library, or more than one target: not ours to guess.
                     continue
@@ -474,16 +574,7 @@ class RssSync:
                 )
             if verdicts[target] is not None:
                 continue
-            if target not in admitted:
-                # The feeds a target admits depend only on its tags, so they
-                # are selected once per tag set rather than once per target.
-                tag_ids = frozenset(self._tag_ids_for(target))
-                if tag_ids not in selections:
-                    selections[tag_ids] = frozenset(
-                        self._indexers.capable_selection(_FEED, target_tag_ids=tag_ids)[0]
-                    )
-                admitted[target] = selections[tag_ids]
-            if source not in admitted[target]:
+            if not admits(target, source):
                 continue
             groups.setdefault((target, item_keys), []).append((release, source))
         return groups, {

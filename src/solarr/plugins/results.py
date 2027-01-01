@@ -23,6 +23,7 @@ from solarr_plugin_api import (
     QuickConnectChallenge,
     QuickConnectState,
     Release,
+    ReleaseNfo,
 )
 
 
@@ -47,6 +48,8 @@ def _codec(kind: str, method: str) -> TypeAdapter[Any]:
             return TypeAdapter(tuple[MetadataCandidate, ...])
         case "search" | "recent":
             return TypeAdapter(tuple[Release, ...])
+        case "read_nfo":
+            return TypeAdapter(ReleaseNfo)
         case "add":
             return TypeAdapter(DownloadHandle)
         case "status" | "inspect":

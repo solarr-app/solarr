@@ -9,7 +9,8 @@ from typing import cast, override
 from urllib.parse import urlsplit
 
 from solarr.host import WriteCoordinator
-from solarr.plugins.channel import PluginChannel, PluginUnavailable
+from solarr.plugins._nfo import NfoCache, NfoPolicy, NfoSources, merge_release_nfo
+from solarr.plugins.channel import PluginChannel, PluginStarting, PluginUnavailable
 from solarr.plugins.lifecycle import InstanceStatus, PluginInstanceService, PreparedPlugin
 from solarr.plugins.provider_status import ProviderStatusService
 from solarr.plugins.registry import ActivationError, PluginRegistry
@@ -21,9 +22,10 @@ from solarr_plugin_api import (
     IndexerQuery,
     ProbeResult,
     Release,
+    ReleaseNfo,
 )
 
-__all__ = ["IndexerService", "InstanceStatus"]
+__all__ = ["IndexerService", "InstanceStatus", "NfoPolicy", "NfoSources", "merge_release_nfo"]
 
 logger = logging.getLogger(__name__)
 
@@ -69,10 +71,12 @@ class IndexerService(PluginInstanceService[Indexer]):
         *,
         status: ProviderStatusService | None = None,
         channel: PluginChannel | None = None,
+        nfo_policy: NfoPolicy | None = None,
     ) -> None:
         super().__init__(registry, store, writes, kind_label="indexer", channel=channel)
         # Without a status service no indexer is ever backed off.
         self._backoff = status
+        self._nfo = NfoCache(nfo_policy)
 
     # -- failure back-off (ADR-0059) -----------------------------------------
 
@@ -177,10 +181,65 @@ class IndexerService(PluginInstanceService[Indexer]):
         return added
 
     @override
+    def replace(
+        self,
+        instance: PluginInstance,
+        *,
+        retain_secret_fields: Sequence[str] = (),
+        distinct_name: bool = False,
+        prepared: PreparedPlugin | None = None,
+    ) -> InstanceStatus:
+        replaced = super().replace(
+            instance,
+            retain_secret_fields=retain_secret_fields,
+            distinct_name=distinct_name,
+            prepared=prepared,
+        )
+        self._nfo.forget(instance.key)
+        return replaced
+
+    @override
     def remove(self, key: str) -> None:
         super().remove(key)
         if self._backoff is not None:
             self._backoff.forget(key)
+        self._nfo.forget(key)
+
+    def cached_nfo(self, key: str, release: Release) -> ReleaseNfo | None:
+        """Return a valid cached NFO result without waiting or performing IO."""
+
+        return self._nfo.cached(key, release)
+
+    def read_nfo(self, key: str, release: Release, timeout: float = 5.0) -> ReleaseNfo | None:
+        """Read a release's NFO via cache, pacing, cooldown and unsupported memory.
+
+        Failures never call ``record_failure`` so an NFO outage cannot back off searches.
+        """
+
+        def invoke(budget: float) -> ReleaseNfo | None:
+            try:
+                return cast(
+                    ReleaseNfo,
+                    self._call(key, "read_nfo", (release, budget), timeout=budget),
+                )
+            except (PluginStarting, PluginUnavailable) as error:
+                logger.debug(
+                    "indexer %r was unavailable for an NFO read: %s",
+                    self.display_name(key),
+                    error,
+                )
+                return None
+            except TimeoutError:
+                logger.warning(
+                    "indexer %r did not answer an NFO read in time",
+                    self.display_name(key),
+                )
+                return None
+            except Exception as error:  # noqa: BLE001 -- NFO failures never block searches
+                logger.warning("%s", self._failure(key, "NFO read", error))
+                return None
+
+        return self._nfo.read(key, release, timeout, invoke, self.display_name(key))
 
     def search(self, key: str, query: IndexerQuery) -> tuple[Release, ...]:
         return self.search_with_timeout(key, query, self._channel.limits.call)

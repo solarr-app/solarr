@@ -4,7 +4,9 @@
 - Amended: 2026-12-29, an incomplete book takes an equal release ("Regrading");
   2026-12-29, what an indexer states beside the name, and dramatized and full-cast
   productions ("Matching"); 2026-12-31, indexers synced as Readarr start searched
-  ("Indexers", [ADR-0100](0100-readarr-indexer-sync.md))
+  ("Indexers", [ADR-0100](0100-readarr-indexer-sync.md));
+  2027-01-01, release NFO narrator and runtime enrichment for unclear usenet
+  audiobooks ("Matching", [#118](https://github.com/solarr-app/solarr/issues/118))
 - Date: 2026-12-29
 - Scope: which release is which book, what an automatic grab may take, what a
   finished download must show before it is placed, and which indexers are asked
@@ -95,6 +97,13 @@ matches before "CD" outside a bracket: that is "Station 11" on disc.
   contradict a mismatched recording before download and distinguish recordings
   with identical names. A search term, posting date, conflicting values, or
   prose mentions without a label do not identify a recording.
+  For an unclear usenet audiobook release whose indexer supports it, Solarr may
+  fetch the release's NFO or detail document (``t=getnfo&raw=1`` with ``t=info``
+  fallback), read explicitly labeled narrator, running time, abridgement and
+  ASIN facts, and treat them as stated evidence for matching, preference and
+  production settlement. NFO lookups are cached, paced and capped per search,
+  stop for indexers that report unsupported or rate-limited, and never fail or
+  back off a search.
   These values are not stored with a grab, so nothing after it relies on them.
 
 ### What counts as a whole book

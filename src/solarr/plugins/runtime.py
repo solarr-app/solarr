@@ -28,8 +28,10 @@ from solarr_plugin_api import (
     KindScopedIndexer,
     MetadataDiscoveryPage,
     MetadataUpdates,
+    NfoIndexer,
     PersonMetadataProvider,
     ReleaseFetchError,
+    ReleaseNfo,
     SeedingIndexer,
     TitleExploreProvider,
 )
@@ -106,6 +108,8 @@ class AdapterRuntime:
             return 0
         elif method == "searches" and not isinstance(adapter, KindScopedIndexer):
             return True
+        elif method == "read_nfo" and not isinstance(adapter, NfoIndexer):
+            return ReleaseNfo("unsupported")
         elif method == "updated_since" and not isinstance(adapter, IncrementalMetadataProvider):
             return MetadataUpdates(None)
         elif method == "browse" and not isinstance(adapter, DiscoveryMetadataProvider):

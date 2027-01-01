@@ -20,6 +20,7 @@ from solarr_plugin_api import (
     ProbeResult,
     Release,
     ReleaseFetchError,
+    ReleaseNfo,
 )
 
 
@@ -124,6 +125,13 @@ class ScopedIndexer(UnscopedIndexer):
         return False
 
 
+class NfoCapableIndexer(UnscopedIndexer):
+    def read_nfo(self, release: Release, timeout: float) -> ReleaseNfo:
+        if self.configuration.get("nfo") == "crash":
+            os._exit(17)
+        return ReleaseNfo("ok", lead_narrator="Scott Brick", runtime_minutes=1262)
+
+
 def _indexer_definition(plugin_id: str, factory: IndexerFactory) -> IndexerDefinition:
     manifest = PluginManifest(
         plugin_id,
@@ -131,7 +139,7 @@ def _indexer_definition(plugin_id: str, factory: IndexerFactory) -> IndexerDefin
         "1.0.0",
         1,
         frozenset({"probe", "search"}),
-        (ConfigField("searches", False),),
+        (ConfigField("searches", False), ConfigField("nfo", False)),
         kind=INDEXER_KIND,
     )
     return IndexerDefinition(manifest, factory)
@@ -139,3 +147,4 @@ def _indexer_definition(plugin_id: str, factory: IndexerFactory) -> IndexerDefin
 
 unscoped_definition = _indexer_definition("tests.channel.unscoped", UnscopedIndexer)
 scoped_definition = _indexer_definition("tests.channel.scoped", ScopedIndexer)
+nfo_definition = _indexer_definition("tests.channel.nfo", NfoCapableIndexer)
