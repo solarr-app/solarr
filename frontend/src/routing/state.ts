@@ -163,7 +163,7 @@ export type RequestsTab = (typeof requestsTabs)[number]
 export type RequestsSearch = {
   /** Which top-level tab is open on /requests (`discover` default). */
   tab?: RequestsTab | undefined
-  /** One or more comma-separated media types, or `all`. */
+  /** Active media type (legacy `all` or comma-separated values resolve to one allowed kind). */
   kind?: string | undefined
   query?: string | undefined
   feed?: DiscoveryFeed | undefined

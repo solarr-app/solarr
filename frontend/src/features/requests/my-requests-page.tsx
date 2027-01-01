@@ -1,14 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { type ReactNode, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 
-import { remainingRequestsQuery, searchRequestableQuery } from '../../api/queries'
-import type { DiscoveryFeed, RemainingRequests, RequestCandidate } from '../../api/reads'
 import {
-  narrowDataQuery,
-  useMediaQuery,
-  wideDataQuery,
-  wideLayoutQuery,
-} from '../../design/use-media-query'
+  discoverRequestableQuery,
+  remainingRequestsQuery,
+  searchRequestableQuery,
+} from '../../api/queries'
+import type { DiscoveryFeed, RemainingRequests, RequestCandidate } from '../../api/reads'
+import { narrowDataQuery, useMediaQuery, wideLayoutQuery } from '../../design/use-media-query'
 import { useTranslate } from '../../i18n/i18n-context'
 import { discoveryFeeds } from '../../routing/state'
 import { useStatePageTitle } from '../../shell/page-title'
@@ -20,7 +19,7 @@ import { CandidateGrid, type CandidateChoice, isAvailable, posterGridClass } fro
 import {
   DiscoveryBar,
   HideAvailable,
-  KindSwitch,
+  KindTabs,
   RequestSearch,
   WeeklyQuota,
 } from './discovery-controls'
@@ -36,8 +35,8 @@ import { candidateKey } from './use-discovery-feed'
 import { type RequestsView, useRequestsView } from './use-requests-view'
 
 /**
- * A Requester's start page: titles to browse or search among the media types
- * they may request, what is left this week, and their own requests.
+ * A Requester's start page: titles to browse or search in the active media
+ * type, what is left this week, and their own requests.
  */
 export function MyRequestsPage() {
   const t = useTranslate()
@@ -94,8 +93,6 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   const view = useRequestsView(allowed)
   const isNarrow = useMediaQuery(narrowDataQuery)
   const isWide = useMediaQuery(wideLayoutQuery)
-  // Beside the sidebar there is room for the heading, the search and the rest in one line.
-  const isOneLine = !useMediaQuery(wideDataQuery)
   const page = useRef<HTMLDivElement>(null)
   const searchForm = useRef<HTMLFormElement>(null)
 
@@ -116,11 +113,21 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   const inspected = picked?.candidate ?? null
   const [trailer, setTrailer] = useState<string | null>(null)
 
-  const selectedEntries = allowed.filter((entry) => view.kinds.includes(entry.kind))
-  const singleSelected = selectedEntries.length === 1 ? selectedEntries[0] : undefined
-  const canBrowse = selectedEntries.some((entry) => entry.setUp)
+  const activeEntry = allowed.find((entry) => entry.kind === view.kind)
+  const canBrowse = activeEntry?.setUp === true
   const isSearching = view.query !== ''
   const onDiscoverTab = view.tab === 'discover'
+
+  // Shares cache with DiscoveryFeedList so search-only kinds hide feed pills without extra requests.
+  const firstPage = useQuery({
+    ...discoverRequestableQuery(view.apiKinds, view.feed, 1, kindsKey),
+    enabled: onDiscoverTab && canBrowse && !isSearching,
+  }).data
+  const isSearchOnly =
+    firstPage !== undefined &&
+    firstPage.items.length === 0 &&
+    firstPage.unsupportedKinds.length > 0 &&
+    firstPage.unavailableKinds.length === 0
 
   const choice: CandidateChoice = {
     onSelect: (candidate, anchor) => {
@@ -142,7 +149,14 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
     // On a phone, focusing the search field after clearing would bring the keyboard up over the feed.
     if (isNarrow) {
       requestAnimationFrame(() => {
-        page.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
+        const target =
+          page.current?.querySelector<HTMLElement>(
+            `[role="tablist"][aria-label="${t('requests.feed.label')}"] [role="tab"][aria-selected="true"]`,
+          ) ??
+          page.current?.querySelector<HTMLElement>(
+            `[role="tablist"][aria-label="${t('requests.kind.label')}"] [role="tab"][aria-selected="true"]`,
+          )
+        target?.focus()
       })
       return
     }
@@ -150,13 +164,9 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   }
 
   const listed = isSearching ? (
-    <SearchResults
-      {...choice}
-      filters={
-        isNarrow ? null : <FilterTail allowed={isOneLine ? allowed : undefined} view={view} />
-      }
-      view={view}
-    />
+    <SearchResults {...choice} view={view} />
+  ) : isSearchOnly ? (
+    <Feed {...choice} feed={view.feed} view={view} />
   ) : isNarrow ? (
     <SwipePager
       label={t('requests.feed.label')}
@@ -169,79 +179,72 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
     <Feed {...choice} feed={view.feed} view={view} />
   )
 
-  const discoverContent = (
-    // Not a grid on a phone, where its search sticks to the top of all of this.
-    <div className={isNarrow ? 'flex flex-col gap-2' : 'grid grid-cols-[minmax(0,1fr)] gap-4'}>
-      {isNarrow ? (
-        <>
-          <WeeklyQuota allowed={allowed} kinds={view.kinds} />
-          {canBrowse || allowed.length > 1 ? (
-            <DiscoveryBar
-              allowed={allowed}
-              canBrowse={canBrowse}
-              formRef={searchForm}
-              onClearSearch={clearSearch}
-              view={view}
+  const browseOrFallback = canBrowse ? (
+    <div className={`@container min-w-0 ${isNarrow ? belowBarsClass : ''}`.trimEnd()}>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
+        {isSearching || isNarrow || isSearchOnly ? null : (
+          <>
+            <DiscoverySpotlight
+              hideAvailable={view.hideAvailable}
+              key={kindsKey}
+              kinds={view.apiKinds}
+              onSelect={choice.onSelect}
+              scope={kindsKey}
             />
-          ) : null}
-        </>
-      ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
-          {isOneLine ? null : <WeeklyQuota allowed={allowed} kinds={view.kinds} />}
-          <div className="flex flex-wrap items-center gap-3">
-            <KindSwitch allowed={allowed} view={view} />
-            {canBrowse ? (
-              <RequestSearch
-                className="min-w-48 flex-1"
-                formRef={searchForm}
-                onClear={clearSearch}
-                view={view}
-                withButton
-              />
-            ) : null}
-          </div>
-        </div>
-      )}
-
-      {canBrowse ? (
-        <div className={`@container min-w-0 ${isNarrow ? belowBarsClass : ''}`.trimEnd()}>
-          <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-            {isSearching || isNarrow ? null : (
-              <>
-                <DiscoverySpotlight
-                  hideAvailable={view.hideAvailable}
-                  key={kindsKey}
-                  kinds={view.apiKinds}
-                  onSelect={choice.onSelect}
-                  scope={kindsKey}
-                />
-                <FilterRow allowed={isOneLine ? allowed : undefined} view={view} />
-              </>
-            )}
-            {listed}
-          </div>
-          {inspected === null ? null : (
-            <QuickInspect
-              anchor={picked?.anchor ?? null}
-              candidate={inspected}
-              from={view.asked}
-              mode={isWide ? 'drawer' : 'sheet'}
-              onClose={closeInspector}
-              onWatchTrailer={setTrailer}
-            />
-          )}
-        </div>
-      ) : (
-        <>
-          <p className="text-body text-fg-secondary" role="status">
-            {singleSelected === undefined
-              ? t('requests.notSetUp.none')
-              : notSetUpMessage(t, singleSelected.kind)}
-          </p>
-          <WholeList />
-        </>
+            <FilterRow view={view} />
+          </>
+        )}
+        {listed}
+      </div>
+      {inspected === null ? null : (
+        <QuickInspect
+          anchor={picked?.anchor ?? null}
+          candidate={inspected}
+          from={view.asked}
+          mode={isWide ? 'drawer' : 'sheet'}
+          onClose={closeInspector}
+          onWatchTrailer={setTrailer}
+        />
       )}
     </div>
+  ) : (
+    <>
+      <p className="text-body text-fg-secondary" role="status">
+        {notSetUpMessage(t, view.kind)}
+      </p>
+      <WholeList />
+    </>
+  )
+
+  const discoverContent = isNarrow ? (
+    // Not a grid on a phone, where its search sticks to the top of all of this.
+    <div className="flex flex-col gap-2">
+      <WeeklyQuota entry={activeEntry} />
+      <KindTabs allowed={allowed} isNarrow view={view}>
+        {canBrowse ? (
+          <DiscoveryBar
+            canBrowse={canBrowse}
+            formRef={searchForm}
+            onClearSearch={clearSearch}
+            view={view}
+          />
+        ) : null}
+        {browseOrFallback}
+      </KindTabs>
+    </div>
+  ) : (
+    <KindTabs allowed={allowed} quota={<WeeklyQuota entry={activeEntry} />} view={view}>
+      {canBrowse ? (
+        <RequestSearch
+          className="min-w-48 flex-1"
+          formRef={searchForm}
+          onClear={clearSearch}
+          view={view}
+          withButton
+        />
+      ) : null}
+      {browseOrFallback}
+    </KindTabs>
   )
 
   const requestsContent = isAdminView ? <AllRequests /> : <MyRequests />
@@ -283,10 +286,7 @@ function Feed({
   )
 }
 
-function FilterRow({
-  allowed,
-  view,
-}: Readonly<{ allowed: readonly RemainingRequests[] | undefined; view: RequestsView }>) {
+function FilterRow({ view }: Readonly<{ view: RequestsView }>) {
   const t = useTranslate()
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -298,40 +298,15 @@ function FilterRow({
         value={view.feed}
         variant="pills"
       />
-      <FilterTail allowed={allowed} view={view} />
-    </div>
-  )
-}
-
-function FilterTail({
-  allowed,
-  view,
-}: Readonly<{
-  /** Left out where the page says elsewhere what is left this week. */
-  allowed: readonly RemainingRequests[] | undefined
-  view: RequestsView
-}>) {
-  return (
-    // On a line of its own its two parts go to either end of it.
-    <div className="flex grow flex-wrap items-center justify-between gap-x-3 gap-y-2 @3xl:grow-0">
       <HideAvailable variant="chip" view={view} />
-      {allowed === undefined ? null : <WeeklyQuota allowed={allowed} kinds={view.kinds} />}
     </div>
   )
 }
 
 /** The titles a search found, in the place of the feed. */
-function SearchResults({
-  filters,
-  view,
-  ...choice
-}: Readonly<
-  CandidateChoice & {
-    filters: ReactNode
-    view: RequestsView
-  }
->) {
+function SearchResults({ view, ...choice }: Readonly<CandidateChoice & { view: RequestsView }>) {
   const t = useTranslate()
+  const isNarrow = useMediaQuery(narrowDataQuery)
   const scope = view.scopeKey || view.apiKinds.join(',')
   const search = useQuery(searchRequestableQuery(view.apiKinds, view.query, scope))
   const shown = view.hideAvailable
@@ -343,7 +318,7 @@ function SearchResults({
         <p aria-live="polite" className="text-body-sm tabular-nums text-fg-muted">
           {shown === undefined ? null : t('requests.search.count', { count: shown.length })}
         </p>
-        {filters}
+        {isNarrow ? null : <HideAvailable variant="chip" view={view} />}
       </div>
       {search.data === undefined || shown === undefined ? (
         search.error === null ? (
