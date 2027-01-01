@@ -9,13 +9,11 @@ export type RequestsView = {
   asked: RequestsSearch
   feed: DiscoveryFeed
   hideAvailable: boolean
-  /** True when every allowed media type is included (no subset filter). */
-  isAll: boolean
-  /** Resolved allowed media types currently shown, in host order. */
-  kinds: readonly string[]
-  /** Kinds sent to the host's discover/search APIs (`['all']` when all of 2+ kinds). */
+  /** Single active allowed media type currently shown on Discover. */
+  kind: string
+  /** Single-element list sent to the host's discover/search APIs. */
   apiKinds: readonly string[]
-  /** Cache identity naming the effective allowed, set-up kinds so revocations never serve stale titles. */
+  /** Cache identity naming the active kind when set up so revocations never serve stale titles. */
   scopeKey: string
   /** The submitted search, or empty. */
   query: string
@@ -26,28 +24,43 @@ export type RequestsView = {
     change: Partial<RequestsSearch>,
     options?: { replace?: boolean; resetScroll?: boolean },
   ) => void
-  /** Resets the media-type filter to every allowed kind and saves the preference. */
-  selectAllKinds: () => void
-  /** Toggles one allowed media type in the filter and saves the preference. */
-  toggleKind: (kind: string, selected: boolean) => void
+  /** Switches to one allowed media type and saves the preference. */
+  selectKind: (kind: string) => void
 }
 
-/** Keeps only allowed kinds, deduplicated in `allowedKinds` order. */
-function allowedSubset(
-  requested: readonly string[] | null | undefined,
-  allowedKinds: readonly string[],
-): readonly string[] | null {
-  if (requested === null || requested === undefined || requested.length === 0) return null
-  const picked = new Set(requested)
-  const valid = allowedKinds.filter((kind) => picked.has(kind))
-  if (valid.length === 0 || valid.length === allowedKinds.length) return null
-  return valid
+/**
+ * Resolves the single active media type from the URL, saved preference, and
+ * allowed list. Legacy `?kind=all`, comma-separated URLs, and multi-kind
+ * saved preferences fall back cleanly to the first valid allowed kind.
+ */
+export function resolveActiveKind(
+  askedKind: string | undefined,
+  savedKinds: readonly string[] | null | undefined,
+  allowed: readonly RemainingRequests[],
+): string {
+  if (allowed.length === 0) return ''
+  const allowedKinds = allowed.map((entry) => entry.kind)
+
+  if (askedKind !== undefined && askedKind !== 'all') {
+    const match = askedKind
+      .split(',')
+      .filter((part) => part.length > 0)
+      .find((part) => allowedKinds.includes(part))
+    if (match !== undefined) return match
+  }
+
+  if (savedKinds !== null && savedKinds !== undefined) {
+    const match = savedKinds.find((entry) => allowedKinds.includes(entry))
+    if (match !== undefined) return match
+  }
+
+  return (allowed.find((entry) => entry.setUp) ?? allowed[0])?.kind ?? ''
 }
 
 /**
  * What a Requester is looking at. The address holds it, so that Back, a reload
- * and a copied link show the same; when the address leaves media types out, the
- * account's remembered selection applies (ADR-0068).
+ * and a copied link show the same; when the address leaves the media type out,
+ * the account's remembered selection applies (ADR-0068).
  */
 export function useRequestsView(allowed: readonly RemainingRequests[]): RequestsView {
   const asked: RequestsSearch = useSearch({ strict: false })
@@ -56,30 +69,10 @@ export function useRequestsView(allowed: readonly RemainingRequests[]): Requests
   const remember = useRememberPage('requests')
 
   const allowedKinds = allowed.map((entry) => entry.kind)
-  const [only] = allowed
-
-  let subset: readonly string[] | null = null
-  if (allowed.length > 1) {
-    if (asked.kind === 'all') {
-      subset = null
-    } else if (asked.kind !== undefined) {
-      subset = allowedSubset(
-        asked.kind.split(',').filter((part) => part.length > 0),
-        allowedKinds,
-      )
-    } else {
-      subset = allowedSubset(savedKinds, allowedKinds)
-    }
-  }
-
-  const isAll = subset === null
-  const kinds = allowed.length === 1 && only !== undefined ? [only.kind] : (subset ?? allowedKinds)
-  const apiKinds =
-    allowed.length === 1 && only !== undefined ? [only.kind] : isAll ? ['all'] : kinds
-  const scopeKey = allowed
-    .filter((entry) => entry.setUp && kinds.includes(entry.kind))
-    .map((entry) => entry.kind)
-    .join(',')
+  const kind = resolveActiveKind(asked.kind, savedKinds, allowed)
+  const activeEntry = allowed.find((entry) => entry.kind === kind)
+  const apiKinds: readonly string[] = kind.length > 0 ? [kind] : []
+  const scopeKey = activeEntry?.setUp === true ? kind : ''
 
   const show: RequestsView['show'] = (change, { replace = true, resetScroll = true } = {}) =>
     void navigate({
@@ -89,24 +82,10 @@ export function useRequestsView(allowed: readonly RemainingRequests[]): Requests
       to: '/requests',
     })
 
-  const applyKinds = (next: readonly string[] | null) => {
-    const normalized = allowedSubset(next, allowedKinds)
-    remember({ kinds: normalized }, ['kinds'])
-    show({ kind: normalized === null ? undefined : normalized.join(',') })
-  }
-
-  const selectAllKinds = () => {
-    applyKinds(null)
-  }
-
-  const toggleKind = (kind: string, selected: boolean) => {
-    if (!allowedKinds.includes(kind)) return
-    if (isAll) {
-      applyKinds(selected ? [kind] : allowedKinds.filter((entry) => entry !== kind))
-      return
-    }
-    const next = selected ? [...kinds, kind] : kinds.filter((entry) => entry !== kind)
-    applyKinds(next.length === 0 ? null : next)
+  const selectKind = (next: string) => {
+    if (!allowedKinds.includes(next)) return
+    remember({ kinds: [next] }, ['kinds'])
+    show({ kind: next })
   }
 
   return {
@@ -114,13 +93,11 @@ export function useRequestsView(allowed: readonly RemainingRequests[]): Requests
     asked,
     feed: asked.feed ?? 'trending',
     hideAvailable: asked.hideAvailable === true,
-    isAll,
-    kinds,
+    kind,
     query: asked.query ?? '',
     scopeKey,
-    selectAllKinds,
+    selectKind,
     show,
     tab: asked.tab ?? 'discover',
-    toggleKind,
   }
 }
