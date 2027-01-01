@@ -1602,6 +1602,109 @@ def test_a_longer_title_rival_yields_to_clear_evidence_for_the_shorter_book() ->
     assert _refusal(module, "George Orwell's 1984 read by Simon Prebble [M4B]", "original") is None
 
 
+def test_stated_lead_narrator_uses_fits_and_settles_production_and_preference() -> None:
+    initialed = _book("init", "Dune", narrator="Michael J. Sullivan", asin="B002V1OF70")
+    module = _module(initialed)
+    name = "Frank Herbert - Dune [M4B]"
+
+    assert _offered(module, name, key="init", lead_narrator="Michael Sullivan") == (None, None)
+    assert _offered(module, name, key="init", lead_narrator="M. Sullivan") == (None, None)
+    assert _offered(module, name, key="init", lead_narrator="K. Sullivan") == (
+        "the indexer credits K. Sullivan as narrator",
+        None,
+    )
+
+    drama = replace(
+        _book("drama", "Dune [Dramatized Adaptation]", narrator="Ann Lee", asin="B0DRAMA001"),
+        publisher="GraphicAudio",
+    )
+    drama_module = _module(drama)
+    assert _offered(drama_module, name, key="drama")[1] is not None
+    for partial in ("A. Lee", "A Lee", "Ann L.", "Ann Ann"):
+        assert _offered(drama_module, name, key="drama", lead_narrator=partial)[1] is not None
+    assert _offered(drama_module, name, key="drama", lead_narrator="Ann Lee") == (None, None)
+    assert _offered(drama_module, name, key="drama", asin="B0DRAMA001") == (None, None)
+
+    plain_release = Release(name, "http://feed.invalid/1", protocol="usenet")
+    stated_release = Release(
+        name,
+        "http://feed.invalid/2",
+        protocol="usenet",
+        lead_narrator="Michael J. Sullivan",
+        abridged=False,
+        asin="B002V1OF70",
+    )
+    coordinator = ClaimCoordinator((module,))
+    (plain_claim,) = coordinator.resolve(name, scope=(initialed.target,), offered=plain_release)
+    (stated_claim,) = coordinator.resolve(name, scope=(initialed.target,), offered=stated_release)
+    assert module.claim_preference(stated_claim) > module.claim_preference(plain_claim)
+
+
+def test_needs_release_nfo_and_needs_discovery_nfo() -> None:
+    def needs(
+        module: AudiobookModule,
+        name: str,
+        *,
+        key: str = "dune",
+        lead_narrator: str = "",
+        runtime_minutes: int | None = None,
+        asin: str = "",
+    ) -> bool:
+        release = Release(
+            name,
+            "http://feed.invalid/1",
+            protocol="usenet",
+            lead_narrator=lead_narrator,
+            runtime_minutes=runtime_minutes,
+            asin=asin,
+        )
+        claims = ClaimCoordinator((module,)).resolve(
+            name, scope=(LibraryTarget("audiobook", key),), offered=release
+        )
+        (claim,) = claims
+        return module.needs_release_nfo(claim, frozenset(claim.items), None)
+
+    single = _module(_running(_book("dune", narrator="Scott Brick", asin="B002V1OF70"), 1262))
+    assert needs(single, "Frank Herbert - Dune [M4B]") is True
+    assert needs(single, "Frank Herbert - Dune read by Scott Brick [M4B]") is False
+    assert needs(single, "Frank Herbert - Dune [M4B]", lead_narrator="Scott Brick") is False
+    assert needs(single, "Frank Herbert - Dune [M4B]", lead_narrator="Simon Vance") is False
+    assert needs(single, "Frank Herbert - Dune B002V1OF70 [M4B]") is False
+    assert needs(single, "Frank Herbert - Dune [M4B]", asin="B002V1OF70") is False
+    assert needs(single, "Frank Herbert - Dune [M4B] extra words") is False
+
+    # No narrator on record, but runtime is known.
+    no_narrator = _module(_running(_book("dune", narrator=""), 600))
+    assert needs(no_narrator, "Frank Herbert - Dune [M4B]") is True
+    assert needs(no_narrator, "Frank Herbert - Dune [10h 0m] [M4B]") is False
+    assert needs(no_narrator, "Frank Herbert - Dune [M4B]", runtime_minutes=600) is False
+
+    # Missing production flag can be settled by NFO.
+    drama = replace(
+        _book("drama", "Dune [Dramatized Adaptation]", narrator="Ann Lee", asin="B0DRAMA001"),
+        publisher="GraphicAudio",
+    )
+    assert needs(_module(drama), "Frank Herbert - Dune [M4B]", key="drama") is True
+
+    # Namesake discovery needs NFO until settled by narrator/runtime/abridged/ASIN.
+    other = _running(_book("other", narrator="Simon Vance", asin="B0000547CO"), 480)
+    pair = _module(_running(_book("dune", narrator="Scott Brick", asin="B002V1OF70"), 1262), other)
+    coordinator = ClaimCoordinator((pair,))
+    ambiguous = Release("Frank Herbert - Dune [M4B]", "http://feed.invalid/1", protocol="usenet")
+    assert pair.needs_discovery_nfo(coordinator.resolve(ambiguous.title, offered=ambiguous)) is True
+    settled = Release(
+        "Frank Herbert - Dune [M4B]",
+        "http://feed.invalid/1",
+        protocol="usenet",
+        asin="B002V1OF70",
+    )
+    assert pair.needs_discovery_nfo(coordinator.resolve(settled.title, offered=settled)) is False
+    assert (
+        pair.needs_discovery_nfo(coordinator.resolve("Frank Herbert - Dune B002V1OF70 [M4B]"))
+        is False
+    )
+
+
 def test_a_production_tagged_longer_title_rival_still_blocks_the_shorter_book() -> None:
     adaptation = _book(
         "adaptation",

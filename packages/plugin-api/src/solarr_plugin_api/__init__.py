@@ -44,7 +44,9 @@ from .indexer import (
     IndexerFactory,
     IndexerQuery,
     KindScopedIndexer,
+    NfoIndexer,
     Release,
+    ReleaseNfo,
     SeedingIndexer,
 )
 from .media_server import (
@@ -190,6 +192,7 @@ __all__ = [
     "MetadataResult",
     "MetadataTitleExplore",
     "MetadataUpdates",
+    "NfoIndexer",
     "NotificationCustomFormat",
     "NotificationDownload",
     "NotificationEvent",
@@ -210,6 +213,7 @@ __all__ = [
     "QuickConnectState",
     "Release",
     "ReleaseFetchError",
+    "ReleaseNfo",
     "SeedingIndexer",
     "TitleExploreProvider",
     "call_deadline",

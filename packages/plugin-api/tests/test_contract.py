@@ -569,6 +569,63 @@ def test_release_statements_are_optional_and_kept_stripped() -> None:
         Release("R", "https://example.invalid/d", protocol="torrent", asin=123)  # ty: ignore[invalid-argument-type] -- the test asserts the runtime refusal
 
 
+def test_release_nfo_fields_and_protocol_validate() -> None:
+    from solarr_plugin_api import NfoIndexer, ReleaseNfo
+
+    plain = Release("R", "https://example.invalid/d", protocol="usenet")
+    assert (plain.guid, plain.has_nfo) == ("", None)
+    with_guid = Release(
+        "R", "https://example.invalid/d", protocol="usenet", guid=" abc ", has_nfo=True
+    )
+    assert (with_guid.guid, with_guid.has_nfo) == ("abc", True)
+    with pytest.raises(TypeError, match="guid"):
+        Release("R", "https://example.invalid/d", protocol="usenet", guid=123)  # ty: ignore[invalid-argument-type] -- runtime check
+    with pytest.raises(TypeError, match="has_nfo"):
+        Release("R", "https://example.invalid/d", protocol="usenet", has_nfo="yes")  # ty: ignore[invalid-argument-type] -- runtime check
+
+    nfo = ReleaseNfo(
+        "ok",
+        text="Narrator: Scott Brick",
+        retry_after_seconds=30,
+        lead_narrator=" Scott Brick ",
+        runtime_minutes=720,
+        abridged=False,
+        asin=" b002v1of70 ",
+    )
+    assert (
+        nfo.status,
+        nfo.retry_after_seconds,
+        nfo.lead_narrator,
+        nfo.runtime_minutes,
+        nfo.abridged,
+        nfo.asin,
+    ) == ("ok", 30.0, "Scott Brick", 720, False, "B002V1OF70")
+
+    with pytest.raises(ValueError, match="status"):
+        ReleaseNfo("broken")  # ty: ignore[invalid-argument-type] -- runtime check
+    with pytest.raises(ValueError, match="retry_after_seconds"):
+        ReleaseNfo("rate_limited", retry_after_seconds=-1.0)
+    with pytest.raises(ValueError, match="retry_after_seconds"):
+        ReleaseNfo("rate_limited", retry_after_seconds=float("inf"))
+    with pytest.raises(TypeError, match="retry_after_seconds"):
+        ReleaseNfo("rate_limited", retry_after_seconds=True)
+    with pytest.raises(ValueError, match="runtime_minutes"):
+        ReleaseNfo("ok", runtime_minutes=0)
+    with pytest.raises(TypeError, match="runtime_minutes"):
+        ReleaseNfo("ok", runtime_minutes=False)
+    with pytest.raises(TypeError, match="abridged"):
+        ReleaseNfo("ok", abridged="false")  # ty: ignore[invalid-argument-type] -- runtime check
+    with pytest.raises(ValueError, match="asin"):
+        ReleaseNfo("ok", asin="INVALID")
+
+    class _Adapter:
+        def read_nfo(self, release: Release, timeout: float) -> ReleaseNfo:
+            return ReleaseNfo("missing")
+
+    assert isinstance(_Adapter(), NfoIndexer)
+    assert not isinstance(object(), NfoIndexer)
+
+
 def test_media_server_auth_and_quick_connect_contracts() -> None:
     user = MediaServerUser("jf-1", "Alice", disabled=False)
     assert user == MediaServerUser("jf-1", "Alice")

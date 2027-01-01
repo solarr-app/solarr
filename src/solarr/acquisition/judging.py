@@ -27,14 +27,16 @@ from solarr.media import (
     ClaimScopedModule,
     ImportVerifyingModule,
     LibraryTarget,
+    MediaClaim,
     MediaItem,
+    ReleaseEnrichingModule,
     ReleaseReader,
     ReleaseReading,
     describe_items,
     presented_items,
 )
 from solarr.plugins.channel import PluginStarting, PluginUnavailable
-from solarr.plugins.indexers import IndexerService
+from solarr.plugins.indexers import IndexerService, NfoSources
 from solarr.plugins.registry import ActivationError
 from solarr.policy.decision import (
     DecisionPolicy,
@@ -70,6 +72,11 @@ INDEXER_FAN_OUT = 8
 #: How long one indexer may take over a search's queries, unless its own
 #: timeout is longer.
 SEARCH_LIMIT = 30.0
+#: Bounds on the optional post-search NFO enrichment pass.
+NFO_PASS_LIMIT = 15.0
+NFO_REQUEST_TIMEOUT = 5.0
+NFO_MIN_OPERATION_HEADROOM = 35.0
+MAX_NFO_LOOKUPS = 10
 
 
 class IndexerSlots:
@@ -350,6 +357,7 @@ class ReleaseJudge:
         pack_rule: Callable[[], PackUpgradeRule] = PackUpgradeRule,
         acquisition_enabled: Callable[[str], bool] = lambda _owner: True,
         require_enabled: Callable[[str], None] = lambda _owner: None,
+        max_nfo_lookups: int = MAX_NFO_LOOKUPS,
     ) -> None:
         """``monitored_for`` gives recorded item flags; an unrecorded item is
         monitored, and absent, every item is. ``pack_rule`` gives the saved
@@ -362,6 +370,7 @@ class ReleaseJudge:
         self._files = files
         self._indexer_slots = indexer_slots
         self._indexers = indexers
+        self._max_nfo_lookups = max_nfo_lookups
         self._metadata_for = metadata_for
         self._module_for = module_for
         self._monitored_for = monitored_for
@@ -428,17 +437,28 @@ class ReleaseJudge:
                 frozenset(), target_tag_ids=frozenset(self._tag_ids_for(target))
             )
             offered = [(release, key) for release, key in supplied if key in admitted]
+            graded = _ordered(
+                self.judge(target, module, items, policy, item_keys, offered, feed=True),
+                policy.profile,
+                datetime.now(UTC),
+            )
+            graded = self._enrich_graded(
+                target,
+                module,
+                items,
+                policy,
+                item_keys,
+                graded,
+                feed=True,
+                operation_guard=operation_guard,
+            )
             return Assessment(
                 module,
                 items,
                 policy,
                 query,
                 bool(offered),
-                _ordered(
-                    self.judge(target, module, items, policy, item_keys, offered, feed=True),
-                    policy.profile,
-                    datetime.now(UTC),
-                ),
+                graded,
                 (),
                 len({key for _, key in offered}),
                 ineligible=None if admitted or not running else IneligibleIndexers.TAGS,
@@ -571,19 +591,123 @@ class ReleaseJudge:
             if not answered:
                 unavailable.append(indexer_key)
             candidates.extend((release, indexer_key) for release in found)
-        graded = self.judge(target, module, items, policy, item_keys, candidates)
+        graded = _ordered(
+            self.judge(target, module, items, policy, item_keys, candidates),
+            policy.profile,
+            datetime.now(UTC),
+        )
+        graded = self._enrich_graded(
+            target,
+            module,
+            items,
+            policy,
+            item_keys,
+            graded,
+            feed=False,
+            operation_guard=operation_guard,
+        )
         return Assessment(
             module,
             items,
             policy,
             query,
             bool(candidates),
-            _ordered(graded, policy.profile, datetime.now(UTC)),
+            graded,
             tuple(unavailable),
             len(eligible),
             tuple(blocked.items()),
             None if eligible or not capable else IneligibleIndexers.TAGS,
         )
+
+    def _enrich_graded(
+        self,
+        target: LibraryTarget,
+        module: AcquirableModule,
+        items: tuple[MediaItem, ...],
+        policy: DecisionPolicy,
+        item_keys: tuple[str, ...],
+        graded: tuple[Graded, ...],
+        *,
+        feed: bool,
+        operation_guard: Callable[[], float] | None,
+    ) -> tuple[Graded, ...]:
+        """Fetch NFO metadata for unclear releases best-first and re-judge changed ones."""
+
+        if not isinstance(module, ReleaseEnrichingModule) or not isinstance(
+            self._indexers, NfoSources
+        ):
+            return graded
+        wanted = frozenset(items)
+        pass_deadline = self._clock() + NFO_PASS_LIMIT
+        skip_indexers: set[str] = set()
+        network_exhausted = False
+        lookups = 0
+        updated: dict[int, tuple[Release, str]] = {}
+        for index, entry in enumerate(graded):
+            if (
+                not entry.claims_target
+                or entry.reading is None
+                or entry.release.protocol != "usenet"
+                or entry.release.has_nfo is False
+                or entry.blocklist_id is not None
+            ):
+                continue
+            if entry.grade is None and (
+                entry.category is not RejectionCategory.MISMATCH
+                or (entry.quality is not None and policy.profile.rank(entry.quality) is None)
+            ):
+                continue
+            claim = MediaClaim(target, entry.reading, entry.items)
+            if not module.needs_release_nfo(
+                claim, wanted, None if entry.grade is not None else entry.reason
+            ):
+                continue
+            nfo = self._indexers.cached_nfo(entry.indexer, entry.release)
+            if nfo is None:
+                if (
+                    network_exhausted
+                    or entry.indexer in skip_indexers
+                    or lookups >= self._max_nfo_lookups
+                ):
+                    continue
+                if operation_guard is not None:
+                    remaining_op = operation_guard()
+                    if remaining_op <= NFO_MIN_OPERATION_HEADROOM:
+                        network_exhausted = True
+                        continue
+                    op_budget = remaining_op - NFO_MIN_OPERATION_HEADROOM
+                else:
+                    op_budget = NFO_REQUEST_TIMEOUT
+                pass_left = pass_deadline - self._clock()
+                if pass_left <= 0:
+                    network_exhausted = True
+                    continue
+                budget = min(NFO_REQUEST_TIMEOUT, pass_left, op_budget)
+                lookups += 1
+                nfo = self._indexers.read_nfo(entry.indexer, entry.release, timeout=budget)
+                if nfo is None:
+                    skip_indexers.add(entry.indexer)
+                    continue
+            if nfo.status == "ok":
+                merged = module.apply_release_nfo(entry.release, nfo)
+                if merged != entry.release:
+                    updated[index] = (merged, entry.indexer)
+        if not updated:
+            return graded
+        indices = tuple(updated)
+        rejudged = self.judge(
+            target,
+            module,
+            items,
+            policy,
+            item_keys,
+            [updated[index] for index in indices],
+            feed=feed,
+        )
+        combined = list(graded)
+        for index, entry in zip(indices, rejudged, strict=True):
+            combined[index] = entry
+        return _ordered(combined, policy.profile, datetime.now(UTC))
 
     def judge(
         self,

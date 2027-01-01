@@ -15,6 +15,7 @@ from .reader import ReleaseReader, ReleaseReading, require_video_detail
 
 if TYPE_CHECKING:
     from solarr.media.info import MediaFacts
+    from solarr_plugin_api import Release, ReleaseNfo
 
     from .content import ImportUnit
 
@@ -280,3 +281,16 @@ class FutureScopedModule(Protocol):
     def future_items(self, target: LibraryTarget, today: date) -> frozenset[str]:
         """The keys of the items that preset monitors."""
         ...
+
+
+@runtime_checkable
+class ReleaseEnrichingModule(Protocol):
+    """A media-type module that can ask for a release's NFO when facts are unclear."""
+
+    def needs_release_nfo(
+        self, claim: MediaClaim, requested: frozenset[MediaItem], refusal: str | None
+    ) -> bool: ...
+
+    def needs_discovery_nfo(self, claims: frozenset[MediaClaim]) -> bool: ...
+
+    def apply_release_nfo(self, release: Release, nfo: ReleaseNfo) -> Release: ...

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 from .common import INDEXER_KIND, ConfigurationUpgrade, PluginManifest, ProbeResult, non_blank
 from .metadata_provider import MetadataIdentifier
@@ -115,7 +116,10 @@ class Release:
     ``runtime_minutes`` is an explicitly stated positive duration in minutes,
     ``abridged`` is whether the indexer explicitly states abridged/unabridged,
     and ``asin`` is an explicitly stated Audible ASIN; each defaults to blank
-    or None when unstated.
+    or None when unstated. ``guid`` is the indexer's release identifier (for
+    follow-up lookups such as NFO reads) and ``has_nfo`` is whether the
+    indexer explicitly reports an NFO file for the release; ``None`` means
+    unstated.
     """
 
     title: str
@@ -134,6 +138,8 @@ class Release:
     runtime_minutes: int | None = field(default=None, kw_only=True)
     abridged: bool | None = field(default=None, kw_only=True)
     asin: str = field(default="", kw_only=True)
+    guid: str = field(default="", kw_only=True)
+    has_nfo: bool | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         non_blank(self.title, "release title")
@@ -164,6 +170,10 @@ class Release:
             raise TypeError("release abridged must be a boolean")
         if not isinstance(self.asin, str):
             raise TypeError("release asin must be a string")
+        if not isinstance(self.guid, str):
+            raise TypeError("release guid must be a string")
+        if self.has_nfo is not None and not isinstance(self.has_nfo, bool):
+            raise TypeError("release has_nfo must be a boolean")
         cleaned_asin = self.asin.strip().upper()
         if cleaned_asin and _RELEASE_ASIN_RE.fullmatch(cleaned_asin) is None:
             raise ValueError("release asin must be a valid Audible ASIN")
@@ -171,8 +181,60 @@ class Release:
         object.__setattr__(self, "book_title", self.book_title.strip())
         object.__setattr__(self, "lead_narrator", self.lead_narrator.strip())
         object.__setattr__(self, "asin", cleaned_asin)
+        object.__setattr__(self, "guid", self.guid.strip())
         stripped = (language.strip() for language in self.languages)
         object.__setattr__(self, "languages", tuple(dict.fromkeys(filter(None, stripped))))
+
+
+_RELEASE_NFO_STATUSES = frozenset({"ok", "missing", "unsupported", "rate_limited"})
+
+
+@dataclass(frozen=True, slots=True)
+class ReleaseNfo:
+    """Result of reading a release's NFO or detail document from an indexer.
+
+    ``status`` is ``"ok"``, ``"missing"``, ``"unsupported"`` or
+    ``"rate_limited"``. An adapter may return raw ``text`` for the host to
+    parse, or already-extracted structured facts (or both).
+    """
+
+    status: Literal["ok", "missing", "unsupported", "rate_limited"]
+    text: str = ""
+    retry_after_seconds: float | None = None
+    lead_narrator: str = ""
+    runtime_minutes: int | None = None
+    abridged: bool | None = None
+    asin: str = ""
+
+    def __post_init__(self) -> None:
+        if self.status not in _RELEASE_NFO_STATUSES:
+            raise ValueError(f"unsupported NFO status: {self.status!r}")
+        if not isinstance(self.text, str):
+            raise TypeError("NFO text must be a string")
+        if self.retry_after_seconds is not None:
+            if isinstance(self.retry_after_seconds, bool) or not isinstance(
+                self.retry_after_seconds, (int, float)
+            ):
+                raise TypeError("NFO retry_after_seconds must be a number")
+            if not math.isfinite(self.retry_after_seconds) or self.retry_after_seconds < 0:
+                raise ValueError("NFO retry_after_seconds must be finite and non-negative")
+            object.__setattr__(self, "retry_after_seconds", float(self.retry_after_seconds))
+        if not isinstance(self.lead_narrator, str):
+            raise TypeError("NFO lead_narrator must be a string")
+        if self.runtime_minutes is not None:
+            if isinstance(self.runtime_minutes, bool) or not isinstance(self.runtime_minutes, int):
+                raise TypeError("NFO runtime_minutes must be a positive integer")
+            if self.runtime_minutes < 1:
+                raise ValueError("NFO runtime_minutes must be a positive integer")
+        if self.abridged is not None and not isinstance(self.abridged, bool):
+            raise TypeError("NFO abridged must be a boolean")
+        if not isinstance(self.asin, str):
+            raise TypeError("NFO asin must be a string")
+        cleaned_asin = self.asin.strip().upper()
+        if cleaned_asin and _RELEASE_ASIN_RE.fullmatch(cleaned_asin) is None:
+            raise ValueError("NFO asin must be a valid Audible ASIN")
+        object.__setattr__(self, "lead_narrator", self.lead_narrator.strip())
+        object.__setattr__(self, "asin", cleaned_asin)
 
 
 class Indexer(Protocol):
@@ -244,6 +306,17 @@ class KindScopedIndexer(Protocol):
     """
 
     def searches(self, kind: str) -> bool: ...
+
+
+@runtime_checkable
+class NfoIndexer(Protocol):
+    """Optional capability: read a release's NFO or detail document under a deadline.
+
+    Adapters that do not implement it are treated as returning
+    ``ReleaseNfo("unsupported")``.
+    """
+
+    def read_nfo(self, release: Release, timeout: float) -> ReleaseNfo: ...
 
 
 #: ``IndexerQuery.kind`` values: a standard series, an anime series, a movie, an audiobook.

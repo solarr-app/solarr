@@ -499,7 +499,7 @@ class BookIndex:
             lead
             and not only_states_a_production(lead)
             and indexed.narrator_words
-            and name_words(lead) not in indexed.narrator_words
+            and not any(_fits(lead, known) for known in indexed.narrator_words)
         ):
             return f"the indexer credits {lead} as narrator"
         # As above, a recording with no narrator on record is contradicted by none.
@@ -513,18 +513,24 @@ class BookIndex:
         return self._runtime_mismatch(indexed, name)
 
     def refusal(self, key: str, name: ReleaseName) -> str | None:
+        detail = self._refusal_detail(key, name)
+        return None if detail is None else detail[0]
+
+    def _refusal_detail(
+        self, key: str, name: ReleaseName
+    ) -> tuple[str, Literal["other", "production", "namesake", "rival"]] | None:
         indexed = self._books[key]
         book = indexed.book
         words = _name(name)
         if (disagreement := self._stated_otherwise(key, name)) is not None:
-            return disagreement
+            return disagreement, "other"
         if not self._author_named(key, name) and not self._author_stated(key, name):
-            return "the name does not say who wrote it"
+            return "the name does not say who wrote it", "other"
         productions, production_words = stated_productions(words)
         unknown = productions - (indexed.productions or frozenset())
-        doubt = self._production_doubt(key, name)
+        doubt = self._production_doubt_detail(key, name)
         if doubt is not None and (unknown or name.asin not in book.asins):
-            return doubt
+            return doubt[0], "production" if doubt[1] and name.asin is None else "other"
         titles = self._title_runs(key, name)
         authors = [span for person in indexed.author_words for span in _person_runs(words, person)]
         authors += [
@@ -556,12 +562,12 @@ class BookIndex:
             if positioned:
                 one_of_series.update(left)
             if found := _several_books(name.words, left, one_of_series):
-                return f"it holds several books: {_quoted(name.words, found)}"
+                return f"it holds several books: {_quoted(name.words, found)}", "other"
             if found := _one_part(name.words, left):
-                return f"it is only one part of the book: {_quoted(name.words, found)}"
-            return f"the name also says: {' '.join(words[index] for index in left)}"
+                return f"it is only one part of the book: {_quoted(name.words, found)}", "other"
+            return f"the name also says: {' '.join(words[index] for index in left)}", "other"
         if (other := self._other_part(key, name)) is not None:
-            return other
+            return other, "other"
         if name.asin in book.asins:
             return None
         # "Dune Chronicles" names the series, not the book "Dune".
@@ -579,13 +585,16 @@ class BookIndex:
         }
         alone = list(standalone_by_binding)
         if not alone:
-            return "the name does not give the title on its own"
+            return "the name does not give the title on its own", "other"
         if all(binding in indexed.short for binding in alone):
-            return f"the name leaves out: {indexed.short[max(alone, key=len)]}"
+            return f"the name leaves out: {indexed.short[max(alone, key=len)]}", "other"
         if name.asin is not None:
-            return "the name states another ASIN"
+            return "the name states another ASIN", "other"
         if self._namesake(key, name, titles):
-            return "the library has two recordings of this book; the name does not say which"
+            return (
+                "the library has two recordings of this book; the name does not say which",
+                "namesake",
+            )
         standalone = [
             span
             for binding, spans in standalone_by_binding.items()
@@ -593,16 +602,86 @@ class BookIndex:
             for span in spans
         ]
         if self._longer_title_rival(key, name, standalone):
-            return "the library has another book whose title fits the name better"
+            return "the library has another book whose title fits the name better", "rival"
         if self._numbered_rival(key, name):
-            return "the library has another book whose title fits the name as well"
+            return "the library has another book whose title fits the name as well", "rival"
         return None
 
+    def needs_nfo(self, key: str, name: ReleaseName) -> bool:
+        """Whether reading a release's NFO could confirm, reject or disambiguate it."""
+
+        if self.mismatch(key, name) is not None:
+            return False
+        indexed = self._books[key]
+        book = indexed.book
+        if name.asin in book.asins or normalize_asin(name.stated.asin) in book.asins:
+            return False
+        has_narrator = (
+            any(not only_states_a_production(stated) for stated in name.narrators)
+            or (
+                bool(name.stated.lead_narrator)
+                and not only_states_a_production(name.stated.lead_narrator)
+            )
+            or bool(self._named_recordings(key, name))
+        )
+        has_runtime = name.runtime is not None or name.stated.runtime_minutes is not None
+        has_abridged = name.abridged is not None or name.stated.abridged is not None
+        detail = self._refusal_detail(key, name)
+        if detail is None:
+            return (bool(indexed.narrator_words) and not has_narrator) or (
+                not indexed.narrator_words and bool(book.runtime_minutes) and not has_runtime
+            )
+        if detail[1] == "production":
+            return (not has_narrator and bool(indexed.narrator_words)) or bool(book.asins)
+        if detail[1] in {"namesake", "rival"}:
+            return (
+                (bool(indexed.narrator_words) and not has_narrator)
+                or (bool(book.runtime_minutes) and not has_runtime)
+                or (book.abridged is not None and not has_abridged)
+                or bool(book.asins)
+            )
+        return False
+
+    def needs_discovery_nfo(self, keys: Iterable[str], name: ReleaseName) -> bool:
+        """Whether reading an NFO could disambiguate a release matching multiple books."""
+
+        unique = tuple(dict.fromkeys(keys))
+        if len(unique) <= 1:
+            return False
+        stated_asin = normalize_asin(name.stated.asin)
+        if any(
+            name.asin in self._books[key].book.asins or stated_asin in self._books[key].book.asins
+            for key in unique
+        ):
+            return False
+        has_narrator = any(not only_states_a_production(stated) for stated in name.narrators) or (
+            bool(name.stated.lead_narrator)
+            and not only_states_a_production(name.stated.lead_narrator)
+        )
+        has_runtime = name.runtime is not None or name.stated.runtime_minutes is not None
+        has_abridged = name.abridged is not None or name.stated.abridged is not None
+        for key in unique:
+            indexed = self._books[key]
+            if self.mismatch(key, name) is not None:
+                continue
+            if (
+                (bool(indexed.narrator_words) and not has_narrator)
+                or (bool(indexed.book.runtime_minutes) and not has_runtime)
+                or (indexed.book.abridged is not None and not has_abridged)
+                or bool(indexed.book.asins)
+            ):
+                return True
+        return False
+
     def preference(self, key: str, name: ReleaseName) -> tuple[int, ...]:
+        asins = self._books[key].book.asins
+        stated_narrator = bool(name.stated.lead_narrator) and not only_states_a_production(
+            name.stated.lead_narrator
+        )
         return (
-            int(name.asin in self._books[key].book.asins),
-            int(bool(name.narrators)),
-            int(name.abridged is False),
+            int(name.asin in asins or normalize_asin(name.stated.asin) in asins),
+            int(bool(name.narrators) or stated_narrator),
+            int(name.abridged is False or name.stated.abridged is False),
         )
 
     def _candidates(self, name: ReleaseName) -> set[str]:
@@ -944,11 +1023,16 @@ class BookIndex:
         return self._production_doubt(key, name) or self._other_part(key, name)
 
     def _production_doubt(self, key: str, name: ReleaseName) -> str | None:
+        detail = self._production_doubt_detail(key, name)
+        return None if detail is None else detail[0]
+
+    def _production_doubt_detail(self, key: str, name: ReleaseName) -> tuple[str, bool] | None:
         """Why a person decides whether this is the recording's production.
 
         The name states one the library does not know of, or leaves out the one
         it does: such a name is mostly the plain reading's. Or the recording is
-        one part of a production, and the name does not say which.
+        one part of a production, and the name does not say which. The boolean
+        marks the missing-production branch that an NFO narrator or ASIN can settle.
         """
 
         indexed = self._books[key]
@@ -956,11 +1040,31 @@ class BookIndex:
         stated, _ = stated_productions(words)
         known = indexed.productions or frozenset()
         if unknown := stated - known:
-            return f"the library does not say this recording is {describe(unknown)}"
+            return f"the library does not say this recording is {describe(unknown)}", False
         part = _part(indexed.book)
         if known and part and not _part_words(name.words, part):
-            return f"the name leaves out: part {part.written}"
+            return f"the name leaves out: part {part.written}", False
         if stated or not known:
+            return None
+        if normalize_asin(name.stated.asin) in indexed.book.asins:
+            return None
+        lead = name.stated.lead_narrator
+        lead_words, lead_initials = name_parts(lead) if lead else ((), ())
+        lead_set = frozenset(lead_words)
+        if (
+            lead
+            and not only_states_a_production(lead)
+            and len(lead_set) > 1
+            and any(
+                len(person) > 1
+                and _significant(person) not in indexed.authors
+                and _significant(person) <= lead_set
+                and len(lead_set & set(person)) >= min(2, len(set(person)))
+                and set(lead_initials) <= set(person)
+                and _fits(lead, person)
+                for person in indexed.narrator_words
+            )
+        ):
             return None
         # One of its narrators in full says which recording it is, unless they
         # wrote it or the words are the title's.
@@ -972,7 +1076,7 @@ class BookIndex:
             for person in indexed.narrator_words
         ):
             return None
-        return f"the name does not say it is {describe(known)}"
+        return f"the name does not say it is {describe(known)}", True
 
     def _runtime_mismatch(self, indexed: _Indexed, name: ReleaseName) -> str | None:
         """Whether the check of the finished download would refuse the stated length."""
