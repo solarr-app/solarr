@@ -75,7 +75,7 @@ function AllRequestsList({ rows }: Readonly<{ rows: readonly ListedRequest[] }>)
         row.owner !== null && row.key !== null ? (
           <Link
             aria-label={`${t('nav.library')}: ${titleWithYear(row.title, row.year)}`}
-            className="text-body-sm font-medium text-accent underline underline-offset-2 hover:text-accent-hover"
+            className="inline-flex min-h-6 items-center text-body-sm font-medium text-accent underline underline-offset-2 hover:text-accent-hover"
             params={{ key: row.key, owner: row.owner }}
             to="/library/$owner/$key"
           >

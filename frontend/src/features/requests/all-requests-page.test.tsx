@@ -120,9 +120,11 @@ test('lists everyone’s requests newest first each opening its title, with art 
   expect(
     within(rows[0] as HTMLElement).getByRole('link', { name: 'Severance (2022)' }),
   ).toHaveAttribute('href', '/discover/series/tvdb/371980')
-  expect(
-    within(rows[0] as HTMLElement).getByRole('link', { name: 'Library: Severance (2022)' }),
-  ).toHaveAttribute('href', '/library/tv/severance')
+  const severanceLibraryLink = within(rows[0] as HTMLElement).getByRole('link', {
+    name: 'Library: Severance (2022)',
+  })
+  expect(severanceLibraryLink).toHaveAttribute('href', '/library/tv/severance')
+  expect(severanceLibraryLink).toHaveClass('inline-flex', 'min-h-6', 'items-center')
 
   expect(rows[1]).toHaveTextContent('sam')
   expect(rows[1]).toHaveTextContent('Dune: Part Two (2024)')

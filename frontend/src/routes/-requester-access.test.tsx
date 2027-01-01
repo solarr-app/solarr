@@ -184,7 +184,7 @@ test('a library link shows the ordinary not-found page, for a held title and an 
   expect(screen.queryByRole('link', { name: 'Library' })).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute(
     'href',
-    '/requests',
+    '/discover',
   )
   expect(beyondSession(state.asked)).toEqual([])
 })
