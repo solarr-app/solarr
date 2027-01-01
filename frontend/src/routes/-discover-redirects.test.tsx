@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
-import { sessionKey, type Permission, type Role } from '../api/queries'
+import type { Permission, Role } from '../api/queries'
 import { wideLayoutQuery } from '../design/use-media-query'
 import { getRouter } from '../router'
 import { setMedia } from '../test/media'
@@ -341,8 +341,8 @@ test.each([
   expect(state.asked.filter((p) => p.startsWith('/api/v1/requests'))).toEqual([])
 })
 
-test('editor can open /requests and /discover even when requestsEnabled is false on /discover', async () => {
-  const state = stubHost({ ...editor, requestsEnabled: false }, (url) => {
+test('editor can open /discover and /requests even when requestsEnabled is false', async () => {
+  stubHost({ ...editor, requestsEnabled: false }, (url) => {
     if (url.pathname === '/api/v1/requests/remaining') {
       return Response.json([
         {
@@ -368,8 +368,6 @@ test('editor can open /requests and /discover even when requestsEnabled is false
   const router = open('/discover')
   expect(await screen.findByRole('heading', { level: 1, name: 'Discover' })).toBeInTheDocument()
 
-  state.account = { ...editor, requestsEnabled: true }
-  await act(() => router.options.context.queryClient.invalidateQueries({ queryKey: sessionKey }))
   await act(() => router.navigate({ to: '/requests' }))
   expect(await screen.findByText('You have not requested anything yet.')).toBeInTheDocument()
 })

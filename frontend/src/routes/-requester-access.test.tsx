@@ -595,19 +595,25 @@ test.each([
   await waitFor(() => expect(router.state.location.pathname).toBe(landing))
 })
 
-test('while requests are off, an admin finds /requests not found and turning them on reveals it without a reload', async () => {
+test('while requests are off, admins and editors can still open /requests while viewers get 404', async () => {
+  const editor: Account = {
+    id: 4,
+    permissions: ['library.manage', 'library.read', 'discover.browse'],
+    role: 'editor',
+  }
   const state = host({ ...admin, requestsEnabled: false, showsRequests: false })
   setMedia({ [wideLayoutQuery]: true })
-  const router = open('/requests')
-  await notFound()
-  expect(state.asked).not.toContain('/api/v1/requests')
-  const menu = () => screen.getByRole('navigation', { name: 'Sections' })
-  expect(within(menu()).queryByRole('link', { name: 'Requests' })).not.toBeInTheDocument()
-
-  state.account = { ...admin, requestsEnabled: true, showsRequests: true }
-  await act(() => queryClientOf(router).invalidateQueries({ queryKey: sessionKey }))
+  const adminRouter = open('/requests')
   expect(await screen.findByRole('heading', { level: 1, name: 'Requests' })).toBeInTheDocument()
-  expect(await within(menu()).findByRole('link', { name: 'Requests' })).toBeInTheDocument()
+  expect(state.asked).toContain('/api/v1/requests')
+
+  state.account = { ...editor, requestsEnabled: false, showsRequests: false }
+  await act(() => queryClientOf(adminRouter).invalidateQueries({ queryKey: sessionKey }))
+  expect(await screen.findByText('You have not requested anything yet.')).toBeInTheDocument()
+
+  state.account = { ...viewer, requestsEnabled: false, showsRequests: false }
+  await act(() => queryClientOf(adminRouter).invalidateQueries({ queryKey: sessionKey }))
+  await notFound()
 })
 
 test.each(['/', '/calendar', '/library/movie/dune'])(

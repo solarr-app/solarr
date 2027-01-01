@@ -31,9 +31,7 @@ export function canOpenRequestsList(session: Session): boolean {
   if (!isSignedIn(session)) return false
   if (isRequester(session)) return session.requestsEnabled
   return (
-    session.requestsEnabled &&
-    (session.permissions.includes('requests.view') ||
-      session.permissions.includes('library.manage'))
+    session.permissions.includes('requests.view') || session.permissions.includes('library.manage')
   )
 }
 
@@ -88,7 +86,6 @@ export function isClosedTo(
   if (page.staticData.permission === 'discover.browse') {
     return !canBrowseDiscover(session)
   }
-  if (!session.requestsEnabled && page.staticData.permission === 'requests.view') return true
   return (
     page.staticData.permission !== undefined &&
     !session.permissions.includes(page.staticData.permission)
