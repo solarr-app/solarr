@@ -62,7 +62,7 @@ Reframing Solarr openly as **one host with two intentional surfaces** — a slee
 - **Optional media kinds (ADR-0093):**
   - When Audiobooks is switched off, no Audiobook tab, `1:1` cover presentation, or Audio quality group is visible anywhere in the UI; editing a shared Custom Format preserves disabled media-kind scopes untouched.
 - **External sign-in (ADR-0101):**
-  - Switching **Household requests** (`requests.enabled`) off blocks automatic Requester creation on external media-server sign-in and blocks Requester accounts, while linked external Admins, Editors, and Viewers retain external sign-in unchanged.
+  - Switching **Household requests** (`requests.enabled`) off blocks automatic Requester creation on external media-server sign-in and blocks Requester accounts, while linked external Editors and Viewers retain external sign-in unchanged (external Admins are forbidden by ADR-0101).
 - **Design system & accessibility (`DESIGN.md`):**
   - WCAG 2.2 AA compliance; responsive validation at `320x568`, `390x844`, `768x1024`, `1024x768`, and `1440x900`.
   - No nested underline tabs or double pill bars; consistent React Aria `Tabs` keyboard navigation.
@@ -179,7 +179,7 @@ The design splits into **three shippable slices**. Slice 1 is fully independent;
   - `/discover` — Discover feeds and search across enabled kinds (`Movies | TV | Audiobooks`). Supports `?kind=`, `?feed=`, `?query=`, `?hideAvailable=`.
   - `/discover/$kind/$namespace/$value` — Title detail page.
   - `/discover/people/$namespace/$value` — Person page.
-  - `/requests` — Requests status list (`AllRequests` for Admins; `MyRequests` for Editors and Requesters). Lift request-list filters into URL search params (`?status=`, `?kind=`, `?q=`) so filters survive navigation to a title page and back.
+  - `/requests` — Requests status list (`AllRequests` for Admins; `MyRequests` for Editors and Requesters). Lift request-list filters into URL search params (`?status=`, `?media=`, `?q=`) — using `media` instead of `kind` so list filters never collide with legacy Discover `/requests?kind=...` redirects and survive navigation to a title page and back.
   - `/calendar` (Requesters only) — Requester's upcoming dates in the Frontend shell.
   - `/preferences` (Requesters) — Preferences in the Frontend shell.
 - **Legacy redirects (`replace: true`) & route-gate alignment:**
@@ -230,7 +230,7 @@ The design splits into **three shippable slices**. Slice 1 is fully independent;
     - Preserve the transactional switch-off recheck and race test (`tests/test_request_switch.py`) for Requesters.
     - Allow Admins, Editors, and Viewers (per the permission matrix above) to use Discover and permitted request endpoints even when `requests.enabled` is `false`.
   - Keep `POST /api/v1/users` / role assignment blocking creation of `requester` accounts while `requests.enabled` is `false`, and keep Requesters seeing `RequestsOffPage` while `false`.
-  - **External sign-in (ADR-0101):** Preserve the distinction between automatic Requester account creation (gated by `requests.enabled`) and external sign-in for already-linked external Admins, Editors, and Viewers (always allowed regardless of `requests.enabled`).
+  - **External sign-in (ADR-0101):** Preserve the distinction between automatic Requester account creation (gated by `requests.enabled`) and external sign-in for already-linked external Editors and Viewers (always allowed regardless of `requests.enabled`; external Admins are forbidden by ADR-0101).
 - **Settings → General (`frontend/src/features/general-page.tsx`, Admin-only `settings.manage`):**
   - Reframe the `requests.enabled` toggle as **Household requests** (controls Requester accounts, automatic external Requester sign-in, and weekly limits; operators can always use Discover).
   - Always display `RequestDefaultsPanel` (reframed as **Default add destinations** — root folder and quality profile per enabled kind) regardless of whether **Household requests** is on or off, so Admins can configure defaults consumed by one-click `Add` (for Admins and Editors) as well as Requesters.
