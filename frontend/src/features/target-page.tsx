@@ -9,7 +9,7 @@ import {
   useSetAvailability,
   useSetNumbering,
 } from '../api/mutations'
-import { qualityProfilesQuery, tagsQuery, targetQuery } from '../api/queries'
+import { mediaKindsQuery, qualityProfilesQuery, tagsQuery, targetQuery } from '../api/queries'
 import type { TargetAvailability, TargetDetail, TargetNumbering } from '../api/reads'
 import { numberingLabel, stageLabel } from '../i18n/host-words'
 import { useTranslate } from '../i18n/i18n-context'
@@ -77,6 +77,8 @@ function Detail({ detail, heading }: Readonly<{ detail: TargetDetail; heading: s
   const t = useTranslate()
   // The actions on the title are a role's to take or not (ADR-0054).
   const canManage = usePermission('library.manage')
+  const kinds = useQuery(mediaKindsQuery()).data
+  const coverAspect = kinds?.find((kind) => kind.id === detail.owner)?.coverAspect ?? 'poster'
   const sole = soleItem(detail)
   const overview = detail.metadata?.overview ?? ''
   return (
@@ -105,6 +107,7 @@ function Detail({ detail, heading }: Readonly<{ detail: TargetDetail; heading: s
           <div className="lg:row-span-2">
             <Poster
               alt={detail.title}
+              aspect={coverAspect}
               className="shadow-overlay"
               size="md"
               src={detail.poster ? targetPosterUrl(detail.owner, detail.key) : null}

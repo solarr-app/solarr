@@ -196,9 +196,10 @@ function InspectContent({
 
   const hasBackdrop = candidate.hasBackdrop || title?.hasBackdrop === true
   const hasPoster = candidate.hasPoster || title?.hasPoster === true
+  const coverAspect = title?.coverAspect ?? candidate.coverAspect
   const backdropSrc = hasBackdrop
     ? requestableBackdropUrl(kind, namespace, value)
-    : kind === 'audiobook' && hasPoster
+    : coverAspect === 'square' && hasPoster
       ? requestablePosterUrl(kind, namespace, value)
       : null
 

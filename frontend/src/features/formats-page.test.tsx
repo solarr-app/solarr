@@ -613,6 +613,12 @@ test('a clone is written as a new format and leaves the one it copied alone', as
   await expectNoAccessibilityViolations(container)
 })
 
+const defaultLibraryViews = {
+  list_facts: ['files', 'missing'],
+  poster_facts: [],
+  table_columns: ['year', 'items', 'files', 'missing', 'monitored'],
+}
+
 /** The media kinds a host running both modules lists. */
 const bothKinds = json([
   {
@@ -620,14 +626,20 @@ const bothKinds = json([
     presentation_kind: 'movie',
     quality_domain: 'video',
     acquisition_enabled: true,
+    cover_aspect: 'poster',
+    default_library_views: defaultLibraryViews,
     enabled: true,
+    optional: false,
   },
   {
     id: 'tv',
     presentation_kind: 'series',
     quality_domain: 'video',
     acquisition_enabled: true,
+    cover_aspect: 'poster',
+    default_library_views: defaultLibraryViews,
     enabled: true,
+    optional: false,
   },
 ])
 
@@ -1377,21 +1389,34 @@ test('formats do not badge video-domain formats', async () => {
       presentation_kind: 'audiobook',
       quality_domain: 'audiobook',
       acquisition_enabled: false,
+      cover_aspect: 'square',
+      default_library_views: {
+        list_facts: ['author', 'narrator', 'runtime', 'files', 'missing'],
+        poster_facts: ['author', 'narrator', 'runtime'],
+        table_columns: ['author', 'narrator', 'runtime', 'year', 'files', 'monitored'],
+      },
       enabled: true,
+      optional: true,
     },
     {
       id: 'movie',
       presentation_kind: 'movie',
       quality_domain: 'video',
       acquisition_enabled: true,
+      cover_aspect: 'poster',
+      default_library_views: defaultLibraryViews,
       enabled: true,
+      optional: false,
     },
     {
       id: 'tv',
       presentation_kind: 'series',
       quality_domain: 'video',
       acquisition_enabled: true,
+      cover_aspect: 'poster',
+      default_library_views: defaultLibraryViews,
       enabled: true,
+      optional: false,
     },
   ])
   const { requests } = stubHost({

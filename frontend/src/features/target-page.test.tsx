@@ -2057,3 +2057,31 @@ test("a book's refused release says why and can still be grabbed by hand", async
 
   await waitFor(() => expect(bodies).toEqual([{ candidate: 'r2' }]))
 })
+
+test('an audiobook target page renders a square cover while a movie keeps 2:3', async () => {
+  stubHost({
+    '/api/v1/library/audiobook/dune': audiobookTarget({ poster: true }),
+    '/api/v1/media-kinds': mediaKinds,
+  })
+  const first = renderApp(<TargetPage itemKey="dune" owner="audiobook" />)
+  const bookPoster = (await screen.findByAltText('Dune')).parentElement
+  await waitFor(() => expect(bookPoster?.className).toContain('aspect-square'))
+  first.unmount()
+
+  stubHost({
+    '/api/v1/library/movie/arrival': {
+      ...audiobookTarget({
+        key: 'arrival',
+        kind: 'movie',
+        owner: 'movie',
+        poster: true,
+        target: 'movie/arrival',
+        title: 'Arrival',
+      }),
+    },
+    '/api/v1/media-kinds': mediaKinds,
+  })
+  renderApp(<TargetPage itemKey="arrival" owner="movie" />)
+  const moviePoster = (await screen.findByAltText('Arrival')).parentElement
+  expect(moviePoster?.className).toContain('aspect-[2/3]')
+})

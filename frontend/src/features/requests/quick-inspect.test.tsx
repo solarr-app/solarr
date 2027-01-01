@@ -16,6 +16,7 @@ function candidate(overrides: Partial<RequestCandidate> = {}): RequestCandidate 
   return {
     abridged: null,
     authors: [],
+    coverAspect: 'poster',
     hasBackdrop: true,
     hasPoster: true,
     holding: null,
@@ -498,6 +499,7 @@ test('an audiobook uses its cover as the backdrop in quick inspect', async () =>
   const book = {
     abridged: false,
     authors: ['Andy Weir'],
+    cover_aspect: 'square' as const,
     has_backdrop: false,
     has_poster: true,
     holding: null,
@@ -524,6 +526,7 @@ test('an audiobook uses its cover as the backdrop in quick inspect', async () =>
   )
   const { panel } = await openFeed('drawer', {
     ...book,
+    coverAspect: book.cover_aspect,
     hasBackdrop: false,
     hasPoster: true,
     originalTitle: book.original_title,
@@ -534,6 +537,35 @@ test('an audiobook uses its cover as the backdrop in quick inspect', async () =>
     'src',
     expect.stringMatching(/\/audiobook\/audible\/B08G9PRS1K\/poster$/),
   )
+})
+
+test('an audiobook discovery card renders a square cover without calling media-kinds', async () => {
+  const fetchSpy = vi.fn(async (_input: RequestInfo | URL) => Response.json([], { status: 404 }))
+  vi.stubGlobal('fetch', fetchSpy)
+  renderApp(
+    <DiscoveryCard
+      candidate={candidate({
+        coverAspect: 'square',
+        kind: 'audiobook',
+        namespace: 'audible',
+        title: 'Project Hail Mary',
+        value: 'B08G9PRS1K',
+        year: 2021,
+      })}
+      isSelected={false}
+      onSelect={() => undefined}
+    />,
+    { session },
+  )
+
+  const card = await screen.findByRole('button', { name: /Project Hail Mary/ })
+  const poster = card.querySelector('[data-poster]')
+  expect(poster?.className).toContain('aspect-square')
+  expect(
+    fetchSpy.mock.calls.some(([input]) =>
+      String(input instanceof Request ? input.url : input).includes('/api/v1/media-kinds'),
+    ),
+  ).toBe(false)
 })
 
 test('a TV show side drawer expands a season to show its episode overviews', async () => {

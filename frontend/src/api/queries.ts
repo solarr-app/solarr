@@ -242,6 +242,8 @@ export type InterfacePreferences = {
   libraryLayout: LibraryLayout | null
   /** Absent reads as every layout's built-in options. */
   libraryViews?: LibraryViewOptions
+  /** Per-presentation-kind saved Library view options; absent reads as none saved. */
+  libraryViewsByKind?: Readonly<Record<string, LibraryViewOptions>>
   /** Routine activity notices the reader silenced; absent is none. */
   mutedNotices?: readonly MutableNotice[]
   /** Absent reads as no page remembered (ADR-0068). */
@@ -423,10 +425,22 @@ export function toPageViewsPatch<Page extends RememberedPage>(
 /** An activity notice a reader may mute; failures are not one of them. */
 export type MutableNotice = NoticePreferencesResponse['muted'][number]
 
+function toLibraryViewOptions(
+  views: InterfacePreferencesResponse['library']['views'],
+): LibraryViewOptions {
+  return {
+    listFacts: views.list.facts,
+    posterFacts: views.poster.facts,
+    posterSize: views.poster.size,
+    tableColumns: views.table.columns,
+  }
+}
+
 export function toPreferences(body: InterfacePreferencesResponse): InterfacePreferences {
   // A host released before ADR-0068 can omit the views, the
   // notices or the pages; read each as none saved.
   const views: InterfacePreferencesResponse['library']['views'] | undefined = body.library.views
+  const viewsByKind = body.library.views_by_kind
   const notices: InterfacePreferencesResponse['notices'] | undefined = body.notices
   return {
     pages: toPageViews(body.pages),
@@ -439,15 +453,13 @@ export function toPreferences(body: InterfacePreferencesResponse): InterfacePref
       relativeDates: body.display?.relative_dates ?? null,
     },
     libraryLayout: body.library.default_layout,
-    libraryViews:
-      views === undefined
-        ? noLibraryViews
-        : {
-            listFacts: views.list.facts,
-            posterFacts: views.poster.facts,
-            posterSize: views.poster.size,
-            tableColumns: views.table.columns,
-          },
+    libraryViews: views === undefined ? noLibraryViews : toLibraryViewOptions(views),
+    libraryViewsByKind:
+      viewsByKind === undefined
+        ? {}
+        : Object.fromEntries(
+            Object.entries(viewsByKind).map(([kind, entry]) => [kind, toLibraryViewOptions(entry)]),
+          ),
     mutedNotices: notices?.muted ?? [],
   }
 }
@@ -781,6 +793,8 @@ export type LibraryFieldSpec = {
   filterable: boolean
   /** The direction a fresh sort on the field starts from. */
   descendingFirst: boolean
+  /** Presentation kinds this field applies to, or null when it applies to all. */
+  mediaKinds: readonly string[] | null
 }
 
 /**
@@ -796,6 +810,7 @@ export const libraryFieldsQuery = () =>
         filterable: field.filterable,
         format: field.format,
         id: field.id,
+        mediaKinds: field.media_kinds,
         sortable: field.sortable,
       })),
     staleTime: Number.POSITIVE_INFINITY,

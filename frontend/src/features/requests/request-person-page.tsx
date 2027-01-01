@@ -303,6 +303,7 @@ function PersonCredits({ person }: Readonly<{ person: RequestablePerson }>) {
                   <span aria-hidden="true" className="block">
                     <Poster
                       alt={title.title}
+                      aspect={title.coverAspect}
                       size="fill"
                       src={
                         title.hasPoster

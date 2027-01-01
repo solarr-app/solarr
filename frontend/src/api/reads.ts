@@ -201,6 +201,16 @@ export function toCleanupCandidates(page: {
 /** The media type's own presentation word, never a list the client hard-codes. */
 export type MediaKind = string
 
+/** How cover art for a media kind is framed. */
+export type CoverAspect = 'poster' | 'square'
+
+/** Default Library layout fields declared by a media kind. */
+export type DefaultLibraryViews = {
+  tableColumns: readonly string[]
+  listFacts: readonly string[]
+  posterFacts: readonly string[]
+}
+
 export type LibraryRow = {
   target: string
   owner: string
@@ -235,6 +245,9 @@ export type LibraryRow = {
   path: string | null
   /** When the title was added (ISO instant), or null where never stated. */
   added: string | null
+  author: string | null
+  narrator: string | null
+  runtimeMinutes: number | null
 }
 
 export type WantedRow = {
@@ -807,6 +820,8 @@ export type MediaKindRow = {
   /** Whether the host has the kind switched on; only an optional one can be off. */
   enabled: boolean
   optional: boolean
+  coverAspect: CoverAspect
+  defaultLibraryViews: DefaultLibraryViews
 }
 
 export type CustomFormatRow = {
@@ -926,14 +941,17 @@ export function toTag(row: TagResponse): TagRow {
 
 export function toLibraryRow(row: LibraryRowResponse): LibraryRow {
   return {
+    author: row.author,
     fileCount: row.file_count,
     itemCount: row.item_count,
     key: row.key,
     kind: row.kind,
     missingCount: row.missing_count,
     monitored: row.monitored,
+    narrator: row.narrator,
     owner: row.owner,
     poster: row.poster,
+    runtimeMinutes: row.runtime_minutes,
     target: row.target,
     title: row.title,
     tagIds: row.tag_ids ?? [],
@@ -1353,6 +1371,12 @@ function toSpecification(row: SpecificationResponse): SpecificationRow {
 export function toMediaKind(row: MediaKindResponse): MediaKindRow {
   return {
     acquisitionEnabled: row.acquisition_enabled,
+    coverAspect: row.cover_aspect,
+    defaultLibraryViews: {
+      listFacts: row.default_library_views.list_facts,
+      posterFacts: row.default_library_views.poster_facts,
+      tableColumns: row.default_library_views.table_columns,
+    },
     enabled: row.enabled,
     id: row.id,
     optional: row.optional,
@@ -1523,6 +1547,7 @@ export type OwnRequest = {
   /** Blank once the title was removed. */
   overview: string
   hasPoster: boolean
+  coverAspect: CoverAspect
 }
 
 /** One search result on the Requester's Requests page. */
@@ -1540,6 +1565,7 @@ export type RequestCandidate = {
   rating: number | null
   hasPoster: boolean
   hasBackdrop: boolean
+  coverAspect: CoverAspect
   holding: RequestHolding | null
   /** Where the reader's active requests for the title stand, if it has any. */
   requestStatus: RequestStatus | null
@@ -1590,6 +1616,7 @@ export type RequestableTitle = {
   narrators: readonly string[]
   hasPoster: boolean
   hasBackdrop: boolean
+  coverAspect: CoverAspect
   /** False for a title that can be looked at but not yet asked for. */
   requestable: boolean
   /** A YouTube video key. */
@@ -1618,6 +1645,7 @@ export type RemainingRequests = {
   setUp: boolean
   weeklyLimit: number | null
   left: number | null
+  coverAspect: CoverAspect
 }
 
 /** One dated entry on the Requester's calendar. */
@@ -1669,6 +1697,7 @@ export function toRequestHolding(holding: RequestHoldingResponse | null): Reques
 
 export function toOwnRequest(row: OwnRequestResponse): OwnRequest {
   return {
+    coverAspect: row.cover_aspect ?? 'poster',
     expected: row.expected,
     files: row.files,
     hasPoster: row.has_poster,
@@ -1693,6 +1722,7 @@ export function toRequestCandidate(row: RequestCandidateResponse): RequestCandid
   return {
     abridged: row.abridged,
     authors: row.authors,
+    coverAspect: row.cover_aspect ?? 'poster',
     hasBackdrop: row.has_backdrop,
     hasPoster: row.has_poster,
     holding: toRequestHolding(row.holding),
@@ -1747,6 +1777,7 @@ export function toRequestableTitle(row: RequestableTitleResponse): RequestableTi
     certification: row.certification,
     collectionPosition: row.collection_position,
     collectionTitle: row.collection_title,
+    coverAspect: row.cover_aspect ?? 'poster',
     digitalRelease: row.digital_release,
     genres: row.genres,
     hasBackdrop: row.has_backdrop,
@@ -1920,6 +1951,7 @@ export function toRequestablePerson(row: RequestablePersonResponse): Requestable
 
 export function toRemainingRequests(row: RemainingRequestsResponse): RemainingRequests {
   return {
+    coverAspect: row.cover_aspect ?? 'poster',
     kind: row.kind,
     left: row.left,
     setUp: row.set_up,

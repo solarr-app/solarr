@@ -70,7 +70,12 @@ export function RequestList<TRow extends OwnRequest>({
             >
               {/* The title is in words beside it. */}
               <span aria-hidden="true" className="w-14 shrink-0 sm:w-16">
-                <Poster alt={row.title} size="fill" src={row.hasPoster ? posterUrl(row) : null} />
+                <Poster
+                  alt={row.title}
+                  aspect={row.coverAspect}
+                  size="fill"
+                  src={row.hasPoster ? posterUrl(row) : null}
+                />
               </span>
               <div className="grid min-w-0 flex-1 gap-1">
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5">

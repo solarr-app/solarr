@@ -75,7 +75,14 @@ function pick(
     // client can draw are drawn, unsortable, rather than flashing an empty row.
     const field =
       catalog.length === 0 && isLibraryFieldId(id)
-        ? { descendingFirst: false, filterable: false, format: 'text', id, sortable: false }
+        ? {
+            descendingFirst: false,
+            filterable: false,
+            format: 'text',
+            id,
+            mediaKinds: null,
+            sortable: false,
+          }
         : catalog.find((one) => one.id === id)
     return field !== undefined && allowed(field) ? [field] : []
   })
