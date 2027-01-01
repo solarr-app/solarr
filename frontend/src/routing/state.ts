@@ -141,13 +141,11 @@ export const cleanupSearchDefaults: CleanupSearch = {
   status: 'candidate',
 }
 
-/** The add screen's question: a term, and an optional media-kind narrowing. */
+/** Legacy `/add` redirect parameters: a term, and an optional media-kind narrowing. */
 export type AddSearch = {
   query: string | undefined
   kind: string | undefined
 }
-
-export const addSearchDefaults: AddSearch = { kind: undefined, query: undefined }
 
 export const discoveryFeeds = [
   'trending',

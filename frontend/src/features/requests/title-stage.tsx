@@ -1,13 +1,13 @@
 import { type ReactNode, useId, useState } from 'react'
 
 import { requestableBackdropUrl, requestablePosterUrl } from '../../api/artwork'
-import type { RequestableTitle } from '../../api/reads'
+import type { OperatorTarget, RequestableTitle } from '../../api/reads'
 import { kindLabel } from '../../i18n/host-words'
 import { useI18n } from '../../i18n/i18n-context'
 import type { TitleOrigin } from '../../routing/state'
 import { Button, Fact, FactLine, Icon, Poster } from '../../ui'
 import { Rating, RequestPersonLink, runtimeLabel } from './request-cells'
-import { rollUpRequests, TitleStateBadge } from './request-status'
+import { OperatorTargetStatusBadge, rollUpRequests, TitleStateBadge } from './request-status'
 import { hasEdition } from './title-details'
 
 export type PersonLinkTarget = Readonly<{ namespace: string; value: string }>
@@ -22,6 +22,7 @@ export function TitleStage({
   authorLinks,
   collectionHref,
   onWatchTrailer,
+  operatorTarget,
   title,
 }: Readonly<{
   /** The request, or what became of it. */
@@ -29,6 +30,7 @@ export function TitleStage({
   authorLinks?: ReadonlyMap<string, PersonLinkTarget> | undefined
   collectionHref?: string | undefined
   onWatchTrailer: () => void
+  operatorTarget?: OperatorTarget | null | undefined
   title: RequestableTitle
 }>) {
   const { formatList, t } = useI18n()
@@ -100,7 +102,12 @@ export function TitleStage({
                   })}
             </p>
           )}
-          {title.parts === null ? null : (
+          {operatorTarget !== undefined && operatorTarget !== null ? (
+            <OperatorTargetStatusBadge
+              soFar={operatorTarget.soFar}
+              status={operatorTarget.status}
+            />
+          ) : title.parts === null ? null : (
             <TitleStateBadge
               holding={title.holding}
               requestStatus={rollUpRequests(title.requests)}

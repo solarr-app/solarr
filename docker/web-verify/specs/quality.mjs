@@ -316,32 +316,44 @@ export async function responsiveGeometry(page) {
       throw new Error(`small poster geometry changes with artwork state: ${JSON.stringify(smallBoxes)}`)
     }
 
-    await open(page, `${stack.solarr}/add`)
-    await page.getByLabel('Title').fill('Blade Runner')
-    // Inside `main`: on a phone the top bar's search control has the same name.
-    await page.locator('main').getByRole('button', { name: 'Search', exact: true }).click()
-    const candidate = page.locator('[data-testid="add-candidates"] > li').first()
+    await open(page, `${stack.solarr}/discover?kind=movie`)
+    await page.getByRole('searchbox', { name: 'Search', exact: true }).fill('Blade Runner')
+    await page.getByRole('searchbox', { name: 'Search', exact: true }).press('Enter')
+    const candidate = page.locator('[data-testid="request-search-results"] > li').first()
     await candidate.waitFor({ state: 'visible', timeout: 60_000 })
-    const candidatePoster = await requiredBox(candidate.locator('[data-poster]'), 'add result poster')
-    const candidateTitle = await requiredBox(candidate.getByText(/Blade Runner/).first(), 'add result title')
-    // The journeys already added this title, so its action opens it instead.
-    const candidateAction = await requiredBox(
-      candidate.getByRole('link', { name: /^Open Blade Runner/ }),
-      'add result action',
-    )
-    if (
-      candidatePoster.x >= candidateTitle.x ||
-      candidateAction.y < candidateTitle.y + candidateTitle.height - 1 ||
-      Math.abs(candidateAction.x - candidateTitle.x) > 2
-    ) {
+    const candidatePoster = await requiredBox(candidate.locator('[data-poster]'), 'discover result poster')
+    const candidateTitle = await requiredBox(candidate.getByText(/Blade Runner/).first(), 'discover result title')
+    expectAspect(candidatePoster, 'discover poster')
+    if (candidateTitle.y < candidatePoster.y + candidatePoster.height - 1) {
       throw new Error(
-        `phone add result is not two columns with its action below the title: ${JSON.stringify({
-          action: roundedBox(candidateAction),
+        `phone discover card title is not below its poster: ${JSON.stringify({
           poster: roundedBox(candidatePoster),
           title: roundedBox(candidateTitle),
         })}`,
       )
     }
+    await candidate.getByRole('button').first().click()
+    const inspect = page.getByRole('dialog')
+    await inspect.waitFor({ state: 'visible', timeout: 60_000 })
+    // The journeys already added this title, so QuickInspect offers Open in Library.
+    const candidateAction = await requiredBox(
+      inspect.getByRole('link', { name: 'Open in Library', exact: true }),
+      'discover result action',
+    )
+    const inspectBox = await requiredBox(inspect, 'discover quick inspect sheet')
+    if (
+      candidateAction.x < inspectBox.x - 1 ||
+      candidateAction.x + candidateAction.width > inspectBox.x + inspectBox.width + 1
+    ) {
+      throw new Error(
+        `phone discover action escapes its sheet: ${JSON.stringify({
+          action: roundedBox(candidateAction),
+          inspect: roundedBox(inspectBox),
+        })}`,
+      )
+    }
+    await page.keyboard.press('Escape')
+    await inspect.waitFor({ state: 'hidden', timeout: 60_000 })
 
     const longTitle = 'A Deliberately Long Library Title for a Phone Header'
     const seeded = await page.request.post(`${stack.solarr}/api/v1/movies`, {

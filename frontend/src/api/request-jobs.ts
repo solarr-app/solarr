@@ -17,6 +17,7 @@ export const trackedRequestsKey = ['request-jobs'] as const
 /** Client-only cache of request confirmation and error notices in this tab. */
 export const trackedRequestsQuery = () =>
   queryOptions({
+    enabled: false,
     initialData: [] as readonly TrackedRequestJob[],
     queryFn: (): readonly TrackedRequestJob[] => [],
     queryKey: trackedRequestsKey,

@@ -124,7 +124,6 @@ FIXTURE_NAMES: frozenset[str] = frozenset(
 UNCHECKED: frozenset[str] = frozenset(
     {
         # Fixture names joined with copy.
-        "^No source for movies",
         r"\{Full Cast\}",
         r"Dune \{Full Cast\}",
         "${library}/Verify Import Movie (2001)/Verify Import Movie (2001).mp4",

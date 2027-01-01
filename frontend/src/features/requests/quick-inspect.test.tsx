@@ -115,7 +115,23 @@ function stubHost(
   vi.stubGlobal(
     'fetch',
     vi.fn(async (request: Request) => {
-      const { pathname } = new URL(request.url)
+      const url = new URL(request.url)
+      const { pathname } = url
+      if (pathname === '/api/v1/library/resolve') {
+        return Response.json({
+          addable: true,
+          native: {
+            namespace: url.searchParams.get('namespace'),
+            value: url.searchParams.get('value'),
+          },
+          refused_parts: [],
+          target: null,
+          unavailable_reason: null,
+        })
+      }
+      if (pathname === '/api/v1/library/resolve/batch') {
+        return Response.json({ matches: [] })
+      }
       if (pathname === '/api/v1/requests/remaining') {
         return Response.json([
           { can_request: canRequest, kind: title['kind'], left, set_up: true, weekly_limit: 5 },
@@ -660,4 +676,381 @@ test('Viewer sees QuickInspect read-only with zero Request or Choose seasons act
   expect(within(seriesPanel).queryByRole('link', { name: 'Choose seasons' })).toBeNull()
   expect(within(seriesPanel).queryByRole('button', { name: /^Request\b/i })).toBeNull()
   expect(within(seriesPanel).queryByText(/left this week|weekly limit/i)).toBeNull()
+})
+
+const inspectMediaKinds = [
+  {
+    acquisition_enabled: true,
+    cover_aspect: 'poster',
+    default_library_views: { list_facts: [], poster_facts: [], table_columns: [] },
+    enabled: true,
+    id: 'movie',
+    optional: false,
+    presentation_kind: 'movie',
+    quality_domain: 'video',
+  },
+  {
+    acquisition_enabled: true,
+    cover_aspect: 'poster',
+    default_library_views: { list_facts: [], poster_facts: [], table_columns: [] },
+    enabled: true,
+    id: 'tv',
+    optional: false,
+    presentation_kind: 'series',
+    quality_domain: 'video',
+  },
+]
+
+const inspectFolders = [
+  { name: 'Movies', path: '/media/movies' },
+  { name: 'Archive', path: '/media/archive' },
+]
+
+const inspectProfiles = [
+  {
+    cutoff: 'bluray-1080p',
+    cutoff_format_score: 0,
+    domain: 'video',
+    format_scores: {},
+    groups: [['bluray-1080p']],
+    key: 'hd-1080p',
+    language: 'english',
+    min_format_score: 0,
+    min_upgrade_format_score: 1,
+    name: 'HD-1080p',
+    upgrade_allowed: false,
+  },
+]
+
+const inspectDefaults = [
+  {
+    kind: 'movie',
+    new_requester: { allowed: true, weekly_limit: 5 },
+    profile_key: 'hd-1080p',
+    root_folder_key: '/media/movies',
+    set_up: true,
+    variants: [],
+  },
+]
+
+function stubOperatorInspect(
+  title: Readonly<Record<string, unknown>>,
+  {
+    canRequest = true,
+    setUp = true,
+    resolve = () =>
+      Response.json({
+        addable: true,
+        native: { namespace: title['namespace'], value: title['value'] },
+        refused_parts: [],
+        target: null,
+        unavailable_reason: null,
+      }),
+    batchMatches = [],
+  }: {
+    canRequest?: boolean
+    setUp?: boolean
+    resolve?: () => Response
+    batchMatches?: readonly unknown[]
+  } = {},
+) {
+  const calls: { body?: unknown; method: string; path: string }[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      const url = new URL(request.url)
+      let body: unknown
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        try {
+          body = await request.clone().json()
+        } catch {
+          body = undefined
+        }
+      }
+      calls.push({ body, method: request.method, path: url.pathname + url.search })
+      if (url.pathname === '/api/v1/requests/remaining') {
+        return Response.json([
+          {
+            can_request: canRequest,
+            kind: title['kind'],
+            left: null,
+            set_up: setUp,
+            weekly_limit: null,
+          },
+        ])
+      }
+      if (url.pathname === '/api/v1/library/resolve') return resolve()
+      if (url.pathname === '/api/v1/library/resolve/batch') {
+        return Response.json({ matches: batchMatches })
+      }
+      if (url.pathname === '/api/v1/requests/defaults') return Response.json(inspectDefaults)
+      if (url.pathname === '/api/v1/root-folders') return Response.json(inspectFolders)
+      if (url.pathname === '/api/v1/quality-profiles') return Response.json(inspectProfiles)
+      if (url.pathname === '/api/v1/media-kinds') return Response.json(inspectMediaKinds)
+      if (request.method === 'POST' && url.pathname === '/api/v1/requests') {
+        return Response.json([wireRequest({ kind: title['kind'], value: title['value'] })])
+      }
+      if (url.pathname.startsWith('/api/v1/requests/titles/')) return Response.json(title)
+      return Response.json([], { status: 404 })
+    }),
+  )
+  return { calls }
+}
+
+test('Admin and Editor open AddRequestModal from QuickInspect on unheld movie and submit overrides', async () => {
+  for (const role of ['admin', 'editor'] as const) {
+    const { calls } = stubOperatorInspect(wireTitle())
+    const user = userEvent.setup()
+    const view = renderApp(<Feed mode="drawer" />, { session: sessionFor(role) })
+    await user.click(await screen.findByRole('button', { name: /Arrival/ }))
+    const panel = await screen.findByRole('dialog', { name: 'Arrival' })
+    await user.click(await within(panel).findByRole('button', { name: 'Add movie' }))
+
+    const modal = await screen.findByRole('dialog', { name: 'Add Arrival (2016)' })
+    await user.click(await within(modal).findByRole('button', { name: /Root folder/i }))
+    await user.click(screen.getByRole('option', { name: 'Archive — /media/archive' }))
+    await user.click(within(modal).getByRole('button', { name: 'Add movie' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Add Arrival (2016)' })).not.toBeInTheDocument(),
+    )
+    expect(
+      calls.find((call) => call.method === 'POST' && call.path === '/api/v1/requests')?.body,
+    ).toEqual({
+      kind: 'movie',
+      minimum_availability: 'released',
+      namespace: 'tmdb',
+      parts: [],
+      root_folder: '/media/archive',
+      value: '329865',
+    })
+    view.unmount()
+  }
+})
+
+test('QuickInspect shows default add destinations prompt when defaults are unset on unheld title', async () => {
+  stubOperatorInspect(wireTitle(), { setUp: false })
+  const user = userEvent.setup()
+  const adminView = renderApp(<Feed mode="drawer" />, { session: sessionFor('admin') })
+  await user.click(await screen.findByRole('button', { name: /Arrival/ }))
+  const panel = await screen.findByRole('dialog', { name: 'Arrival' })
+  expect(
+    await within(panel).findByText('Default add destinations are not set.'),
+  ).toBeInTheDocument()
+  expect(within(panel).getByRole('link', { name: 'Set default add destinations' })).toHaveAttribute(
+    'href',
+    '/settings/general#requests',
+  )
+  expect(within(panel).queryByRole('button', { name: 'Add movie' })).toBeNull()
+  adminView.unmount()
+
+  renderApp(<Feed mode="drawer" />, { session: sessionFor('editor') })
+  await user.click(await screen.findByRole('button', { name: /Arrival/ }))
+  const editorPanel = await screen.findByRole('dialog', { name: 'Arrival' })
+  expect(
+    await within(editorPanel).findByText('Ask an admin to set them in Settings.'),
+  ).toBeInTheDocument()
+  expect(
+    within(editorPanel).queryByRole('link', { name: 'Set default add destinations' }),
+  ).toBeNull()
+})
+
+test('QuickInspect State 1 shows 503 retry and non-addable reasons without Add button', async () => {
+  let fail = true
+  stubOperatorInspect(wireTitle(), {
+    resolve: () =>
+      fail
+        ? Response.json({ detail: { code: 'source_unavailable' } }, { status: 503 })
+        : Response.json({
+            addable: true,
+            native: { namespace: 'tmdb', value: '329865' },
+            refused_parts: [],
+            target: null,
+            unavailable_reason: null,
+          }),
+  })
+  const user = userEvent.setup()
+  renderApp(<Feed mode="drawer" />, { session: sessionFor('admin') })
+  await user.click(await screen.findByRole('button', { name: /Arrival/ }))
+  const panel = await screen.findByRole('dialog', { name: 'Arrival' })
+  expect(
+    await within(panel).findByText(
+      'The metadata source is unavailable right now. Try again later.',
+    ),
+  ).toBeInTheDocument()
+  expect(within(panel).queryByRole('button', { name: 'Add movie' })).toBeNull()
+  fail = false
+  await user.click(within(panel).getByRole('button', { name: 'Try again' }))
+  expect(await within(panel).findByRole('button', { name: 'Add movie' })).toBeInTheDocument()
+})
+
+test('QuickInspect held 0-file movie submits direct one-click Add and shows Open in Library', async () => {
+  const { calls } = stubOperatorInspect(wireTitle({ holding: null }), {
+    batchMatches: [
+      {
+        files: 0,
+        items: 1,
+        kind: 'movie',
+        namespace: 'tmdb',
+        so_far: false,
+        status: 'monitored',
+        target: 'movie/arrival',
+        value: '329865',
+      },
+    ],
+    resolve: () =>
+      Response.json({
+        addable: true,
+        native: { namespace: 'tmdb', value: '329865' },
+        refused_parts: [],
+        target: 'movie/arrival',
+        unavailable_reason: null,
+      }),
+    setUp: false,
+  })
+  const user = userEvent.setup()
+  renderApp(<Feed mode="drawer" />, { session: sessionFor('admin') })
+  await user.click(await screen.findByRole('button', { name: /Arrival/ }))
+  const panel = await screen.findByRole('dialog', { name: 'Arrival' })
+  expect(await within(panel).findByRole('link', { name: 'Open in Library' })).toHaveAttribute(
+    'href',
+    '/library/movie/arrival?tagIds=%5B%5D',
+  )
+  expect(await within(panel).findByText('Monitored')).toBeInTheDocument()
+  await user.click(within(panel).getByRole('button', { name: 'Add movie' }))
+  expect(screen.queryByRole('dialog', { name: 'Add Arrival (2016)' })).toBeNull()
+  await waitFor(() =>
+    expect(
+      calls.find((call) => call.method === 'POST' && call.path === '/api/v1/requests')?.body,
+    ).toEqual({
+      kind: 'movie',
+      namespace: 'tmdb',
+      parts: [],
+      value: '329865',
+    }),
+  )
+})
+
+test('QuickInspect held series excludes refused and requested parts from openParts and adds only open season directly', async () => {
+  const { calls } = stubOperatorInspect(
+    wireSeries([season(1), season(2), season(3)], {
+      requests: [
+        wireRequest({ kind: 'series', part: 'season:1', part_label: 'Season 1', value: '95396' }),
+      ],
+    }),
+    {
+      resolve: () =>
+        Response.json({
+          addable: true,
+          native: { namespace: 'tmdb', value: '95396' },
+          refused_parts: ['season:2'],
+          target: 'tv/severance',
+          unavailable_reason: null,
+        }),
+      setUp: false,
+    },
+  )
+  const user = userEvent.setup()
+  renderApp(<Feed mode="drawer" shown={severance} />, { session: sessionFor('editor') })
+  await user.click(await screen.findByRole('button', { name: /Severance/ }))
+  const panel = await screen.findByRole('dialog', { name: 'Severance' })
+  expect(await within(panel).findByRole('link', { name: 'Open in Library' })).toHaveAttribute(
+    'href',
+    '/library/tv/severance?tagIds=%5B%5D',
+  )
+  await user.click(within(panel).getByRole('button', { name: 'Add Season 3' }))
+  expect(screen.queryByRole('dialog', { name: /Add Severance/ })).toBeNull()
+  await waitFor(() =>
+    expect(
+      calls.find((call) => call.method === 'POST' && call.path === '/api/v1/requests')?.body,
+    ).toEqual({
+      kind: 'series',
+      namespace: 'tmdb',
+      parts: ['season:3'],
+      value: '95396',
+    }),
+  )
+})
+
+test('QuickInspect complete held movie for operator shows one Available badge beside Open in Library', async () => {
+  stubOperatorInspect(wireTitle({ holding: null }), {
+    batchMatches: [
+      {
+        files: 1,
+        items: 1,
+        kind: 'movie',
+        namespace: 'tmdb',
+        so_far: false,
+        status: 'available',
+        target: 'movie/arrival',
+        value: '329865',
+      },
+    ],
+    resolve: () =>
+      Response.json({
+        addable: false,
+        native: { namespace: 'tmdb', value: '329865' },
+        refused_parts: [],
+        target: 'movie/arrival',
+        unavailable_reason: 'refused',
+      }),
+  })
+  const user = userEvent.setup()
+  renderApp(<Feed mode="drawer" />, { session: sessionFor('admin') })
+  await user.click(await screen.findByRole('button', { name: /Arrival/ }))
+  const panel = await screen.findByRole('dialog', { name: 'Arrival' })
+  expect(await within(panel).findByRole('link', { name: 'Open in Library' })).toHaveAttribute(
+    'href',
+    '/library/movie/arrival?tagIds=%5B%5D',
+  )
+  expect(within(panel).getAllByText('Available')).toHaveLength(1)
+  expect(within(panel).queryByRole('button', { name: 'Add movie' })).toBeNull()
+})
+
+test('QuickInspect Viewer sees Open in Library and live status badge with zero Add or defaults calls', async () => {
+  const { calls } = stubOperatorInspect(wireTitle({ holding: null }), {
+    batchMatches: [
+      {
+        files: 0,
+        items: 1,
+        kind: 'movie',
+        namespace: 'tmdb',
+        so_far: false,
+        status: 'monitored',
+        target: 'movie/arrival',
+        value: '329865',
+      },
+    ],
+    canRequest: false,
+    resolve: () =>
+      Response.json({
+        addable: true,
+        native: { namespace: 'tmdb', value: '329865' },
+        refused_parts: [],
+        target: 'movie/arrival',
+        unavailable_reason: null,
+      }),
+  })
+  const user = userEvent.setup()
+  renderApp(<Feed mode="drawer" />, { session: sessionFor('viewer') })
+  await user.click(await screen.findByRole('button', { name: /Arrival/ }))
+  const panel = await screen.findByRole('dialog', { name: 'Arrival' })
+  expect(await within(panel).findByRole('link', { name: 'Open in Library' })).toHaveAttribute(
+    'href',
+    '/library/movie/arrival?tagIds=%5B%5D',
+  )
+  expect(await within(panel).findByText('Monitored')).toBeInTheDocument()
+  expect(within(panel).queryByRole('button', { name: /^(Add|Request|Remove)\b/i })).toBeNull()
+  expect(calls.some((call) => call.path === '/api/v1/requests/defaults')).toBe(false)
+})
+
+test('QuickInspect Requester never calls library resolve or requests defaults', async () => {
+  const { calls } = stubOperatorInspect(wireTitle())
+  const user = userEvent.setup()
+  renderApp(<Feed mode="drawer" />, { session: sessionFor('requester') })
+  await user.click(await screen.findByRole('button', { name: /Arrival/ }))
+  const panel = await screen.findByRole('dialog', { name: 'Arrival' })
+  expect(await within(panel).findByRole('button', { name: 'Request movie' })).toBeInTheDocument()
+  expect(calls.some((call) => call.path.startsWith('/api/v1/library/resolve'))).toBe(false)
+  expect(calls.some((call) => call.path === '/api/v1/requests/defaults')).toBe(false)
 })

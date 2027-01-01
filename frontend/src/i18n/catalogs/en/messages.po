@@ -475,6 +475,16 @@ msgstr "{count, plural, one {Activity, # in progress} other {Activity, # in prog
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.operator.addSeasons.count"
+msgstr "{count, plural, one {Add # season} other {Add # seasons}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.added.seasons"
+msgstr "{count, plural, one {Added # season of {title}.} other {Added # seasons of {title}.}}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "organization.apply"
 msgstr "{count, plural, one {Apply # file} other {Apply # files}}"
 
@@ -1635,6 +1645,16 @@ msgstr "Add"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.operator.add.other"
+msgstr "Add"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.addPart"
+msgstr "Add {part}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "providers.editor.new"
 msgstr "Add {plugin}"
 
@@ -1646,6 +1666,11 @@ msgstr "Add {title}"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "add.confirm"
+msgstr "Add {title}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.modal.title"
 msgstr "Add {title}"
 
 #. js-lingui-explicit-id
@@ -1755,6 +1780,16 @@ msgstr "Add an indexer"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.operator.add.audiobook"
+msgstr "Add audiobook"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.add.movie"
+msgstr "Add movie"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.noSource.add"
 msgstr "Add one"
 
@@ -1821,6 +1856,11 @@ msgstr "Added"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "shell.palette.added"
+msgstr "Added {title}."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.added.whole"
 msgstr "Added {title}."
 
 #. js-lingui-explicit-id
@@ -2365,6 +2405,11 @@ msgstr "Ask about one target"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.operator.defaultsAskAdmin"
+msgstr "Ask an admin to set them in Settings."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "access.refused.description"
 msgstr "Ask an administrator if you need it."
 
@@ -2645,6 +2690,11 @@ msgstr "Becomes"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.operator.unavailable.removing"
+msgstr "Being removed from your library."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.files.cutoff"
 msgstr "Below cutoff"
 
@@ -2852,6 +2902,21 @@ msgstr "Cancel search"
 #: src/i18n/message-manifest.ts
 msgid "searchOperation.cancel.requested"
 msgstr "Cancellation requested"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.partRefused"
+msgstr "Cannot be added"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.unavailable.unbridged"
+msgstr "Cannot be added from this source."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.unavailable.refused"
+msgstr "Cannot be added right now."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -3455,6 +3520,11 @@ msgstr "Could not be read"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.operator.resolveFailed"
+msgstr "Could not check library status."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "apiKey.copyFailed"
 msgstr "Could not copy the key. Show it and copy it by hand."
 
@@ -3767,6 +3837,11 @@ msgstr "Default add destinations"
 #: src/i18n/message-manifest.ts
 msgid "requests.defaults.pending"
 msgstr "Default add destinations"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.defaultsUnset"
+msgstr "Default add destinations are not set."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -5855,6 +5930,11 @@ msgstr "Library monitoring and downloads continue, and your weekly limit is not 
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.operator.checking"
+msgstr "library status"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "library.poster.caption"
 msgstr "Library titles, one card each"
 
@@ -6027,6 +6107,11 @@ msgstr "Match system"
 #: src/i18n/message-manifest.ts
 msgid "formats.test.matched"
 msgstr "Matched"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.unavailable.ambiguous"
+msgstr "Matches more than one library entry."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6341,6 +6426,11 @@ msgstr "Monitored"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "filter.monitored.yes"
+msgstr "Monitored"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.status.monitored"
 msgstr "Monitored"
 
 #. js-lingui-explicit-id
@@ -7160,6 +7250,11 @@ msgstr "Not monitored"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.operator.status.unmonitored"
+msgstr "Not monitored"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.item.unreleased"
 msgstr "Not out yet"
 
@@ -7537,6 +7632,11 @@ msgstr "Open in Downloads"
 #: src/i18n/message-manifest.ts
 msgid "history.downloads.label"
 msgstr "Open in Downloads: {title}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.openInLibrary"
+msgstr "Open in Library"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -8850,6 +8950,11 @@ msgstr "Removed titles"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.operator.status.removing"
+msgstr "Removing"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "removals.running"
 msgstr "Removing {current} of {total} titles"
 
@@ -9886,7 +9991,7 @@ msgstr "Sections"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "shell.palette.seeAllAdd"
-msgstr "See all results on Add for “{term}”"
+msgstr "See all results in Discover for “{term}”"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10030,6 +10135,11 @@ msgstr "Selected people sign in with their media server account. No new password
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.operator.modal.selectedSeasons"
+msgstr "Selected seasons"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.title.included"
 msgstr "Selected to request"
 
@@ -10097,6 +10207,11 @@ msgstr "Server root"
 #: src/i18n/message-manifest.ts
 msgid "apiKey.fromEnvironment"
 msgstr "Set by SOLARR_API_KEY where this host is started. Change it there and restart Solarr to use a different key."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.setDefaults"
+msgstr "Set default add destinations"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -12192,6 +12307,11 @@ msgstr "This is your own account. Removing it signs you out."
 #: src/i18n/message-manifest.ts
 msgid "import.apply.refused"
 msgstr "This match cannot be imported: {reason}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.unavailable.kindOff"
+msgstr "This media type is switched off."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

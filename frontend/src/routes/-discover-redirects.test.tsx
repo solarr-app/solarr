@@ -666,3 +666,84 @@ test('empty or failed remaining read on /discover never triggers /mine or /all',
     state.asked.filter((p) => p === '/api/v1/requests' || p === '/api/v1/requests/mine'),
   ).toEqual([])
 })
+
+test.each([
+  ['admin', admin],
+  ['editor', editor],
+  ['viewer', viewer],
+])(
+  '%s redirects legacy /add URLs with replace to /discover preserving kind and query',
+  async (_label, account) => {
+    stubHost(account, (url) => {
+      if (url.pathname === '/api/v1/requests/remaining') {
+        return Response.json([
+          {
+            can_request: account.role !== 'viewer',
+            cover_aspect: 'poster',
+            kind: 'movie',
+            left: null,
+            set_up: true,
+            weekly_limit: null,
+          },
+          {
+            can_request: account.role !== 'viewer',
+            cover_aspect: 'poster',
+            kind: 'series',
+            left: null,
+            set_up: true,
+            weekly_limit: null,
+          },
+        ])
+      }
+      if (
+        url.pathname === '/api/v1/requests/discover' ||
+        url.pathname === '/api/v1/requests/search'
+      ) {
+        return Response.json({
+          has_more: false,
+          items: [],
+          unavailable_kinds: [],
+          unsupported_kinds: [],
+        })
+      }
+      return Response.json([])
+    })
+
+    const cases: readonly [string, string][] = [
+      ['/add?kind=series&query=severance', '?kind=series&query=severance'],
+      ['/add?query=dune', '?query=dune'],
+      ['/add', ''],
+    ]
+
+    const router = open('/queue')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/queue'))
+    for (const [from, expectedSearch] of cases) {
+      await act(() => router.navigate({ href: from }))
+      await waitFor(() => {
+        expect(router.state.location.pathname).toBe('/discover')
+        expect(router.state.location.searchStr).toBe(expectedSearch)
+      })
+      act(() => {
+        router.history.back()
+      })
+      await waitFor(() => expect(router.state.location.pathname).toBe('/queue'))
+    }
+
+    cleanup()
+    const hydrated = await openHydrated('/add?kind=series&query=severance')
+    await waitFor(() => {
+      expect(hydrated.state.location.pathname).toBe('/discover')
+      expect(hydrated.state.location.searchStr).toBe('?kind=series&query=severance')
+    })
+  },
+)
+
+test.each(['/add', '/add?query=dune', '/add?kind=series&query=severance'])(
+  'requester receives 404 on %s',
+  async (path) => {
+    const state = stubHost(requester)
+    open(path)
+    await notFound()
+    expect(state.asked.filter((p) => p !== '/api/v1/session')).toEqual([])
+  },
+)

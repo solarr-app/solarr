@@ -768,8 +768,10 @@ def test_viewer_and_editor_request_permission_matrix(host: Host) -> None:
         == 200
     )
     assert _get(host, editor_token, "/api/v1/requests/mine") == []
-    for path in ("/api/v1/requests", WINDOW, "/api/v1/requests/defaults"):
+    for path in ("/api/v1/requests", WINDOW):
         assert host.client.get(path, headers=_as(editor_token)).status_code == 403, path
+    editor_defaults = host.client.get("/api/v1/requests/defaults", headers=_as(editor_token))
+    assert editor_defaults.status_code == 200, editor_defaults.text
     assert (
         host.client.put(
             "/api/v1/requests/defaults",
@@ -785,3 +787,32 @@ def test_viewer_and_editor_request_permission_matrix(host: Host) -> None:
     assert _get(host, admin_token, "/api/v1/requests/mine") == []
     listed = _get(host, admin_token, "/api/v1/requests")
     assert {row["username"] for row in listed} == {"vic"}
+
+
+def test_post_requests_override_fields_http_statuses(host: Host) -> None:
+    alt = host.client.post("/api/v1/root-folders", headers=HEADERS, json={"path": "/alt"})
+    assert alt.status_code in (200, 201), alt.text
+    editor = host.runtime.accounts.create("ed-ovr", "s3cret-password", "editor")
+    editor_token = host.runtime.accounts.open_session(editor.id)
+    _, requester_token = host.person("req-ovr")
+    film = a_film(801)
+    body = {**_body(film), "root_folder": "/alt", "minimum_availability": "in_cinemas"}
+
+    # Requester sending any override gets 403.
+    denied = host.client.post("/api/v1/requests", headers=_as(requester_token), json=body)
+    assert denied.status_code == 403, denied.text
+
+    # Invalid override for Editor gets 422.
+    bad = host.client.post(
+        "/api/v1/requests",
+        headers=_as(editor_token),
+        json={**_body(film), "root_folder": "/does-not-exist"},
+    )
+    assert bad.status_code == 422, bad.text
+
+    # Valid override for Editor succeeds and records the row.
+    ok = host.client.post("/api/v1/requests", headers=_as(editor_token), json=body)
+    assert ok.status_code == 200, ok.text
+    (row,) = ok.json()
+    assert row["title"] == film.title
+    assert [r["id"] for r in _get(host, editor_token, "/api/v1/requests/mine")] == [row["id"]]

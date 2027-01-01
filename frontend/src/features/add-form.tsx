@@ -7,8 +7,6 @@ import { useAddTarget, useStartSearchOperations } from '../api/mutations'
 import {
   lastAddedQuery,
   mediaKindsQuery,
-  metadataSearchQuery,
-  providerInstancesQuery,
   qualityProfilesQuery,
   rootFoldersQuery,
   targetQuery,
@@ -22,8 +20,6 @@ import type {
   RootFolderRow,
   SearchAnswer,
 } from '../api/reads'
-import { KindFilter } from './filters'
-import { ReadState } from './read-state'
 import {
   episodeChoiceLabel,
   episodeChoices,
@@ -37,13 +33,9 @@ import {
   stageLabel,
 } from '../i18n/host-words'
 import { type Translate, useI18n, useTranslate } from '../i18n/i18n-context'
-import { useFailureMessage, usePermission } from '../shell/permissions'
-import { profilesFor, useShownSearch } from './media-kinds'
-import { RoleRefusal } from './role-refusal'
-import { rootFolderLabel, titleWithYear } from './subject'
 import { usePageViews, useRememberPage } from '../routing/remembered'
-import { librarySearchDefaults, type AddSearch } from '../routing/state'
-import { missingParts } from './target-parts'
+import { librarySearchDefaults } from '../routing/state'
+import { useFailureMessage, usePermission } from '../shell/permissions'
 import {
   Badge,
   Button,
@@ -52,9 +44,7 @@ import {
   ErrorState,
   Fact,
   FactLine,
-  ModalDialog,
   ModalFooter,
-  Panel,
   PendingState,
   Poster,
   RadioGroup,
@@ -62,151 +52,14 @@ import {
   TextField,
   type SelectOption,
 } from '../ui'
-
-export type AddPageProps = {
-  search: AddSearch
-  onSearch: (next: Partial<AddSearch>) => void
-}
-
-/**
- * Unified metadata search and add.
- *
- * One question, both media kinds: the host answers a term with films and series
- * interleaved, and the media kind is a facet of a result rather than a choice
- * made before searching. Choosing a result opens the one form an add needs over
- * the results, filled in with what that kind was last added with, and what
- * happened is said on the result's own row: neither is ever below a list the
- * person would have to scroll past.
- */
-export function AddPage({ onSearch, search: asked }: AddPageProps) {
-  const search = useShownSearch(asked)
-  const t = useTranslate()
-  const canManage = usePermission('library.manage')
-  // An editor adds titles but cannot fix the settings a search depends on.
-  const canConfigure = usePermission('settings.manage')
-  const term = search.query ?? ''
-  const query = useQuery({
-    ...metadataSearchQuery({ kind: search.kind, query: term }),
-    enabled: term.length > 0,
-  })
-  const [chosen, setChosen] = useState<MetadataCandidate | null>(null)
-  const [outcomes, setOutcomes] = useState<Readonly<Record<string, AddOutcome>>>({})
-  const [focusTarget, setFocusTarget] = useState<{ key: string; question: string } | null>(null)
-  const settle = (candidate: MetadataCandidate, outcome: AddOutcome) =>
-    setOutcomes((known) => ({ ...known, [candidateKey(candidate)]: outcome }))
-  const searchAdded = useSearchAdded()
-  const add = useAddTarget()
-  // The dialog keeps its name while it closes.
-  const [named, setNamed] = useState(chosen)
-  if (chosen !== null && chosen !== named) setNamed(chosen)
-  const metadataProviders = useQuery(providerInstancesQuery('metadata-provider'))
-  // Only a confirmed empty list counts; while the read is pending or failed the
-  // search stays available and reports its own failure.
-  const metadataMissing =
-    metadataProviders.data !== undefined &&
-    !metadataProviders.data.some((instance) => instance.enabled)
-
-  // A new question invalidates the previous choice and stale add outcomes/focus:
-  // otherwise returning to an added title would steal focus back to its link.
-  const question = `${term}\0${search.kind ?? ''}`
-  const [seenQuestion, setSeenQuestion] = useState(question)
-  if (question !== seenQuestion) {
-    setSeenQuestion(question)
-    setChosen(null)
-    setOutcomes({})
-    setFocusTarget(null)
-  }
-
-  // Adding is the whole page, and a library write (ADR-0054).
-  if (!canManage) return <RoleRefusal title={t('add.title')} />
-  return (
-    <div className="grid gap-4">
-      <Panel description={t('add.description')} title={t('add.title')}>
-        {metadataMissing ? (
-          // Known before anyone types: say what is missing instead of letting
-          // a search fail. Real failures keep their error treatment below.
-          <EmptyState
-            action={
-              canConfigure ? (
-                <Link className="text-accent underline" to="/settings/metadata-sources">
-                  {t('add.setup.action')}
-                </Link>
-              ) : undefined
-            }
-            description={t('add.setup.description')}
-            title={t('add.setup.title')}
-          />
-        ) : (
-          <>
-            <AddSearchForm
-              kind={search.kind}
-              onKind={(kind) => onSearch({ kind })}
-              onSearch={(next) => onSearch({ query: next })}
-              value={search.query}
-            />
-            {term.length === 0 ? (
-              <EmptyState description={t('add.prompt.description')} title={t('add.prompt')} />
-            ) : (
-              <ReadState
-                data={query.data}
-                error={query.error}
-                isPending={query.isPending}
-                onRetry={() => void query.refetch()}
-                subject={t('add.pending')}
-              >
-                {(answer) => (
-                  <AddResults
-                    answer={answer}
-                    filtered={search.kind !== undefined}
-                    focusKey={focusTarget?.question === question ? focusTarget.key : null}
-                    onChoose={(candidate) => {
-                      add.reset()
-                      setChosen(candidate)
-                    }}
-                    onFocused={() => setFocusTarget(null)}
-                    outcomes={outcomes}
-                    term={term}
-                  />
-                )}
-              </ReadState>
-            )}
-          </>
-        )}
-      </Panel>
-      <ModalDialog
-        isOpen={chosen !== null}
-        onOpenChange={(open) => {
-          // Its answer is said here: a refusal would otherwise go unseen.
-          if (!open && !add.isPending) setChosen(null)
-        }}
-        title={t('add.confirm', {
-          title: named === null ? '' : titleWithYear(named.title, named.year),
-        })}
-      >
-        {chosen === null ? null : (
-          <AddForm
-            add={add}
-            candidate={chosen}
-            onAdded={(added, search) => {
-              setChosen((current) => (current === chosen ? null : current))
-              setFocusTarget({ key: candidateKey(chosen), question })
-              if (!added.created || !search) {
-                settle(chosen, { kind: added.created ? 'added' : 'already' })
-                return
-              }
-              settle(chosen, { kind: 'starting' })
-              void searchAdded(added).then((outcome) => settle(chosen, outcome))
-            }}
-            onCancel={() => setChosen(null)}
-          />
-        )}
-      </ModalDialog>
-    </div>
-  )
-}
+import { KindFilter } from './filters'
+import { profilesFor } from './media-kinds'
+import { ReadState } from './read-state'
+import { rootFolderLabel, titleWithYear } from './subject'
+import { missingParts } from './target-parts'
 
 /** What became of one result's add, said on its row. */
-type AddOutcome =
+export type AddOutcome =
   | { kind: 'added' | 'already' | 'starting' | 'searching' | 'nothing' }
   | { kind: 'searchFailed'; error: unknown }
 
@@ -216,7 +69,7 @@ function candidateKey(candidate: MetadataCandidate): string {
 
 /**
  * Search for what a new title lacks, one search per season as its own page
- * does. It runs from the page rather than the dialog, which has closed by then.
+ * does. It runs from the caller rather than the dialog, which has closed by then.
  */
 export function useSearchAdded(): (added: AddedTarget) => Promise<AddOutcome> {
   const queryClient = useQueryClient()
@@ -545,7 +398,7 @@ export function CandidateExternalLink({
   )
 }
 
-function Outcome({ outcome }: Readonly<{ outcome: AddOutcome }>): ReactNode {
+export function Outcome({ outcome }: Readonly<{ outcome: AddOutcome }>): ReactNode {
   const t = useTranslate()
   const failure = useFailureMessage()
   if (outcome.kind === 'searchFailed') {
@@ -561,7 +414,7 @@ function Outcome({ outcome }: Readonly<{ outcome: AddOutcome }>): ReactNode {
 }
 
 type AddFormProps = {
-  /** Held by the page, so its answer outlives the form. */
+  /** Held by the caller, so its answer outlives the form. */
   add: ReturnType<typeof useAddTarget>
   candidate: MetadataCandidate
   /** What the host answered, and whether a search was asked for. */

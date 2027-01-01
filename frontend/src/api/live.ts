@@ -27,7 +27,13 @@ import { hostBaseUrl } from './deployment'
 import { readChangeFeed } from './generated/sdk.gen'
 import type { ChangeEventResponse } from './generated/types.gen'
 import { activityKey } from './activity'
-import { requestsEnabledKey, sessionKey } from './queries'
+import {
+  libraryResolveBatchKey,
+  libraryResolveKey,
+  requestsEnabledKey,
+  sessionKey,
+} from './queries'
+import { trackedRequestsKey } from './request-jobs'
 
 /**
  * What the reader is told about the stream itself.
@@ -91,9 +97,10 @@ export function changeQueryKey(notice: ChangeEventResponse): readonly unknown[] 
 
 /** The keys a scope's notice reaches besides its own. */
 const alsoStale: Partial<Record<string, readonly (readonly unknown[])[]>> = {
-  activity: [['search-operations'], ['requests']],
-  library: [['requests']],
-  queue: [['requests']],
+  activity: [['search-operations'], ['requests'], libraryResolveBatchKey],
+  library: [['requests'], libraryResolveKey],
+  queue: [['requests'], libraryResolveBatchKey],
+  target: [libraryResolveBatchKey],
   // Every other read that leaves out a kind switched off. The host publishes
   // this one scope for a switch, so the list is kept here alone.
   'media-kinds': [
@@ -107,6 +114,7 @@ const alsoStale: Partial<Record<string, readonly (readonly unknown[])[]>> = {
     ['naming'],
     ['metadata-search'],
     ['requests'],
+    libraryResolveKey,
     // Switching on can add a quality profile, and the first time a metadata source.
     ['quality-profiles'],
     ['providers', 'metadata-provider'],
@@ -149,10 +157,10 @@ export function toChangeNotice(value: unknown): ChangeEventResponse | null {
   }
 }
 
-/** Every read a reconnect asks again: all but those with their own catch-up. */
+/** Every read a reconnect asks again: all but those with their own catch-up or client-only state. */
 function caughtUp(query: { queryKey: readonly unknown[] }): boolean {
   const [scope] = query.queryKey
-  return scope !== activityKey[0] && scope !== sessionKey[0]
+  return scope !== activityKey[0] && scope !== sessionKey[0] && scope !== trackedRequestsKey[0]
 }
 
 export type ChangeStreamHooks = {

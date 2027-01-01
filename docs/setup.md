@@ -38,8 +38,14 @@ Use **Test** on each connection before saving it.
 
 ## Add titles
 
-Search on the **Add** page, pick the root folder and profile, and choose whether to
-start a search at once. From then on Solarr acquires monitored titles in three ways:
+Search on **Discover** (`/discover`) under the **Movies**, **TV**, or **Audiobooks**
+(when enabled) tab, open a title, and press **Add**. For a new title, the compact Add
+modal opens pre-filled with your **Default add destinations** (root folder and quality
+profile, plus movie minimum availability or series numbering) — set them under
+Settings → General → **Default add destinations** first. Titles already in your
+library show **Open in Library**; those that still have missing or unmonitored items
+add in one click without requiring defaults.
+From then on Solarr acquires monitored titles in three ways:
 
 - **RSS sync** reads what each indexer recently published, every 15 minutes.
 - **The missing search** works through missing and below-cutoff items, 25 every 6 hours.
@@ -101,7 +107,7 @@ The [command line](cli.md#requests) does the same.
 | Search | Titles of the media types they may request, held or not, and which are available | That you hold a title without files; quality and folder choices |
 | A title | Poster, year, description, genres, length, rating; author and narrator; seasons; which are available; the status of what they requested | Files, sizes, paths, releases, history, tags, monitoring, profile |
 | Calendar | Dates of what they requested, audiobooks included, and whether each is available | Anything else; search buttons |
-| Account | Their password, date and appearance choices | Library, Wanted, Add, Import, Activity, Cleanup, Settings, System; quick search, start page and notice choices |
+| Account | Their password, date and appearance choices | Library, Wanted, Import, Activity, Cleanup, Settings, System (and `/add` returns 404); quick search, start page and notice choices |
 
 Search marks what is already there as **Available** or **Partly available**. This is for
 every title in your library, **including one in a folder that the person may not open in

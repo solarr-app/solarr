@@ -878,6 +878,23 @@ COMMANDS = (
         (_TITLE,),
     ),
     HttpCommand(
+        ("library", "resolve"),
+        "GET",
+        "/api/v1/library/resolve",
+        "resolve one external identifier to its native identity, library target and refusals",
+        (
+            Argument("--media-kind", "query", _MEDIA_KIND_HELP, required=True, wire="kind"),
+            Argument(
+                "--namespace",
+                "query",
+                "the external identifier's namespace, such as tmdb or tvdb",
+                required=True,
+            ),
+            Argument("--value", "query", "the external identifier's value", required=True),
+        ),
+        wait=PLUGIN_WAIT_SECONDS,
+    ),
+    HttpCommand(
         ("library", "media"),
         "GET",
         "/api/v1/library/{owner}/{key}/media",

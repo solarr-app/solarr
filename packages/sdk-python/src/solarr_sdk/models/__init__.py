@@ -188,6 +188,17 @@ from .library_removal_response import LibraryRemovalResponse
 from .library_removal_response_state import LibraryRemovalResponseState
 from .library_removal_title_response import LibraryRemovalTitleResponse
 from .library_removal_title_response_state import LibraryRemovalTitleResponseState
+from .library_resolve_batch_body import LibraryResolveBatchBody
+from .library_resolve_batch_item import LibraryResolveBatchItem
+from .library_resolve_batch_match_response import LibraryResolveBatchMatchResponse
+from .library_resolve_batch_match_response_status import (
+    LibraryResolveBatchMatchResponseStatus,
+)
+from .library_resolve_batch_response import LibraryResolveBatchResponse
+from .library_resolve_response import LibraryResolveResponse
+from .library_resolve_response_unavailable_reason_type_0 import (
+    LibraryResolveResponseUnavailableReasonType0,
+)
 from .library_row_response import LibraryRowResponse
 from .library_views_options import LibraryViewsOptions
 from .library_views_response import LibraryViewsResponse
@@ -629,6 +640,13 @@ __all__ = (
     "LibraryRemovalResponseState",
     "LibraryRemovalTitleResponse",
     "LibraryRemovalTitleResponseState",
+    "LibraryResolveBatchBody",
+    "LibraryResolveBatchItem",
+    "LibraryResolveBatchMatchResponse",
+    "LibraryResolveBatchMatchResponseStatus",
+    "LibraryResolveBatchResponse",
+    "LibraryResolveResponse",
+    "LibraryResolveResponseUnavailableReasonType0",
     "LibraryRowResponse",
     "LibraryViewsOptions",
     "LibraryViewsResponse",

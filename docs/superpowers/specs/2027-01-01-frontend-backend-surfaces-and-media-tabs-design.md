@@ -242,56 +242,51 @@ The design splits into **three shippable slices**. Slice 1 is fully independent;
 
 ### Slice 3 — Fold `/add` into `/discover`
 
-#### 3.1 Operator-only resolution contract (`GET /api/v1/library/resolve` & batch overlay)
+#### 3.1 Operator-only resolution contract (`GET /api/v1/library/resolve` & batch overlay) & `POST /api/v1/requests` overrides
 - Because `RequestableTitleResponse` intentionally echoes the URL's source `(namespace, value)` (e.g., `tmdb:1399` for a TVDB-backed series) and returns `holding: null` for held titles with 0 files (ADR-0094), add a dedicated `LibraryRead`-only resolution surface:
   - **Single-title resolution:** `GET /api/v1/library/resolve?kind=<kind>&namespace=<ns>&value=<val>`
-    - Reuses existing bridge, identity, and media-type module refusal checks (including per-season/edition refusals, ambiguous identity, and active removals).
+    - Reuses existing bridge, identity, active-removal, and media-type module refusal checks (both whole-title and per-part/season `request_refusal`).
     - Returns:
       - `target`: `{ owner, key, status, so_far } | null` — always identifies held titles even when `file_count == 0`, preserving `status.py`'s `so_far` distinction between fully complete and available-so-far.
       - **`status` precedence (for divided titles with mixed states):** `removing` > `downloading` > `searching` > `partly_available` > `available` > `monitored` > `unmonitored`.
-      - `native`: `{ namespace, value } | null` — the resolved native source identifier accepted by `POST /api/v1/library` (so `AddForm` works seamlessly for TMDB-discovered series bridged to TVDB).
-      - `addable`: `boolean` and `unavailable_reason`: `unbridged | ambiguous | removing | kind_off | refused | null`.
-    - **Provider failures:** Transient metadata provider errors during bridge resolution return `503` (`source_unavailable`), rendered as a retryable error in the UI — **never** misreported as `unbridged` and **never** enabling `Add` or `Options…`.
-  - **Feed/search card batch overlay:** `POST /api/v1/library/resolve/batch` (behind `LibraryRead`, bounded to one page of candidates, local library-index check only — zero outbound provider calls!) returning `{ owner, key, status, so_far }` per matched candidate so `DiscoveryCard` shows live operator badges (`In library`, `Monitored`, `Searching`, `Downloading`, `Partly available`, `Available`) even for `Options…`-added titles with 0 files, refreshed automatically via `useChangeFeed` SSE invalidation through search → transfer → import, without touching Requester-shared `RequestCandidateResponse`.
+      - `native`: `{ namespace, value } | null` — the resolved native source identifier.
+      - `addable`: `boolean`, `unavailable_reason`: `unbridged | ambiguous | removing | kind_off | refused | null`, and `refused_parts: list[str]` (individually refused season/part keys on a held divided title).
+    - **Provider failures:** Transient metadata provider errors during bridge resolution return `503` (`source_unavailable`), rendered as a retryable error in the UI — **never** misreported as `unbridged` and **never** enabling `Add`.
+  - **Feed/search/spotlight batch overlay:** `POST /api/v1/library/resolve/batch` (behind `LibraryRead`, bounded to ≤50 items per request, local library-index + warm bridge-cache check only — zero outbound provider calls!) returning `{ kind, namespace, value, owner, key, status, so_far }` per unambiguous matched candidate so `DiscoveryCard` (across all loaded `CandidateGrid` pages via chunked `useQueries`) and `DiscoverySpotlight` slides show live operator badges (`Removing`, `Downloading`, `Searching`, `Partly available`, `Available`, `Monitored`, `In library`) even for 0-file held titles, refreshed automatically via `useChangeFeed` SSE invalidation without touching Requester-shared `RequestCandidateResponse`.
+- **Optional operator overrides on `POST /api/v1/requests` (unified intake pipeline):**
+  - Extend `RequestTitleBody` with optional operator-only override fields (`root_folder`, `profile`, `minimum_availability`, `numbering`).
+  - Only `library.manage` / `requests.view` principals (Admins and Editors) may pass overrides; any Requester (`requests.own`) sending an override is rejected with `403` (preserving ADR-0094).
+  - Open read-only `GET /api/v1/requests/defaults` to `LibraryManage` (Admins and Editors; `PUT /api/v1/requests/defaults` stays Admin-only `SettingsManage`) so Editors also see pre-filled defaults in the compact Add modal.
+  - Because every Discover add submits through `POST /api/v1/requests`, customized adds are tracked in `/requests` and follow the exact same progress flow (`RequestNotices`, SSE status updates, card badges) with zero duplicate progress pipelines.
 - Called **only** when `usePermission('library.read')` is true (including when `holding === null`), keeping `RequestableTitleResponse`, `RequestCandidateResponse`, and Requester boundaries untouched.
-- Update OpenAPI, regenerate frontend TS client and `solarr-sdk-python`, and add matching CLI coverage (`solarr library resolve`) or document an explicit exemption per `docs/development.md`.
+- Update OpenAPI, regenerate frontend TS client and `solarr-sdk-python`, add `solarr library resolve` CLI command (`--media-kind`, `--namespace`, `--value`), and register `POST /api/v1/library/resolve/batch` in `NO_COMMAND` as a UI batch overlay per `docs/development.md`.
 
-#### 3.2 Action state matrix & progress tracking on `QuickInspect` and `RequestTitlePage`
-- **Requester (`requests.own`):** unchanged (`Request <kind>` / season selector, weekly quota hints).
-- **Viewer (`library.read`, no `library.manage`):** shows availability / operator `In library` status and **`Open in Library`** when `target !== null`; no `Add`, `Options…`, or `Remove` actions (even for historical request rows).
-- **Admin & Editor (`library.manage`) — strict precedence across 5 states:**
-  1. **Resolution failed (`503` / network error) or `addable === false` (unbridged, ambiguous, removal underway, kind off, refused):**
-     - **Takes precedence over every other state** (including held-title actions during removal or identity disputes).
-     - Title detail remains readable; show retryable error (on transient failure) or clear non-destructive unavailable status (never enabling `Add` or `Options…`).
-  2. **New title (`target === null`), `addable === true`, defaults configured (`set_up === true`):**
-     - Primary **`Add <movie|audiobook|N seasons>`** (one-click via request pipeline → monitored, searched immediately, tracked in `/requests` and `RequestNotices`).
-     - Secondary **`Options…`** opening the shared `AddForm` modal with the resolved `native` identifier (root folder, quality profile, monitoring preset, minimum availability, series numbering, *Search now*).
-  3. **New title (`target === null`), `addable === true`, no defaults configured (`set_up === false`):**
-     - Primary **`Add <kind>…`** opening `AddForm` with `native` identifier. For TV series without defaults, `AddForm` uses its standard monitoring presets rather than per-season checkboxes (avoiding contradictory season pickers).
+#### 3.2 Action states & Seerr-style compact Add modal on `QuickInspect` and `RequestTitlePage`
+- **Requester (`requests.own`):** unchanged (`Request <kind>` / season selector, weekly quota hints; zero calls to `/api/v1/library/resolve` or `/api/v1/requests/defaults`).
+- **Viewer (`library.read`, no `library.manage`):** shows availability / operator `In library` status and **`Open in Library`** when `target !== null`; no `Add` or `Remove` actions (even for historical request rows).
+- **Admin & Editor (`library.manage`) — strict precedence across states (centralized across `TitleAction`, `QuickInspect`, `SeasonRequestBar`, and `TitleStage`):**
+  1. **Resolution pending / failed (`503` / network error) or `addable === false` (unbridged, ambiguous, removal underway, kind off, refused):**
+     - **Takes precedence over every other state** (including held-title actions and `SeasonRequestBar`).
+     - Title detail remains readable; show retryable error (on transient failure) or clear non-destructive unavailable status (never enabling `Add`).
+  2. **New title (`target === null`), `addable === true`, defaults NOT configured (`set_up === false`):**
+     - Defaults are explicitly required before adding a new title from Discover: show a clear prompt to configure **Default add destinations** (with a direct link to `/settings/general#requests` for Admins with `settings.manage`, or an admin hint for Editors).
+  3. **New title (`target === null`), `addable === true`, defaults configured (`set_up === true`):**
+     - Primary **`Add <movie|audiobook|N seasons>`** opens a **compact Add modal** (Seerr-style) pre-filled with the host's configured defaults (`root_folder`, `profile`, plus kind-specific `minimum_availability` / `numbering` when applicable). Operators confirm in one click or override folder/profile/options for that title, submitting through `POST /api/v1/requests` so it is tracked in `/requests` and `RequestNotices`.
   4. **Held title (`target !== null`) with 0 files or missing/unmonitored parts (`addable === true`):**
-     - Show **`Open in Library`** (`/library/$owner/$key`) plus live status badge (`Searching`, `Downloading`, `Partly available`, `Monitored`, or `In library`).
-     - Keep **`Add`** / season-add action ONLY for parts that do **not** already have an active request row (suppressing duplicate no-op adds on already-requested parts).
-     - **Operator held-title request without defaults (`RequestService._record`):** When the acting principal holds `library.manage` / `requests.view` and the target is already held in the library, skip the missing-defaults check (no root folder/profile is needed to monitor and search an existing library target); Requesters keep the existing defaults-required rule per ADR-0094.
-     - Omit **`Options…`** (`POST /api/v1/library` returns `created: false` and ignores edits on an already-held target; editing an existing title belongs on its Library page).
+     - Show **`Open in Library`** (`/library/$owner/$key`) plus reconciled live status badge (`Searching`, `Downloading`, `Partly available`, `Monitored`, or `In library`).
+     - Keep direct one-click **`Add`** / season-add ONLY for parts that do **not** already have an active request row and are **not** in `refused_parts` (no destination modal needed because the held target already has its folder and profile).
+     - **Operator held-title request without defaults (`RequestService._record`):** When the acting principal holds `library.manage` / `requests.view` and the target is already held in the library, skip the missing-defaults check; Requesters keep the existing defaults-required check BEFORE `find_held()` per ADR-0094.
   5. **Fully available title (`target !== null`, complete, `so_far === false`):**
      - Show **`Open in Library`** beside the `Available` state.
-- **First-class progress lifecycle for `Options…` adds:**
-  - Submitting `AddForm` via `POST /api/v1/library` handles every outcome explicitly (matching `useSearchAdded`):
-    - `created: false` → `Already in library` notice + `Open in Library` (no duplicate search).
-    - `created: true`, *Search now* unchecked → `Added to library` confirmation + `Open in Library`.
-    - `created: true`, *Search now* checked, nothing eligible to search → `Added — nothing currently eligible to search` + `Open in Library`.
-    - `created: true`, *Search now* checked, search started → hands off to a tracked progress toast in `RequestNotices` (updating through searching → downloading → available/settled via SSE invalidation and short polling).
-    - `created: true`, search failed to start → explicitly reports that the title *was* added to the library, with the search error reason and `Open in Library` link.
-  - Invalidating `library/resolve` and `library/resolve/batch` immediately updates both `QuickInspect` / `RequestTitlePage` **and** `DiscoveryCard` on `/discover` to the live operator status (`Searching` → `Downloading` → `Available` / `In library`), staying fresh through transfer and import via `useChangeFeed` SSE invalidation without forging mismatched household request rows for TV monitoring presets.
 
 #### 3.3 Retiring `/add` cleanly
-- Extract `AddForm`, `useSearchAdded`, and `CandidateCredits` from `add-page.tsx` into a shared module (e.g., `frontend/src/features/add-form.tsx`) used by Discover's `Options…` modal, Import (`import-add.tsx`), and Command Palette (`command-palette.tsx`).
+- Extract `AddForm`, `useSearchAdded`, `CandidateCredits`, `CandidateExternalLink`, `candidateExternalLink`, `Outcome`, `AddSearchForm`, and `AddResults` from `add-page.tsx` into a shared module (`frontend/src/features/add-form.tsx`) used by Import (`import-add.tsx`, preserving `withoutSearch`) and Command Palette (`command-palette.tsx`).
 - Remove `Add` from `navigationSections` (`frontend/src/shell/navigation.ts`).
-- Convert `/add` (`frontend/src/routes/add.tsx`) into a redirect route (`replace: true`) to `/discover`:
+- Convert `/add` (`frontend/src/routes/add.tsx`) into a redirect route (`replace: true`) to `/discover` for `discover.browse` roles (keeping `/add` closed with `404` for Requesters via `closeToRequesters`):
   - `/add?kind=<kind>&query=<q>` → `/discover?kind=<kind>&query=<q>`.
   - Unqualified `/add?query=<q>` → `/discover?query=<q>` (landing on the resolved Discover tab, where switching media tabs preserves `?query=`).
 - Update remaining links targeting `/add`:
-  - `EmptyLibrary` ("Add your first title") → `/discover`.
+  - `EmptyLibrary` ("Open Discover") & `LibraryPage` empty-tab CTA → `/discover`.
   - `ShellCommandPalette` fallback search action → `/discover?query=...` (keeping in-palette cross-kind metadata search and `AddForm` quick-add modal intact).
   - Setup checklist / empty-state links across Admin pages → `/discover`.
 

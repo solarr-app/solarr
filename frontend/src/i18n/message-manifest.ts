@@ -740,7 +740,7 @@ export const messageDescriptors = {
   }),
   'shell.palette.seeAllAdd': defineMessage({
     id: 'shell.palette.seeAllAdd',
-    message: 'See all results on Add for “{term}”',
+    message: 'See all results in Discover for “{term}”',
   }),
   'shell.palette.footer': defineMessage({
     id: 'shell.palette.footer',
@@ -8994,6 +8994,103 @@ export const messageDescriptors = {
   'general.requests.externalNoticeLink': defineMessage({
     id: 'general.requests.externalNoticeLink',
     message: 'Review or disable in Users',
+  }),
+  'requests.operator.status.removing': defineMessage({
+    id: 'requests.operator.status.removing',
+    message: 'Removing',
+  }),
+  'requests.operator.status.monitored': defineMessage({
+    id: 'requests.operator.status.monitored',
+    message: 'Monitored',
+  }),
+  'requests.operator.status.unmonitored': defineMessage({
+    id: 'requests.operator.status.unmonitored',
+    message: 'Not monitored',
+  }),
+  'requests.operator.openInLibrary': defineMessage({
+    id: 'requests.operator.openInLibrary',
+    message: 'Open in Library',
+  }),
+  'requests.operator.checking': defineMessage({
+    id: 'requests.operator.checking',
+    message: 'library status',
+  }),
+  'requests.operator.resolveFailed': defineMessage({
+    id: 'requests.operator.resolveFailed',
+    message: 'Could not check library status.',
+  }),
+  'requests.operator.unavailable.removing': defineMessage({
+    id: 'requests.operator.unavailable.removing',
+    message: 'Being removed from your library.',
+  }),
+  'requests.operator.unavailable.ambiguous': defineMessage({
+    id: 'requests.operator.unavailable.ambiguous',
+    message: 'Matches more than one library entry.',
+  }),
+  'requests.operator.unavailable.unbridged': defineMessage({
+    id: 'requests.operator.unavailable.unbridged',
+    message: 'Cannot be added from this source.',
+  }),
+  'requests.operator.unavailable.kindOff': defineMessage({
+    id: 'requests.operator.unavailable.kindOff',
+    message: 'This media type is switched off.',
+  }),
+  'requests.operator.unavailable.refused': defineMessage({
+    id: 'requests.operator.unavailable.refused',
+    message: 'Cannot be added right now.',
+  }),
+  'requests.operator.defaultsUnset': defineMessage({
+    id: 'requests.operator.defaultsUnset',
+    message: 'Default add destinations are not set.',
+  }),
+  'requests.operator.setDefaults': defineMessage({
+    id: 'requests.operator.setDefaults',
+    message: 'Set default add destinations',
+  }),
+  'requests.operator.defaultsAskAdmin': defineMessage({
+    id: 'requests.operator.defaultsAskAdmin',
+    message: 'Ask an admin to set them in Settings.',
+  }),
+  'requests.operator.partRefused': defineMessage({
+    id: 'requests.operator.partRefused',
+    message: 'Cannot be added',
+  }),
+  'requests.operator.add.movie': defineMessage({
+    id: 'requests.operator.add.movie',
+    message: 'Add movie',
+  }),
+  'requests.operator.add.audiobook': defineMessage({
+    id: 'requests.operator.add.audiobook',
+    message: 'Add audiobook',
+  }),
+  'requests.operator.add.other': defineMessage({
+    id: 'requests.operator.add.other',
+    message: 'Add',
+  }),
+  'requests.operator.addPart': defineMessage({
+    id: 'requests.operator.addPart',
+    message: 'Add {part}',
+  }),
+  'requests.operator.addSeasons.count': defineMessage({
+    id: 'requests.operator.addSeasons.count',
+    message: '{count, plural, one {Add # season} other {Add # seasons}}',
+  }),
+  'requests.operator.added.whole': defineMessage({
+    id: 'requests.operator.added.whole',
+    message: 'Added {title}.',
+  }),
+  'requests.operator.added.seasons': defineMessage({
+    id: 'requests.operator.added.seasons',
+    message:
+      '{count, plural, one {Added # season of {title}.} other {Added # seasons of {title}.}}',
+  }),
+  'requests.operator.modal.title': defineMessage({
+    id: 'requests.operator.modal.title',
+    message: 'Add {title}',
+  }),
+  'requests.operator.modal.selectedSeasons': defineMessage({
+    id: 'requests.operator.modal.selectedSeasons',
+    message: 'Selected seasons',
   }),
 } as const
 

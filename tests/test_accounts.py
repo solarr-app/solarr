@@ -1646,6 +1646,8 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("GET", "/api/v1/library/{owner}/{key}/media"): "library.read",
     ("GET", "/api/v1/library"): "library.read",
     ("GET", "/api/v1/library/fields"): "library.read",
+    ("GET", "/api/v1/library/resolve"): "library.read",
+    ("POST", "/api/v1/library/resolve/batch"): "library.read",
     ("GET", "/api/v1/wanted"): "library.read",
     ("GET", "/api/v1/wanted-titles"): "library.read",
     ("GET", "/api/v1/library/{owner}/{key}"): "library.read",
@@ -1706,7 +1708,7 @@ EXPECTED_ACCESS: dict[tuple[str, str], str | None] = {
     ("GET", "/api/v1/requests/remaining"): "requests.own|discover.browse",
     ("GET", "/api/v1/requests/calendar"): "requests.own",
     ("GET", "/api/v1/requests"): "requests.view",
-    ("GET", "/api/v1/requests/defaults"): "settings.manage",
+    ("GET", "/api/v1/requests/defaults"): "library.manage",
     ("PUT", "/api/v1/requests/defaults"): "settings.manage",
 }
 

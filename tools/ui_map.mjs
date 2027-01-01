@@ -36,8 +36,8 @@ const widths = (values.width ?? ['1440', '390']).map(Number)
 const only = values.only ? new RegExp(values.only, 'i') : /./
 mkdirSync(target, { recursive: true })
 
-/** POSTs let through: signing in, and previews, which change nothing. */
-const READS = [/^POST .*\/api\/v1\/session$/, /^POST .*\/preview$/]
+/** POSTs let through: signing in, previews, and local batch resolution, which change nothing. */
+const READS = [/^POST .*\/api\/v1\/session$/, /^POST .*\/preview$/, /^POST .*\/api\/v1\/library\/resolve\/batch$/]
 const MAX_HEIGHT = 7000
 
 const button = (name) => (page) =>
@@ -102,9 +102,11 @@ function scenes(t) {
   title('film', 'Film with a file', t.film)
   title('film-missing', 'Film without a file', t.filmMissing)
 
-  add('Finding titles', 'add', 'Add', '/add')
-  add('Finding titles', 'add-results', 'Add: results', '/add?query=the')
-  add('Finding titles', 'add-form', 'Add: the form', '/add?query=the', button(/^Add\b/))
+  add('Finding titles', 'discover', 'Discover', '/discover')
+  add('Finding titles', 'discover-results', 'Discover: results', '/discover?kind=movie&query=the')
+  add('Finding titles', 'discover-inspect', 'Discover: quick inspect', '/discover?kind=movie&query=the', (page) =>
+    page.getByTestId('request-search-results').locator('[data-discovery-card]').first().click({ timeout: 4000 }),
+  )
   add('Finding titles', 'wanted-open', 'Wanted: a series opened', '/wanted', button(/^What .* wants$/))
   add('Finding titles', 'import', 'Import', '/import')
   add('Finding titles', 'wanted', 'Wanted', '/wanted')

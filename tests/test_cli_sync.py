@@ -144,6 +144,8 @@ HAND_WRITTEN = _routes(
 #: General; from a shell ``request enable`` and ``request disable`` print the state
 #: and ``request list`` / ``request defaults`` say when requests are off. Quick Connect
 #: initiation and polling are browser sign-in steps, like ``POST /api/v1/session``.
+#: ``POST /api/v1/library/resolve/batch`` is a bounded UI batch overlay for Discover
+#: result grids; shells resolve one identifier at a time with ``library resolve``.
 NO_COMMAND = _routes(
     "GET /api/v1/activity",
     "GET /api/v1/events",
@@ -174,6 +176,7 @@ NO_COMMAND = _routes(
     "GET /api/v1/session/preferences",
     "GET /api/v1/settings/api-key",
     "PATCH /api/v1/session/preferences",
+    "POST /api/v1/library/resolve/batch",
     "POST /api/v1/requests",
     "POST /api/v1/session",
     "POST /api/v1/settings/api-key/regenerate",

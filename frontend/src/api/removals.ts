@@ -19,6 +19,7 @@ import { hostBaseUrl } from './deployment'
 import { getLibraryRemoval, listLibraryRemovals, startLibraryRemoval } from './generated/sdk.gen'
 import type { LibraryRemovalResponse } from './generated/types.gen'
 import { HostError, installHostErrors } from './host-error'
+import { libraryResolveKey } from './queries'
 
 /** How often a running removal is asked about. */
 export const REMOVAL_POLL_MS = 1000
@@ -156,6 +157,7 @@ export function useStartRemoval(): UseMutationResult<LibraryRemoval, Error, Star
       // `cancelRefetch` drops a list asked for before this start: it would
       // answer without the removal, which reads as one a restart ended.
       void queryClient.invalidateQueries({ queryKey: removalsKey }, { cancelRefetch: true })
+      void queryClient.invalidateQueries({ queryKey: libraryResolveKey })
     },
     retry: false,
   })
@@ -177,6 +179,7 @@ export function refreshAfterRemoval(queryClient: QueryClient, removal: LibraryRe
     'release-candidates',
     // A removed title can be added again.
     'metadata-search',
+    libraryResolveKey[0],
   ])
     void queryClient.invalidateQueries({ queryKey: [scope] })
 }

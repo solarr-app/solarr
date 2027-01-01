@@ -7,7 +7,7 @@ import {
   requestableTitleExploreQuery,
   requestableTitleQuery,
 } from '../../api/queries'
-import type { RemainingRequests, RequestableTitle } from '../../api/reads'
+import type { RemainingRequests, RequestablePart, RequestableTitle } from '../../api/reads'
 import { narrowDataQuery, useMediaQuery } from '../../design/use-media-query'
 import { useTranslate } from '../../i18n/i18n-context'
 import { popDetailState } from '../../routing/state'
@@ -16,6 +16,7 @@ import { usePermission } from '../../shell/permissions'
 import { ErrorState, Icon } from '../../ui'
 import { ReadState } from '../read-state'
 import { titleWithYear } from '../subject'
+import { AddRequestModal } from './add-request-modal'
 import { RequestPersonLink, RequestTitleLink } from './request-cells'
 import { isNotFound, loadFailure, remainingLabel, titleLoadFailure } from './request-status'
 import { SeasonGuide } from './season-guide'
@@ -139,6 +140,12 @@ function TitleDetail({
   useDockRoom(hasBar)
   const [isTrailerOpen, setIsTrailerOpen] = useState(false)
   const [removeError, setRemoveError] = useState<string | null>(null)
+  const [modalParts, setModalParts] = useState<readonly RequestablePart[] | null>(null)
+
+  const openAddModal = (parts: readonly RequestablePart[]) => {
+    request.resetError()
+    setModalParts(parts)
+  }
 
   const authorLinks = new Map<string, PersonLinkTarget>()
   const narratorLinks = new Map<string, PersonLinkTarget>()
@@ -180,6 +187,7 @@ function TitleDetail({
             choice={choice}
             hasBar={hasBar}
             onChoose={showSeasons}
+            onOpenAddModal={openAddModal}
             onRemoveError={setRemoveError}
             onRemoved={handleRemoved}
             request={request}
@@ -189,6 +197,7 @@ function TitleDetail({
         authorLinks={authorLinks}
         collectionHref={hasCollection ? '#collection' : undefined}
         onWatchTrailer={() => setIsTrailerOpen(true)}
+        operatorTarget={request.operatorTarget}
         title={title}
       />
       {/* Out of the flow while it has nothing to say, but there to announce it. */}
@@ -227,7 +236,19 @@ function TitleDetail({
           title={t('requests.explore.failed')}
         />
       ) : null}
-      {hasBar ? <SeasonRequestBar choice={choice} request={request} /> : null}
+      {hasBar ? (
+        <SeasonRequestBar choice={choice} onOpenAddModal={openAddModal} request={request} />
+      ) : null}
+      <AddRequestModal
+        isOpen={modalParts !== null}
+        onClose={() => setModalParts(null)}
+        onSubmitted={() => {
+          if (modalParts !== null && modalParts.length > 0) choice.clear()
+        }}
+        parts={modalParts ?? []}
+        request={request}
+        title={title}
+      />
       {title.trailerId === null ? null : (
         <TrailerModal
           isOpen={isTrailerOpen}

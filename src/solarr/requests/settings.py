@@ -152,15 +152,10 @@ class RequestDefaultSettings:
     ) -> None:
         """Save both choices of one media type or variant; None clears the one it names."""
 
-        domain = self._domain(kind, variant)
-        if root_folder_key is not None:
-            root_folder_key = self._root_folders.get(root_folder_key).key
-        if profile_key is not None:
-            actual = self._profiles.get(profile_key).domain
-            if actual != domain:
-                raise ValueError(
-                    f"quality profile {profile_key!r} belongs to domain {actual!r}, not {domain!r}"
-                )
+        self._domain(kind, variant)
+        root_folder_key, profile_key = self.validate_override(
+            kind, root_folder_key=root_folder_key, profile_key=profile_key
+        )
         # The store holds text only, so an empty value is a cleared choice.
         self._settings.set(_key(_FOLDER_SETTING, kind, variant), root_folder_key or "")
         self._settings.set(_key(_PROFILE_SETTING, kind, variant), profile_key or "")
@@ -171,6 +166,22 @@ class RequestDefaultSettings:
             root_folder_key or "unset",
             profile_key or "unset",
         )
+
+    def validate_override(
+        self, kind: str, *, root_folder_key: str | None, profile_key: str | None
+    ) -> tuple[str | None, str | None]:
+        """Check one folder and/or profile override against ``kind``'s quality domain."""
+
+        domain = self._domain(kind)
+        if root_folder_key is not None:
+            root_folder_key = self._root_folders.get(root_folder_key).key
+        if profile_key is not None:
+            actual = self._profiles.get(profile_key).domain
+            if actual != domain:
+                raise ValueError(
+                    f"quality profile {profile_key!r} belongs to domain {actual!r}, not {domain!r}"
+                )
+        return root_folder_key, profile_key
 
     def _domain(self, kind: str, variant: str | None = None) -> str:
         try:

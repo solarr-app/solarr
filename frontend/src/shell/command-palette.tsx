@@ -18,14 +18,13 @@ import {
   CandidateCredits,
   CandidateExternalLink,
   useSearchAdded,
-} from '../features/add-page'
+} from '../features/add-form'
 import { settingsGroups, visibleSettingsGroups } from '../features/settings-sections'
 import { titleWithYear } from '../features/subject'
 import { kindLabel } from '../i18n/host-words'
 import { useI18n } from '../i18n/i18n-context'
 import {
   acquisitionSearchDefaults,
-  addSearchDefaults,
   calendarSearchDefaults,
   cleanupSearchDefaults,
   librarySearchDefaults,
@@ -151,9 +150,6 @@ function navigateToRoute(navigate: ReturnType<typeof useNavigate>, route: string
       break
     case '/wanted':
       void navigate({ search: wantedSearchDefaults, to: '/wanted' })
-      break
-    case '/add':
-      void navigate({ search: addSearchDefaults, to: '/add' })
       break
     case '/calendar':
       void navigate({ search: calendarSearchDefaults(), to: '/calendar' })
@@ -517,7 +513,7 @@ function Palette({ isWide, sections }: Readonly<ShellCommandPaletteProps>) {
             leading: <Icon className="size-4 text-fg-muted" name="add" />,
             onSelect: () => {
               closePalette(false)
-              void navigate({ search: { kind: undefined, query: trimmed }, to: '/add' })
+              void navigate({ search: { kind: undefined, query: trimmed }, to: '/discover' })
             },
           } satisfies CommandItem,
         ]

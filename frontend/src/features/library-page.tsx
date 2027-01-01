@@ -50,7 +50,6 @@ import { kindLabel, kindPlural } from '../i18n/host-words'
 import { useI18n, useTranslate, type Translate } from '../i18n/i18n-context'
 import { resolveLibraryKind } from '../routing/remembered'
 import {
-  addSearchDefaults,
   hiddenLibraryColumns,
   libraryHostFilters,
   librarySearchDefaults,
@@ -633,8 +632,8 @@ function Rows({
             canAdd ? (
               <Link
                 className="text-body-sm text-accent underline"
-                search={{ ...addSearchDefaults, kind: activeKind }}
-                to="/add"
+                search={{ kind: activeKind }}
+                to="/discover"
               >
                 {t('library.emptyLibrary.add')}
               </Link>

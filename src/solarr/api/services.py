@@ -142,6 +142,7 @@ from solarr.requests.browsing import (
     RequestBrowser,
 )
 from solarr.requests.identity import HeldTitleFinder
+from solarr.requests.resolve import OperatorResolveService
 from solarr.requests.service import RequestService
 from solarr.requests.settings import RequestDefaultSettings, RequestSwitch
 from solarr.requests.status import RequestStatusService
@@ -1052,6 +1053,7 @@ def build_services(
     def being_removed() -> set[LibraryTarget]:
         return {*removal.removing(), *removal_runner.waiting()}
 
+    held_finder = HeldTitleFinder(engine, target_metadata)
     title_requests = RequestService(
         accounts,
         request_store,
@@ -1064,7 +1066,7 @@ def build_services(
         ),
         media_types,
         discovery,
-        HeldTitleFinder(engine, target_metadata),
+        held_finder,
         details,
         files,
         writes,
@@ -1086,6 +1088,15 @@ def build_services(
         acquisitions.live,
         search_operations.list_active,
         download_progress=stalls.progress,
+    )
+    operator_resolve = OperatorResolveService(
+        media_types,
+        metadata_providers,
+        held_finder,
+        request_status,
+        being_removed,
+        answers=browsed,
+        bridge_cache=title_requests.bridge_cache,
     )
     request_browser = RequestBrowser(
         accounts,
@@ -1201,6 +1212,7 @@ def build_services(
         title_requests=title_requests,
         request_status=request_status,
         request_browser=request_browser,
+        operator_resolve=operator_resolve,
         preferences=InterfacePreferenceService(InterfacePreferenceStore(engine), writes),
         log_settings=log_settings,
         search_sweep=search_sweep,

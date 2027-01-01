@@ -117,9 +117,30 @@ test('a media kind switching asks again for every read that depends on kinds', (
     ['naming'],
     ['metadata-search'],
     ['requests'],
+    ['library-resolve'],
     ['quality-profiles'],
     ['providers', 'metadata-provider'],
   ])
+})
+
+test('activity, queue, and target notices invalidate library-resolve batch while library keeps library-resolve', () => {
+  const notice = (scope: string, owner: string | null = null, key: string | null = null) => ({
+    key,
+    owner,
+    scope,
+    seq: 1,
+  })
+
+  expect(changeQueryKeys(notice('activity'))).toContainEqual(['library-resolve', 'batch'])
+  expect(changeQueryKeys(notice('activity'))).not.toContainEqual(['library-resolve'])
+  expect(changeQueryKeys(notice('library'))).toContainEqual(['library-resolve'])
+  expect(changeQueryKeys(notice('queue'))).toContainEqual(['library-resolve', 'batch'])
+  expect(changeQueryKeys(notice('queue'))).not.toContainEqual(['library-resolve'])
+  expect(changeQueryKeys(notice('target', 'movie', 'arrival'))).toEqual([
+    ['target', 'movie', 'arrival'],
+    ['library-resolve', 'batch'],
+  ])
+  expect(changeQueryKeys(notice('target', 'movie', null))).toEqual([])
 })
 
 test('requests switching asks again for the switch and the session', () => {
@@ -159,6 +180,7 @@ test('a burst is coalesced into one invalidation per read', async () => {
   expect(live.invalidate.mock.calls.map(([call]) => call?.queryKey)).toEqual([
     ['queue'],
     ['requests'],
+    ['library-resolve', 'batch'],
     ['history'],
     ['target', 'movie', 'arrival'],
   ])
@@ -176,6 +198,7 @@ test('a search starting or ending also refreshes the pages that report on it', a
     ['activity'],
     ['search-operations'],
     ['requests'],
+    ['library-resolve', 'batch'],
   ])
   live.stop()
 })
@@ -246,8 +269,9 @@ test('a reconnect asks the reads on screen again, once, but not a first connect'
   expect(asked(['queue', { page: 1 }])).toBe(true)
   expect(asked(['target', 'tv', 'show'])).toBe(true)
   // These catch up on their own: activity from its cursor, the session when
-  // the stream dropped.
+  // the stream dropped, and request-jobs hold client-only tab notices.
   expect(asked(['activity'])).toBe(false)
   expect(asked(['session'])).toBe(false)
+  expect(asked(['request-jobs'])).toBe(false)
   live.stop()
 })

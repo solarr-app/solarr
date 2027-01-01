@@ -77,6 +77,7 @@ from solarr.plugins.provisioning import IndexerProvisioning
 from solarr.policy.profiles import CustomFormatService, QualityProfileService, QualitySizeService
 from solarr.policy.season_packs import SeasonPackSettings
 from solarr.requests.browsing import RequestBrowser
+from solarr.requests.resolve import OperatorResolveService
 from solarr.requests.service import RequestService
 from solarr.requests.settings import RequestSwitch
 from solarr.requests.status import RequestStatusService
@@ -208,6 +209,7 @@ class Runtime:
     title_requests: RequestService
     request_status: RequestStatusService
     request_browser: RequestBrowser
+    operator_resolve: OperatorResolveService
 
 
 def runtime_of(request: Request) -> Runtime:

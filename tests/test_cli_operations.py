@@ -1937,6 +1937,7 @@ def test_a_malformed_title_is_refused_before_any_request(
         ("metadata", "search", "x"),
         ("library", "list"),
         ("library", "show", MOVIE),
+        ("library", "resolve", "--media-kind", "movie", "--namespace", "tmdb", "--value", "78"),
         ("library", "refresh", MOVIE),
         ("library", "remove", MOVIE),
         ("library", "bulk-remove", MOVIE),
@@ -1995,6 +1996,49 @@ def test_operating_commands_are_refused_offline_before_touching_the_database(
     assert refused.returncode == 1
     assert "needs a running host" in refused.stderr
     assert not database.exists()
+
+
+def test_library_resolve_reports_unheld_and_held_targets(host: Host) -> None:
+    before = host.json(
+        "library",
+        "resolve",
+        "--media-kind",
+        "movie",
+        "--namespace",
+        "tmdb",
+        "--value",
+        "78",
+        "--output",
+        "json",
+    )
+    assert before == {
+        "target": None,
+        "native": {"namespace": "tmdb", "value": "78"},
+        "addable": True,
+        "unavailable_reason": None,
+        "refused_parts": [],
+    }
+
+    target, _ = host.add("movie", "tmdb", "78")
+    after = host.json(
+        "library",
+        "resolve",
+        "--media-kind",
+        "movie",
+        "--namespace",
+        "tmdb",
+        "--value",
+        "78",
+        "--output",
+        "json",
+    )
+    assert after == {
+        "target": target,
+        "native": {"namespace": "tmdb", "value": "78"},
+        "addable": True,
+        "unavailable_reason": None,
+        "refused_parts": [],
+    }
 
 
 def test_a_movie_update_keeps_the_availability_no_flag_states(host: Host) -> None:

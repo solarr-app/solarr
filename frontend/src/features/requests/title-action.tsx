@@ -1,17 +1,22 @@
+import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 
-import type { RequestableTitle } from '../../api/reads'
+import type { RequestablePart, RequestableTitle } from '../../api/reads'
 import { type Translate, useTranslate } from '../../i18n/i18n-context'
-import { Button } from '../../ui'
+import { librarySearchDefaults } from '../../routing/state'
+import { Button, PendingState } from '../../ui'
 import { Dock } from './dock'
 import { RemoveRequestAction } from './remove-request-action'
+import { secondaryLinkClass } from './request-cells'
 import {
   HoldingMark,
   isCompleteHolding,
+  isSourceUnavailable,
   remainingLabel,
   RequestStatusLabel,
+  unavailableReasonMessage,
 } from './request-status'
-import { type TitleRequest, wholeRequestLabel } from './title-request'
+import { type TitleRequest, wholeActionLabel } from './title-request'
 import type { SeasonChoice } from './use-season-choice'
 
 export type TitleActionProps = {
@@ -20,6 +25,8 @@ export type TitleActionProps = {
   hasBar: boolean
   /** Takes the reader to where seasons are chosen. */
   onChoose: () => void
+  /** Opens `AddRequestModal` for unheld operator adds with the named parts. */
+  onOpenAddModal?: ((parts: readonly RequestablePart[]) => void) | undefined
   /** Called if removing the active whole-title request fails. */
   onRemoveError?: ((message: string) => void) | undefined
   /** Called after the active whole-title request is removed. */
@@ -28,26 +35,120 @@ export type TitleActionProps = {
   title: RequestableTitle
 }
 
+/** Link to an existing library entry for operators and viewers. */
+export function OpenInLibraryLink({
+  className = secondaryLinkClass,
+  target,
+}: Readonly<{ className?: string; target: Readonly<{ owner: string; key: string }> }>) {
+  const t = useTranslate()
+  return (
+    <Link
+      className={className}
+      params={target}
+      search={librarySearchDefaults}
+      to="/library/$owner/$key"
+    >
+      {t('requests.operator.openInLibrary')}
+    </Link>
+  )
+}
+
+/** Prompt shown when an unheld operator add lacks configured host defaults. */
+export function DefaultsUnsetNotice({ canConfigure }: Readonly<{ canConfigure: boolean }>) {
+  const t = useTranslate()
+  return (
+    <div className="grid gap-1">
+      <span>{t('requests.operator.defaultsUnset')}</span>
+      {canConfigure ? (
+        <Link
+          className="text-body-sm font-medium text-accent underline underline-offset-2"
+          hash="requests"
+          to="/settings/general"
+        >
+          {t('requests.operator.setDefaults')}
+        </Link>
+      ) : (
+        <span className="text-body-sm text-fg-secondary">
+          {t('requests.operator.defaultsAskAdmin')}
+        </span>
+      )}
+    </div>
+  )
+}
+
 /** The one thing to do with a title, or what already became of it. */
 export function TitleAction({
   choice,
   hasBar,
   onChoose,
+  onOpenAddModal,
   onRemoveError,
   onRemoved,
   request,
   title,
 }: Readonly<TitleActionProps>) {
   const t = useTranslate()
-  const { activeRequests, blocked, canRemove, canSubmit, isPending, left } = request
+  const {
+    activeRequests,
+    blocked,
+    canConfigure,
+    canRemove,
+    canSubmit,
+    isComplete,
+    isOperator,
+    isPending,
+    isResolutionPending,
+    left,
+    libraryTarget,
+    needsAddModal,
+    needsDefaults,
+    operatorTarget,
+    resolutionError,
+    retryResolution,
+    unavailableReason,
+  } = request
   const [active] = activeRequests
   const isDivided = title.parts !== null
   const hasAnyAvailable =
-    isCompleteHolding(title.holding) ||
+    isComplete ||
     (title.parts?.some((part) => isCompleteHolding(part.holding)) ?? false) ||
     activeRequests.some((row) => row.status === 'available' && !row.soFar)
 
   const action = (): ReactNode => {
+    // State 1: resolution pending, transient 503/network error, or non-addable reason.
+    if (isOperator && isResolutionPending) {
+      return (
+        <Said>
+          <PendingState subject={t('requests.operator.checking')} />
+        </Said>
+      )
+    }
+    if (isOperator && resolutionError !== null) {
+      return (
+        <div className="grid gap-2">
+          <Said>
+            {isSourceUnavailable(resolutionError)
+              ? t('requests.sourceUnavailable')
+              : t('requests.operator.resolveFailed')}
+          </Said>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onPress={retryResolution} variant="secondary">
+              {t('state.error.retry')}
+            </Button>
+            {libraryTarget === null ? null : <OpenInLibraryLink target={libraryTarget} />}
+          </div>
+        </div>
+      )
+    }
+    if (isOperator && unavailableReason !== null) {
+      return (
+        <div className="flex flex-wrap items-center gap-2">
+          <Said>{unavailableReasonMessage(t, unavailableReason)}</Said>
+          {libraryTarget === null ? null : <OpenInLibraryLink target={libraryTarget} />}
+        </div>
+      )
+    }
+
     if (!isDivided && active !== undefined) {
       return (
         <div className="flex flex-wrap items-center gap-2">
@@ -60,34 +161,58 @@ export function TitleAction({
             request={active}
             variant="secondary"
           />
+          {libraryTarget === null ? null : <OpenInLibraryLink target={libraryTarget} />}
         </div>
       )
     }
-    if (!isDivided && isCompleteHolding(title.holding)) {
+    // State 5: TitleStage already shows OperatorTargetStatusBadge when operatorTarget exists.
+    if (isComplete && (!isDivided || libraryTarget !== null)) {
+      if (operatorTarget !== null) {
+        return libraryTarget === null ? null : <OpenInLibraryLink target={libraryTarget} />
+      }
       return (
-        <Said>
-          <HoldingMark holding={title.holding} />
-        </Said>
+        <div className="flex flex-wrap items-center gap-2">
+          <Said>
+            <HoldingMark holding={title.holding} />
+          </Said>
+          {libraryTarget === null ? null : <OpenInLibraryLink target={libraryTarget} />}
+        </div>
       )
     }
     if (!canRemove) {
-      return !isDivided && title.holding !== null ? (
+      if (libraryTarget !== null) return <OpenInLibraryLink target={libraryTarget} />
+      return !isDivided && operatorTarget === null && title.holding !== null ? (
         <Said>
           <HoldingMark holding={title.holding} />
         </Said>
       ) : null
     }
-    if (!title.requestable && !isCompleteHolding(title.holding)) {
-      return <Said>{t('requests.inspect.notRequestable')}</Said>
+    if (!title.requestable && !isComplete) {
+      return (
+        <div className="flex flex-wrap items-center gap-2">
+          <Said>{t('requests.inspect.notRequestable')}</Said>
+          {libraryTarget === null ? null : <OpenInLibraryLink target={libraryTarget} />}
+        </div>
+      )
     }
     if (isDivided && choice.open.length === 0) {
+      if (libraryTarget !== null) return <OpenInLibraryLink target={libraryTarget} />
       return title.parts?.length === 0 && title.holding === null ? (
         <Said>{t('requests.inspect.noParts')}</Said>
       ) : null
     }
+    // State 2: unheld operator add requires default add destinations first.
+    if (isOperator && needsDefaults) {
+      return (
+        <Said>
+          <DefaultsUnsetNotice canConfigure={canConfigure} />
+        </Said>
+      )
+    }
     if (blocked !== null) return <Said>{blocked}</Said>
     if (!canSubmit) {
-      return !isDivided && title.holding !== null ? (
+      if (libraryTarget !== null) return <OpenInLibraryLink target={libraryTarget} />
+      return !isDivided && operatorTarget === null && title.holding !== null ? (
         <Said>
           <HoldingMark holding={title.holding} />
         </Said>
@@ -97,14 +222,24 @@ export function TitleAction({
       const isAtLimit = left !== null && left < 1
       return (
         <>
-          {title.holding === null ? null : <HoldingMark holding={title.holding} />}
+          {libraryTarget !== null ? (
+            <OpenInLibraryLink target={libraryTarget} />
+          ) : operatorTarget === null ? (
+            <HoldingMark holding={title.holding} />
+          ) : null}
           <Button
             isDisabled={isAtLimit}
             isPending={isPending}
-            onPress={() => request.submit([])}
+            onPress={() => {
+              if (needsAddModal && onOpenAddModal !== undefined) {
+                onOpenAddModal([])
+              } else {
+                request.submit([])
+              }
+            }}
             variant="primary"
           >
-            {wholeRequestLabel(t, title.kind)}
+            {wholeActionLabel(t, title.kind, isOperator)}
           </Button>
           {isAtLimit ? <Hint>{t('requests.title.noneLeft')}</Hint> : null}
         </>
@@ -113,6 +248,7 @@ export function TitleAction({
     if (choice.due.length === 0 || (hasBar && choice.open.length > 1)) {
       return (
         <>
+          {libraryTarget === null ? null : <OpenInLibraryLink target={libraryTarget} />}
           <Button onPress={onChoose} variant="primary">
             {t('requests.inspect.chooseSeasons')}
           </Button>
@@ -122,7 +258,13 @@ export function TitleAction({
     }
     return (
       <>
-        <SeasonSubmit choice={choice} isPending={isPending} />
+        {libraryTarget === null ? null : <OpenInLibraryLink target={libraryTarget} />}
+        <SeasonSubmit
+          choice={choice}
+          isOperator={isOperator}
+          isPending={isPending}
+          onOpenAddModal={needsAddModal ? onOpenAddModal : undefined}
+        />
         {choice.isOverLimit && !hasBar ? (
           <Hint isAnnounced>{overLimitMessage(t, left)}</Hint>
         ) : null}
@@ -133,7 +275,7 @@ export function TitleAction({
   return (
     <>
       {action()}
-      {hasAnyAvailable ? <Hint>{t('requests.available.cantFind')}</Hint> : null}
+      {hasAnyAvailable && !isOperator ? <Hint>{t('requests.available.cantFind')}</Hint> : null}
     </>
   )
 }
@@ -141,22 +283,61 @@ export function TitleAction({
 /** On a phone, the chosen seasons and what is left, wherever the reader has scrolled to. */
 export function SeasonRequestBar({
   choice,
+  onOpenAddModal,
   request,
-}: Readonly<{ choice: SeasonChoice; request: TitleRequest }>) {
+}: Readonly<{
+  choice: SeasonChoice
+  onOpenAddModal?: ((parts: readonly RequestablePart[]) => void) | undefined
+  request: TitleRequest
+}>) {
   const t = useTranslate()
+  const isBlocked =
+    request.isOperator &&
+    (request.isResolutionPending ||
+      request.resolutionError !== null ||
+      request.unavailableReason !== null ||
+      request.needsDefaults)
+  const statusText = request.isOperator
+    ? request.isResolutionPending
+      ? t('requests.operator.checking')
+      : request.resolutionError !== null
+        ? isSourceUnavailable(request.resolutionError)
+          ? t('requests.sourceUnavailable')
+          : t('requests.operator.resolveFailed')
+        : request.unavailableReason !== null
+          ? unavailableReasonMessage(t, request.unavailableReason)
+          : request.needsDefaults
+            ? t('requests.operator.defaultsUnset')
+            : null
+    : null
+
   return (
     <Dock testId="season-request-bar">
       <p
         className="min-w-0 flex-1 ps-1 text-body-sm tabular-nums text-fg-secondary"
-        {...(choice.isOverLimit ? { role: 'status' } : {})}
+        {...(choice.isOverLimit || statusText !== null ? { role: 'status' } : {})}
       >
-        {choice.isOverLimit
-          ? t('requests.title.onlyLeft', { left: request.left ?? 0 })
-          : request.kindRemaining === undefined
-            ? null
-            : remainingLabel(t, request.kindRemaining)}
+        {statusText ??
+          (choice.isOverLimit
+            ? t('requests.title.onlyLeft', { left: request.left ?? 0 })
+            : request.kindRemaining === undefined
+              ? null
+              : remainingLabel(t, request.kindRemaining))}
       </p>
-      <SeasonSubmit choice={choice} className="shrink-0" isPending={request.isPending} />
+      {request.isOperator && request.resolutionError !== null ? (
+        <Button className="shrink-0" onPress={request.retryResolution} variant="secondary">
+          {t('state.error.retry')}
+        </Button>
+      ) : (
+        <SeasonSubmit
+          choice={choice}
+          className="shrink-0"
+          isDisabled={isBlocked || !request.canSubmit}
+          isOperator={request.isOperator}
+          isPending={request.isPending}
+          onOpenAddModal={request.needsAddModal ? onOpenAddModal : undefined}
+        />
+      )}
     </Dock>
   )
 }
@@ -164,21 +345,46 @@ export function SeasonRequestBar({
 function SeasonSubmit({
   choice,
   className,
+  isDisabled = false,
+  isOperator,
   isPending,
-}: Readonly<{ choice: SeasonChoice; className?: string; isPending: boolean }>) {
+  onOpenAddModal,
+}: Readonly<{
+  choice: SeasonChoice
+  className?: string
+  isDisabled?: boolean
+  isOperator: boolean
+  isPending: boolean
+  onOpenAddModal?: ((parts: readonly RequestablePart[]) => void) | undefined
+}>) {
   const t = useTranslate()
   const [only, ...others] = choice.due
+  const label =
+    only !== undefined && others.length === 0
+      ? t(isOperator ? 'requests.operator.addPart' : 'requests.inspect.requestPart', {
+          part: only.label,
+        })
+      : t(
+          isOperator
+            ? 'requests.operator.addSeasons.count'
+            : 'requests.title.request.seasons.count',
+          { count: choice.due.length },
+        )
   return (
     <Button
       className={className}
-      isDisabled={choice.isOverLimit}
+      isDisabled={choice.isOverLimit || isDisabled}
       isPending={isPending}
-      onPress={choice.submit}
+      onPress={() => {
+        if (onOpenAddModal !== undefined) {
+          onOpenAddModal(choice.due)
+        } else {
+          choice.submit()
+        }
+      }}
       variant="primary"
     >
-      {only !== undefined && others.length === 0
-        ? t('requests.inspect.requestPart', { part: only.label })
-        : t('requests.title.request.seasons.count', { count: choice.due.length })}
+      {label}
     </Button>
   )
 }

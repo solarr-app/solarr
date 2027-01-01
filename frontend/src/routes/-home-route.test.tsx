@@ -402,7 +402,7 @@ test('the library route states unfinished setup above the library', async () => 
     validateSearch: LibraryRoute.options.validateSearch,
   })
   const others = [
-    '/add',
+    '/discover',
     '/settings/media-management',
     '/settings/indexers',
     '/settings/download-clients',

@@ -1056,6 +1056,18 @@ test('title page renders cast, collection with current mark, related switch, det
     'fetch',
     vi.fn(async (request: Request) => {
       const url = new URL(request.url)
+      if (url.pathname === '/api/v1/library/resolve') {
+        return Response.json({
+          addable: true,
+          native: {
+            namespace: url.searchParams.get('namespace'),
+            value: url.searchParams.get('value'),
+          },
+          refused_parts: [],
+          target: null,
+          unavailable_reason: null,
+        })
+      }
       if (url.pathname.endsWith('/remaining')) {
         return Response.json([{ kind: 'movie', left: 4, set_up: true, weekly_limit: 5 }])
       }
@@ -1250,6 +1262,22 @@ test('an audiobook title stage renders a square cover without calling media-kind
 test('Viewer sees holdings and episodes but zero Request or Remove buttons on movie and TV seasons', async () => {
   stubHost(
     (url) => {
+      if (url.pathname === '/api/v1/library/resolve') {
+        const kind = url.searchParams.get('kind')
+        return Response.json({
+          addable: true,
+          native: {
+            namespace: url.searchParams.get('namespace'),
+            value: url.searchParams.get('value'),
+          },
+          refused_parts: [],
+          target: kind === 'movie' ? 'movie/arrival' : 'tv/severance',
+          unavailable_reason: null,
+        })
+      }
+      if (url.pathname === '/api/v1/library/resolve/batch') {
+        return Response.json({ matches: [] })
+      }
       if (url.pathname === '/api/v1/requests/remaining') {
         return Response.json([
           { can_request: false, kind: 'movie', left: null, set_up: true, weekly_limit: null },
@@ -1438,4 +1466,657 @@ test('Requester whose kind allowance was revoked still sees Remove on historical
   ).toBeVisible()
   expect(screen.queryByRole('button', { name: /^(Request|Choose|Select all)\b/i })).toBeNull()
   expect(screen.queryByRole('checkbox')).toBeNull()
+})
+
+const operatorMediaKinds = [
+  {
+    acquisition_enabled: true,
+    cover_aspect: 'poster',
+    default_library_views: { list_facts: [], poster_facts: [], table_columns: [] },
+    enabled: true,
+    id: 'movie',
+    optional: false,
+    presentation_kind: 'movie',
+    quality_domain: 'video',
+  },
+  {
+    acquisition_enabled: true,
+    cover_aspect: 'poster',
+    default_library_views: { list_facts: [], poster_facts: [], table_columns: [] },
+    enabled: true,
+    id: 'tv',
+    optional: false,
+    presentation_kind: 'series',
+    quality_domain: 'video',
+  },
+]
+
+const operatorFolders = [
+  { name: 'Movies', path: '/media/movies' },
+  { name: 'Archive', path: '/media/archive' },
+  { name: 'Shows', path: '/media/shows' },
+]
+
+const operatorProfiles = [
+  {
+    cutoff: 'bluray-1080p',
+    cutoff_format_score: 0,
+    domain: 'video',
+    format_scores: {},
+    groups: [['bluray-1080p']],
+    key: 'hd-1080p',
+    language: 'english',
+    min_format_score: 0,
+    min_upgrade_format_score: 1,
+    name: 'HD-1080p',
+    upgrade_allowed: false,
+  },
+  {
+    cutoff: 'bluray-2160p',
+    cutoff_format_score: 0,
+    domain: 'video',
+    format_scores: {},
+    groups: [['bluray-2160p']],
+    key: 'uhd-4k',
+    language: 'english',
+    min_format_score: 0,
+    min_upgrade_format_score: 1,
+    name: 'Ultra-HD',
+    upgrade_allowed: false,
+  },
+]
+
+const operatorDefaults = [
+  {
+    kind: 'movie',
+    new_requester: { allowed: true, weekly_limit: 5 },
+    profile_key: 'uhd-4k',
+    root_folder_key: '/media/movies',
+    set_up: true,
+    variants: [],
+  },
+  {
+    kind: 'series',
+    new_requester: { allowed: true, weekly_limit: 5 },
+    profile_key: 'hd-1080p',
+    root_folder_key: '/media/shows',
+    set_up: true,
+    variants: [],
+  },
+]
+
+function stubOperatorHost(
+  title: Readonly<Record<string, unknown>>,
+  {
+    canRequest = true,
+    setUp = true,
+    resolve = () =>
+      Response.json({
+        addable: true,
+        native: { namespace: title['namespace'], value: title['value'] },
+        refused_parts: [],
+        target: null,
+        unavailable_reason: null,
+      }),
+    batchMatches = [],
+  }: {
+    canRequest?: boolean
+    setUp?: boolean
+    resolve?: () => Response | Promise<Response>
+    batchMatches?: readonly unknown[]
+  } = {},
+) {
+  return stubHost((url, init) => {
+    if (url.pathname === '/api/v1/requests/remaining') {
+      return Response.json([
+        {
+          can_request: canRequest,
+          kind: title['kind'],
+          left: null,
+          set_up: setUp,
+          weekly_limit: null,
+        },
+      ])
+    }
+    if (url.pathname === '/api/v1/library/resolve') return resolve()
+    if (url.pathname === '/api/v1/library/resolve/batch') {
+      return Response.json({ matches: batchMatches })
+    }
+    if (url.pathname === '/api/v1/requests/defaults') return Response.json(operatorDefaults)
+    if (url.pathname === '/api/v1/root-folders') return Response.json(operatorFolders)
+    if (url.pathname === '/api/v1/quality-profiles') return Response.json(operatorProfiles)
+    if (url.pathname === '/api/v1/media-kinds') return Response.json(operatorMediaKinds)
+    if (url.pathname === '/api/v1/requests' && init?.method === 'POST') {
+      return Response.json([
+        {
+          expected: null,
+          files: 0,
+          id: 55,
+          items: 1,
+          kind: title['kind'],
+          namespace: title['namespace'],
+          part: null,
+          part_label: null,
+          requested_at: '2026-12-29T10:00:00Z',
+          so_far: false,
+          status: 'searching',
+          title: title['title'],
+          value: title['value'],
+          year: title['year'],
+        },
+      ])
+    }
+    if (url.pathname.startsWith('/api/v1/requests/titles/')) return Response.json(title)
+    return Response.json([], { status: 404 })
+  })
+}
+
+test('Admin and Editor open AddRequestModal on unheld movie with defaults set and submit overrides', async () => {
+  for (const role of ['admin', 'editor'] as const) {
+    const user = userEvent.setup()
+    const host = stubOperatorHost(movieTitle())
+    const view = renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="329865" />, {
+      session: sessionFor(role),
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Add movie' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add Arrival (2016)' })
+    expect(
+      await within(dialog).findByRole('button', { name: /Quality profile/i }),
+    ).toHaveTextContent('Ultra-HD')
+    await user.click(within(dialog).getByRole('button', { name: /Root folder/i }))
+    await user.click(screen.getByRole('option', { name: 'Archive — /media/archive' }))
+    await user.click(within(dialog).getByRole('button', { name: /Minimum availability/i }))
+    await user.click(screen.getByRole('option', { name: 'Announced' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Add movie' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(
+      host.calls.find((call) => call.method === 'POST' && call.path === '/api/v1/requests')?.body,
+    ).toEqual({
+      kind: 'movie',
+      minimum_availability: 'announced',
+      namespace: 'tmdb',
+      parts: [],
+      root_folder: '/media/archive',
+      value: '329865',
+    })
+    view.unmount()
+  }
+})
+
+test('Admin and Editor open AddRequestModal on unheld series with selected seasons', async () => {
+  const user = userEvent.setup()
+  const host = stubOperatorHost(
+    seriesTitle({
+      parts: [
+        { holding: null, key: 'season:1', kind: 'season', label: 'Season 1', number: 1 },
+        { holding: null, key: 'season:2', kind: 'season', label: 'Season 2', number: 2 },
+      ],
+    }),
+  )
+  renderApp(<RequestTitlePage kind="series" namespace="tvdb" value="371980" />, {
+    session: sessionFor('editor'),
+  })
+
+  await user.click(await screen.findByRole('checkbox', { name: 'Include Season 1 in request' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Include Season 2 in request' }))
+  await user.click(screen.getByRole('button', { name: 'Add 2 seasons' }))
+
+  const dialog = await screen.findByRole('dialog', { name: 'Add Severance (2022)' })
+  expect(await within(dialog).findByText('Season 1')).toBeInTheDocument()
+  expect(within(dialog).getByText('Season 2')).toBeInTheDocument()
+  await user.click(within(dialog).getByRole('button', { name: /Numbering/i }))
+  await user.click(screen.getByRole('option', { name: 'Daily' }))
+  await user.click(within(dialog).getByRole('button', { name: 'Add 2 seasons' }))
+
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(
+    host.calls.find((call) => call.method === 'POST' && call.path === '/api/v1/requests')?.body,
+  ).toEqual({
+    kind: 'series',
+    namespace: 'tvdb',
+    numbering: 'daily',
+    parts: ['season:1', 'season:2'],
+    value: '371980',
+  })
+})
+
+test('Admin and Editor see default add destinations prompt when defaults are unset on unheld title', async () => {
+  stubOperatorHost(
+    seriesTitle({
+      parts: [
+        { holding: null, key: 'season:1', kind: 'season', label: 'Season 1', number: 1 },
+        { holding: null, key: 'season:2', kind: 'season', label: 'Season 2', number: 2 },
+      ],
+    }),
+    { setUp: false },
+  )
+  const adminView = renderApp(<RequestTitlePage kind="series" namespace="tvdb" value="371980" />, {
+    session: sessionFor('admin'),
+  })
+  expect(await screen.findByText('Default add destinations are not set.')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Set default add destinations' })).toHaveAttribute(
+    'href',
+    '/settings/general#requests',
+  )
+  expect(screen.queryByRole('button', { name: /^Add\b/i })).toBeNull()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect(screen.queryByTestId('season-request-bar')).toBeNull()
+  adminView.unmount()
+
+  renderApp(<RequestTitlePage kind="series" namespace="tvdb" value="371980" />, {
+    session: sessionFor('editor'),
+  })
+  expect(await screen.findByText('Default add destinations are not set.')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Set default add destinations' })).toBeNull()
+  expect(screen.getByText('Ask an admin to set them in Settings.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Add\b/i })).toBeNull()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+})
+
+test('State 1 blocks Add on 503 with retry and on every non-addable reason', async () => {
+  const user = userEvent.setup()
+  let fail = true
+  stubOperatorHost(movieTitle(), {
+    resolve: () =>
+      fail
+        ? Response.json({ detail: { code: 'source_unavailable' } }, { status: 503 })
+        : Response.json({
+            addable: true,
+            native: { namespace: 'tmdb', value: '329865' },
+            refused_parts: [],
+            target: null,
+            unavailable_reason: null,
+          }),
+  })
+  const retryView = renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="329865" />, {
+    session: sessionFor('admin'),
+  })
+  expect(
+    await screen.findByText('The metadata source is unavailable right now. Try again later.'),
+  ).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Add movie' })).toBeNull()
+  fail = false
+  await user.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByRole('button', { name: 'Add movie' })).toBeInTheDocument()
+  retryView.unmount()
+
+  const reasons = [
+    ['removing', 'Being removed from your library.'],
+    ['ambiguous', 'Matches more than one library entry.'],
+    ['unbridged', 'Cannot be added from this source.'],
+    ['kind_off', 'This media type is switched off.'],
+    ['refused', 'Cannot be added right now.'],
+  ] as const
+  for (const [reason, message] of reasons) {
+    stubOperatorHost(movieTitle(), {
+      resolve: () =>
+        Response.json({
+          addable: false,
+          native: { namespace: 'tmdb', value: '329865' },
+          refused_parts: [],
+          target: reason === 'removing' || reason === 'refused' ? 'movie/arrival' : null,
+          unavailable_reason: reason,
+        }),
+    })
+    const view = renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="329865" />, {
+      session: sessionFor('admin'),
+    })
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add movie' })).toBeNull()
+    view.unmount()
+  }
+})
+
+test('State 1 overrides SeasonRequestBar when resolve refetch fails after selecting a season', async () => {
+  setMedia({ [narrowDataQuery]: true })
+  const user = userEvent.setup()
+  let failResolve = false
+  stubOperatorHost(
+    seriesTitle({
+      parts: [
+        { holding: null, key: 'season:1', kind: 'season', label: 'Season 1', number: 1 },
+        { holding: null, key: 'season:2', kind: 'season', label: 'Season 2', number: 2 },
+      ],
+    }),
+    {
+      resolve: () =>
+        failResolve
+          ? Response.json({ detail: { code: 'source_unavailable' } }, { status: 503 })
+          : Response.json({
+              addable: true,
+              native: { namespace: 'tvdb', value: '371980' },
+              refused_parts: [],
+              target: null,
+              unavailable_reason: null,
+            }),
+    },
+  )
+  const { createQueryClient } = await import('../../api/query-client')
+  const queryClient = createQueryClient()
+  renderApp(<RequestTitlePage kind="series" namespace="tvdb" value="371980" />, {
+    queryClient,
+    session: sessionFor('admin'),
+  })
+
+  await user.click(await screen.findByRole('checkbox', { name: 'Include Season 1 in request' }))
+  expect(await screen.findByTestId('season-request-bar')).toBeInTheDocument()
+
+  failResolve = true
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: ['library-resolve'] })
+  })
+
+  expect(
+    await screen.findByText('The metadata source is unavailable right now. Try again later.'),
+  ).toBeInTheDocument()
+  expect(screen.queryByTestId('season-request-bar')).toBeNull()
+  expect(screen.queryByRole('button', { name: /Add Season 1/i })).toBeNull()
+})
+
+test('held 0-file movie submits one-click Add without modal even when defaults are unset and reconciles TitleStage badge', async () => {
+  const user = userEvent.setup()
+  const host = stubOperatorHost(movieTitle({ holding: null }), {
+    batchMatches: [
+      {
+        files: 0,
+        items: 1,
+        kind: 'movie',
+        namespace: 'tmdb',
+        so_far: false,
+        status: 'monitored',
+        target: 'movie/arrival',
+        value: '329865',
+      },
+    ],
+    resolve: () =>
+      Response.json({
+        addable: true,
+        native: { namespace: 'tmdb', value: '329865' },
+        refused_parts: [],
+        target: 'movie/arrival',
+        unavailable_reason: null,
+      }),
+    setUp: false,
+  })
+  renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="329865" />, {
+    session: sessionFor('admin'),
+  })
+
+  expect(await screen.findByRole('link', { name: 'Open in Library' })).toHaveAttribute(
+    'href',
+    '/library/movie/arrival?tagIds=%5B%5D',
+  )
+  expect(await screen.findByText('Monitored')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Add movie' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await waitFor(() =>
+    expect(
+      host.calls.find((call) => call.method === 'POST' && call.path === '/api/v1/requests')?.body,
+    ).toEqual({
+      kind: 'movie',
+      namespace: 'tmdb',
+      parts: [],
+      value: '329865',
+    }),
+  )
+  expect(host.calls.some((call) => call.path === '/api/v1/requests/defaults')).toBe(false)
+})
+
+test('held series disables refused seasons, suppresses duplicate Add on requested parts, and adds open season directly', async () => {
+  const user = userEvent.setup()
+  const host = stubOperatorHost(
+    seriesTitle({
+      parts: [
+        { holding: null, key: 'season:1', kind: 'season', label: 'Season 1', number: 1 },
+        { holding: null, key: 'season:2', kind: 'season', label: 'Season 2', number: 2 },
+        { holding: null, key: 'season:3', kind: 'season', label: 'Season 3', number: 3 },
+      ],
+      requests: [
+        {
+          expected: null,
+          files: 0,
+          id: 91,
+          items: 9,
+          kind: 'series',
+          namespace: 'tvdb',
+          part: 'season:1',
+          part_label: 'Season 1',
+          requested_at: '2026-12-20T10:00:00Z',
+          so_far: false,
+          status: 'searching',
+          title: 'Severance',
+          value: '371980',
+          year: 2022,
+        },
+      ],
+    }),
+    {
+      batchMatches: [
+        {
+          files: 0,
+          items: 27,
+          kind: 'series',
+          namespace: 'tvdb',
+          so_far: false,
+          status: 'searching',
+          target: 'tv/severance',
+          value: '371980',
+        },
+      ],
+      resolve: () =>
+        Response.json({
+          addable: true,
+          native: { namespace: 'tvdb', value: '371980' },
+          refused_parts: ['season:2'],
+          target: 'tv/severance',
+          unavailable_reason: null,
+        }),
+      setUp: false,
+    },
+  )
+  renderApp(<RequestTitlePage kind="series" namespace="tvdb" value="371980" />, {
+    session: sessionFor('editor'),
+  })
+
+  expect(await screen.findByRole('link', { name: 'Open in Library' })).toHaveAttribute(
+    'href',
+    '/library/tv/severance?tagIds=%5B%5D',
+  )
+  expect(screen.queryByRole('checkbox', { name: 'Include Season 1 in request' })).toBeNull()
+  expect(screen.queryByRole('checkbox', { name: 'Include Season 2 in request' })).toBeNull()
+  expect(screen.getByText('Cannot be added')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Add Season 3' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  await waitFor(() =>
+    expect(
+      host.calls.find((call) => call.method === 'POST' && call.path === '/api/v1/requests')?.body,
+    ).toEqual({
+      kind: 'series',
+      namespace: 'tvdb',
+      parts: ['season:3'],
+      value: '371980',
+    }),
+  )
+})
+
+test('complete held movie shows Open in Library beside Available instead of refused message', async () => {
+  stubOperatorHost(
+    movieTitle({ holding: { files: 1, items: 1, so_far: false, status: 'available' } }),
+    {
+      batchMatches: [
+        {
+          files: 1,
+          items: 1,
+          kind: 'movie',
+          namespace: 'tmdb',
+          so_far: false,
+          status: 'available',
+          target: 'movie/arrival',
+          value: '329865',
+        },
+      ],
+      resolve: () =>
+        Response.json({
+          addable: false,
+          native: { namespace: 'tmdb', value: '329865' },
+          refused_parts: [],
+          target: 'movie/arrival',
+          unavailable_reason: 'refused',
+        }),
+    },
+  )
+  renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="329865" />, {
+    session: sessionFor('admin'),
+  })
+
+  expect(await screen.findByRole('link', { name: 'Open in Library' })).toHaveAttribute(
+    'href',
+    '/library/movie/arrival?tagIds=%5B%5D',
+  )
+  expect(screen.getAllByText('Available')).toHaveLength(1)
+  expect(screen.queryByText('Cannot be added right now.')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Add movie' })).toBeNull()
+})
+
+test('Viewer sees Open in Library and live status badge with zero Add, Remove, or defaults calls', async () => {
+  const host = stubOperatorHost(movieTitle({ holding: null }), {
+    batchMatches: [
+      {
+        files: 0,
+        items: 1,
+        kind: 'movie',
+        namespace: 'tmdb',
+        so_far: false,
+        status: 'monitored',
+        target: 'movie/arrival',
+        value: '329865',
+      },
+    ],
+    canRequest: false,
+    resolve: () =>
+      Response.json({
+        addable: true,
+        native: { namespace: 'tmdb', value: '329865' },
+        refused_parts: [],
+        target: 'movie/arrival',
+        unavailable_reason: null,
+      }),
+  })
+  renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="329865" />, {
+    session: sessionFor('viewer'),
+  })
+
+  expect(await screen.findByRole('link', { name: 'Open in Library' })).toHaveAttribute(
+    'href',
+    '/library/movie/arrival?tagIds=%5B%5D',
+  )
+  expect(await screen.findByText('Monitored')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^(Add|Request|Remove)\b/i })).toBeNull()
+  expect(host.calls.some((call) => call.path === '/api/v1/requests/defaults')).toBe(false)
+})
+
+test('Requester never calls library resolve or requests defaults on RequestTitlePage', async () => {
+  const host = stubOperatorHost(movieTitle())
+  renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="329865" />, {
+    session: sessionFor('requester'),
+  })
+  expect(await screen.findByRole('button', { name: 'Request movie' })).toBeInTheDocument()
+  expect(host.calls.some((call) => call.path.startsWith('/api/v1/library/resolve'))).toBe(false)
+  expect(host.calls.some((call) => call.path === '/api/v1/requests/defaults')).toBe(false)
+})
+
+test('resolving a bridged native identifier invalidates libraryResolveBatchKey once', async () => {
+  const { createQueryClient } = await import('../../api/query-client')
+  const queryClient = createQueryClient()
+  const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
+  stubOperatorHost(movieTitle({ kind: 'series', namespace: 'tmdb', value: '95396' }), {
+    resolve: () =>
+      Response.json({
+        addable: true,
+        native: { namespace: 'tvdb', value: '371980' },
+        refused_parts: [],
+        target: null,
+        unavailable_reason: null,
+      }),
+  })
+  renderApp(<RequestTitlePage kind="series" namespace="tmdb" value="95396" />, {
+    queryClient,
+    session: sessionFor('admin'),
+  })
+
+  expect(await screen.findByRole('button', { name: 'Add' })).toBeInTheDocument()
+  await waitFor(() =>
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['library-resolve', 'batch'] }),
+  )
+  const batchInvalidations = invalidateSpy.mock.calls.filter(
+    ([arg]) => JSON.stringify(arg?.queryKey) === JSON.stringify(['library-resolve', 'batch']),
+  )
+  expect(batchInvalidations).toHaveLength(1)
+})
+
+test('background resolve refetch keeps checkboxes, SeasonRequestBar, and Add button enabled and usable', async () => {
+  setMedia({ [narrowDataQuery]: true })
+  const user = userEvent.setup()
+  let finishRefetch: (() => void) | null = null
+  let resolveCount = 0
+  stubOperatorHost(
+    seriesTitle({
+      parts: [
+        { holding: null, key: 'season:1', kind: 'season', label: 'Season 1', number: 1 },
+        { holding: null, key: 'season:2', kind: 'season', label: 'Season 2', number: 2 },
+      ],
+    }),
+    {
+      resolve: () => {
+        resolveCount += 1
+        const payload = () =>
+          Response.json({
+            addable: true,
+            native: { namespace: 'tvdb', value: '371980' },
+            refused_parts: [],
+            target: null,
+            unavailable_reason: null,
+          })
+        if (resolveCount === 1) return payload()
+        return new Promise<Response>((resolve) => {
+          finishRefetch = () => resolve(payload())
+        })
+      },
+    },
+  )
+  const { createQueryClient } = await import('../../api/query-client')
+  const queryClient = createQueryClient()
+  renderApp(<RequestTitlePage kind="series" namespace="tvdb" value="371980" />, {
+    queryClient,
+    session: sessionFor('admin'),
+  })
+
+  const season1 = await screen.findByRole('checkbox', { name: 'Include Season 1 in request' })
+  await user.click(season1)
+  const bar = await screen.findByTestId('season-request-bar')
+  expect(within(bar).getByRole('button', { name: 'Add Season 1' })).toBeEnabled()
+  expect(document.activeElement).toBe(season1)
+
+  act(() => {
+    void queryClient.invalidateQueries({ queryKey: ['library-resolve'] })
+  })
+
+  await waitFor(() => expect(finishRefetch).not.toBeNull())
+  // Controls stay mounted, enabled, and interactive during background refetch.
+  expect(screen.getByRole('checkbox', { name: 'Include Season 1 in request' })).toBe(season1)
+  expect(season1).toBeEnabled()
+  expect(screen.getByTestId('season-request-bar')).toBe(bar)
+  expect(within(bar).getByRole('button', { name: 'Add Season 1' })).toBeEnabled()
+  expect(screen.queryByText(/Loading library status/i)).toBeNull()
+
+  const season2 = screen.getByRole('checkbox', { name: 'Include Season 2 in request' })
+  await user.click(season2)
+  expect(within(bar).getByRole('button', { name: 'Add 2 seasons' })).toBeEnabled()
+
+  await act(async () => {
+    finishRefetch?.()
+  })
+  expect(within(bar).getByRole('button', { name: 'Add 2 seasons' })).toBeEnabled()
 })

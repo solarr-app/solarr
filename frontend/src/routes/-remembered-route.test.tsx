@@ -121,7 +121,7 @@ function renderLibrary(entry: string) {
     path: '/',
     validateSearch: LibraryRoute.options.validateSearch,
   })
-  const others = ['/add', '/settings/media-management'].map((path) =>
+  const others = ['/discover', '/settings/media-management'].map((path) =>
     createRoute({ component: () => null, getParentRoute: () => root, path }),
   )
   const router = createRouter({

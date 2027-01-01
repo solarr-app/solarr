@@ -3,7 +3,6 @@ import type { MessageKey } from '../i18n/catalog'
 
 /** Routes that exist today. Anything else is not linkable yet, by type. */
 export type SectionRoute =
-  | '/add'
   | '/blocklist'
   | '/calendar'
   | '/cleanup'
@@ -52,7 +51,6 @@ export function navigationSections(options: NavigationOptions = {}): readonly Na
   const sections: NavigationSection[] = [
     { id: 'library', labelKey: 'nav.library', to: '/library' },
     { id: 'wanted', labelKey: 'nav.wanted', to: '/wanted' },
-    { id: 'add', labelKey: 'nav.add', permission: 'library.manage', to: '/add' },
     { id: 'import', labelKey: 'nav.import', permission: 'library.manage', to: '/import' },
     { id: 'calendar', labelKey: 'nav.calendar', to: '/calendar' },
     {

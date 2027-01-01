@@ -921,12 +921,24 @@ test('metadata matches appear inline for editors and open the Add modal over the
   const addGroup = await screen.findByRole('group', { name: 'Add to library' })
   expect(within(addGroup).getByRole('option', { name: /Dune \(2021\)/ })).toBeInTheDocument()
   expect(within(addGroup).queryByRole('option', { name: /Owned Film/ })).toBeNull()
-  expect(
-    within(addGroup).getByRole('option', { name: 'See all results on Add for “du”' }),
-  ).toBeInTheDocument()
+  const seeAll = within(addGroup).getByRole('option', {
+    name: 'See all results in Discover for “du”',
+  })
+  expect(seeAll).toBeInTheDocument()
   await expectNoAccessibilityViolations(container)
 
-  await user.click(within(addGroup).getByRole('option', { name: /Dune \(2021\)/ }))
+  await user.click(seeAll)
+  expect(navigate).toHaveBeenCalledWith({
+    search: { kind: undefined, query: 'du' },
+    to: '/discover',
+  })
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Search' })).toBeNull())
+
+  navigate.mockClear()
+  await user.click(await screen.findByRole('button', { name: /^Search/ }))
+  await user.type(screen.getByRole('combobox', { name: 'Search' }), 'du')
+  const reopenedAddGroup = await screen.findByRole('group', { name: 'Add to library' })
+  await user.click(within(reopenedAddGroup).getByRole('option', { name: /Dune \(2021\)/ }))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Search' })).toBeNull())
   const addDialog = await screen.findByRole('dialog', { name: 'Add Dune (2021)' })
   expect(within(addDialog).getByText('Paul Atreides arrives on Arrakis.')).toBeInTheDocument()
@@ -1263,31 +1275,47 @@ test('a section the role cannot use is not offered, and the header says who is s
   expect(screen.getByRole('button', { name: 'Account: vera, Viewer' })).toBeInTheDocument()
 })
 
-test('an editor is offered adding and importing but not settings', () => {
+test('an editor is offered importing but not add or settings', () => {
   const editor = sessionFor('editor')
   const ids = permittedSections(fullModel, editor.permissions).map((section) => section.id)
-  expect(ids).toContain('add')
+  expect(ids).not.toContain('add')
   expect(ids).toContain('import')
   expect(ids).not.toContain('settings')
   expect(permittedSections(fullModel, sessionFor('admin').permissions)).toEqual(fullModel)
 })
 
-test('Requests is removed from operator navigation while Add remains during Slice 2', () => {
-  const adminIds = permittedSections(navigationSections(), sessionFor('admin').permissions).map(
+test('sidebar navigation omits Requests and Add and keeps the Discover footer switch', async () => {
+  const sections = navigationSections()
+  const adminIds = permittedSections(sections, sessionFor('admin').permissions).map(
     (section) => section.id,
   )
   expect(adminIds).not.toContain('requests')
-  expect(adminIds).toContain('add')
+  expect(adminIds).not.toContain('add')
   expect(
-    permittedSections(navigationSections(), sessionFor('editor').permissions).map(
-      (section) => section.id,
-    ),
-  ).toContain('add')
+    permittedSections(sections, sessionFor('editor').permissions).map((section) => section.id),
+  ).not.toContain('add')
   expect(
-    permittedSections(navigationSections(), sessionFor('viewer').permissions).map(
-      (section) => section.id,
-    ),
+    permittedSections(sections, sessionFor('viewer').permissions).map((section) => section.id),
   ).not.toContain('requests')
+
+  setMedia({ [wideLayoutQuery]: true })
+  renderApp(
+    <AppShell
+      account={sessionFor('admin').user}
+      sections={permittedSections(sections, sessionFor('admin').permissions)}
+      title="Library"
+    >
+      <p>page content</p>
+    </AppShell>,
+    { initialPath: '/library', session: sessionFor('admin') },
+  )
+  const sidebar = await screen.findByRole('complementary', { name: 'Sections' })
+  const nav = within(sidebar).getByRole('navigation', { name: 'Sections' })
+  expect(within(nav).queryByRole('link', { name: 'Add' })).not.toBeInTheDocument()
+  expect(within(sidebar).getByRole('link', { name: 'Discover' })).toHaveAttribute(
+    'href',
+    '/discover',
+  )
 })
 
 function TabTitle() {

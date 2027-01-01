@@ -1,8 +1,10 @@
 # Solarr — Product direction
 
-Solarr manages movies and TV in one application: one library, acquisition loop,
-queue, calendar and activity history, with native UI/API/CLI clients and
-qualified Sonarr/Radarr compatibility surfaces.
+Solarr is unified household media management across movies, TV, and optional
+media shelves (such as audiobooks), built around one host with two intentional
+surfaces — a daily-driver Frontend (`/discover`, `/requests`) and a back-office
+Manage console (`/library`, queue, calendar, activity history, and settings) —
+plus native API/CLI clients and qualified Sonarr/Radarr compatibility surfaces.
 
 ## Focus
 

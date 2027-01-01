@@ -98,6 +98,7 @@ providers know rather than a record you write yourself:
 
 ```bash
 uv run solarr metadata search "blade runner"       # prints kind, namespace and id
+uv run solarr library resolve --media-kind movie --namespace tmdb --value 78 -o json
 uv run solarr library add --media-kind movie --namespace tmdb --id 78 \
   --root-folder /media/movies --profile hd          # prints its target; repeating is safe
 uv run solarr library list --missing-only --sort title

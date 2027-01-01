@@ -1,23 +1,25 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { metadataSearchQuery } from '../api/queries'
 import { optionalText } from '../routing/search'
 import type { AddSearch } from '../routing/state'
 
+/** Legacy `/add` route; redirects operators and viewers to `/discover`. */
 export const Route = createFileRoute('/add')({
   validateSearch: (search: Record<string, unknown>): AddSearch => ({
     kind: optionalText(search.kind),
     query: optionalText(search.query),
   }),
-  loaderDeps: ({ search }) => search,
-  // Only a real question is prefetched. An empty term is not a search, and
-  // asking the host to search for nothing would be a 422 nobody requested.
-  loader: ({ context, deps }) => {
-    if (deps.query !== undefined) {
-      void context.queryClient.prefetchQuery(
-        metadataSearchQuery({ kind: deps.kind, query: deps.query }),
-      )
-    }
+  beforeLoad: ({ search }) => {
+    throw redirect({
+      replace: true,
+      search: {
+        ...(search.kind === undefined ? {} : { kind: search.kind }),
+        ...(search.query === undefined ? {} : { query: search.query }),
+      },
+      to: '/discover',
+    })
   },
-  staticData: { titleKey: 'page.add.title' },
+  // No `requester: true`: `closeToRequesters` runs before `beforeLoad`, so
+  // Requesters continue receiving 404 while Admin/Editor/Viewer redirect.
+  staticData: { permission: 'discover.browse' },
 })

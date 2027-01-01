@@ -3439,6 +3439,115 @@ export type LibraryRemovalTitleResponse = {
 };
 
 /**
+ * LibraryResolveBatchBody
+ *
+ * Bounded local-only batch lookup of external identifiers.
+ */
+export type LibraryResolveBatchBody = {
+    /**
+     * Items
+     */
+    items: Array<LibraryResolveBatchItem>;
+};
+
+/**
+ * LibraryResolveBatchItem
+ *
+ * One external identifier to match locally against the library.
+ */
+export type LibraryResolveBatchItem = {
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Namespace
+     */
+    namespace: string;
+    /**
+     * Value
+     */
+    value: string;
+};
+
+/**
+ * LibraryResolveBatchMatchResponse
+ *
+ * One unambiguous local library match and its operator status.
+ */
+export type LibraryResolveBatchMatchResponse = {
+    /**
+     * Files
+     */
+    files: number;
+    /**
+     * Items
+     */
+    items: number;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Namespace
+     */
+    namespace: string;
+    /**
+     * So Far
+     */
+    so_far: boolean;
+    /**
+     * Status
+     */
+    status: 'removing' | 'downloading' | 'searching' | 'partly_available' | 'available' | 'monitored' | 'unmonitored';
+    /**
+     * Target
+     */
+    target: string;
+    /**
+     * Value
+     */
+    value: string;
+};
+
+/**
+ * LibraryResolveBatchResponse
+ *
+ * Matches found locally with zero outbound provider calls.
+ */
+export type LibraryResolveBatchResponse = {
+    /**
+     * Matches
+     */
+    matches: Array<LibraryResolveBatchMatchResponse>;
+};
+
+/**
+ * LibraryResolveResponse
+ *
+ * Operator identity resolution for one external identifier.
+ */
+export type LibraryResolveResponse = {
+    /**
+     * Addable
+     */
+    addable: boolean;
+    native: MetadataIdentifierResponse | null;
+    /**
+     * Refused Parts
+     */
+    refused_parts: Array<string>;
+    /**
+     * Target
+     */
+    target: string | null;
+    /**
+     * Unavailable Reason
+     */
+    unavailable_reason: 'unbridged' | 'ambiguous' | 'removing' | 'kind_off' | 'refused' | null;
+};
+
+/**
  * LibraryRowResponse
  *
  * One combined-library row: identity, kind, monitoring and its counts.
@@ -8239,6 +8348,9 @@ export type TitleRemovedResponse = {
  * TitleRequestBody
  *
  * One title to ask for, by a source's id; ``parts`` for a divided one.
+ *
+ * Placement and add-time override fields are accepted from operators only
+ * and refused with 403 for requesters.
  */
 export type TitleRequestBody = {
     /**
@@ -8246,13 +8358,29 @@ export type TitleRequestBody = {
      */
     kind: string;
     /**
+     * Minimum Availability
+     */
+    minimum_availability?: string | null;
+    /**
      * Namespace
      */
     namespace: string;
     /**
+     * Numbering
+     */
+    numbering?: string | null;
+    /**
      * Parts
      */
     parts?: Array<string>;
+    /**
+     * Profile
+     */
+    profile?: string | null;
+    /**
+     * Root Folder
+     */
+    root_folder?: string | null;
     /**
      * Value
      */
@@ -11915,6 +12043,101 @@ export type BulkRemoveLibraryTargetsResponses = {
 };
 
 export type BulkRemoveLibraryTargetsResponse = BulkRemoveLibraryTargetsResponses[keyof BulkRemoveLibraryTargetsResponses];
+
+export type ResolveLibraryTitleData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Kind
+         */
+        kind: string;
+        /**
+         * Namespace
+         */
+        namespace: string;
+        /**
+         * Value
+         */
+        value: string;
+    };
+    url: '/api/v1/library/resolve';
+};
+
+export type ResolveLibraryTitleErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * Nothing the request names is held.
+     */
+    404: Problem;
+    /**
+     * The request conflicts with what the host holds.
+     */
+    409: Problem;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+    /**
+     * Service Unavailable
+     */
+    503: Problem;
+};
+
+export type ResolveLibraryTitleError = ResolveLibraryTitleErrors[keyof ResolveLibraryTitleErrors];
+
+export type ResolveLibraryTitleResponses = {
+    /**
+     * Successful Response
+     */
+    200: LibraryResolveResponse;
+};
+
+export type ResolveLibraryTitleResponse = ResolveLibraryTitleResponses[keyof ResolveLibraryTitleResponses];
+
+export type ResolveLibraryBatchData = {
+    body: LibraryResolveBatchBody;
+    path?: never;
+    query?: never;
+    url: '/api/v1/library/resolve/batch';
+};
+
+export type ResolveLibraryBatchErrors = {
+    /**
+     * No credential, or a wrong one.
+     */
+    401: Problem;
+    /**
+     * The credential lacks a permission, or the change came from another page.
+     */
+    403: Problem;
+    /**
+     * The body is over the host's limit.
+     */
+    413: string;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError | Problem;
+};
+
+export type ResolveLibraryBatchError = ResolveLibraryBatchErrors[keyof ResolveLibraryBatchErrors];
+
+export type ResolveLibraryBatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: LibraryResolveBatchResponse;
+};
+
+export type ResolveLibraryBatchResponse = ResolveLibraryBatchResponses[keyof ResolveLibraryBatchResponses];
 
 export type RemoveLibraryTargetData = {
     body?: never;

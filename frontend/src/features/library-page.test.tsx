@@ -392,7 +392,7 @@ test('an empty library with nothing narrowing it invites the first add', async (
   expect(await screen.findByText('Nothing in the library yet')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Add a title' })).toHaveAttribute(
     'href',
-    expect.stringMatching(/^\/add(\?|$)/),
+    expect.stringMatching(/^\/discover(\?|$)/),
   )
   expect(screen.queryByText('No titles match this view.')).toBeNull()
   await expectNoAccessibilityViolations(container)
@@ -1885,6 +1885,10 @@ test('shows numberingSuggested chip only on series tab and shows kind-specific e
 
   await user.click(screen.getByRole('tab', { name: 'Audiobooks' }))
   expect(await screen.findByText('No audiobooks in your library yet')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Add a title' })).toHaveAttribute(
+    'href',
+    '/discover?kind=audiobook',
+  )
   expect(screen.queryByText('Nothing in the library yet')).toBeNull()
   expect(screen.queryByRole('button', { name: 'Numbering to review' })).toBeNull()
   unmount()

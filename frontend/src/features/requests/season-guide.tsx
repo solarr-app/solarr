@@ -97,6 +97,7 @@ function SeasonRow({
   const t = useTranslate()
   const heading = useRef<HTMLHeadingElement>(null)
   const requested = choice.requestedByPart.get(season.key)
+  const isRefused = choice.refusedParts.has(season.key)
   const isChosen = choice.chosen.includes(season)
   const canSelect = choice.canChoose && choice.open.includes(season)
 
@@ -120,10 +121,12 @@ function SeasonRow({
           <h3 className="text-body font-semibold text-fg outline-none" ref={heading} tabIndex={-1}>
             {season.label}
           </h3>
-          {requested === undefined ? (
-            <HoldingMark holding={season.holding} showEpisodeCount />
-          ) : (
+          {requested !== undefined ? (
             <RequestStatusLabel request={requested} />
+          ) : isRefused ? (
+            <span className="text-body-sm text-fg-muted">{t('requests.operator.partRefused')}</span>
+          ) : (
+            <HoldingMark holding={season.holding} showEpisodeCount />
           )}
         </div>
         <div className="flex items-center gap-1">

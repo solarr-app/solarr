@@ -5,15 +5,27 @@ import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import {
   useAddRootFolder,
+  useAddTarget,
   useRemoveProvider,
   useRemoveQualityProfile,
+  useRemoveRequest,
   useRemoveRootFolder,
+  useRequestTitle,
   useSaveProvider,
   useSaveQualityProfile,
+  useStartSearchOperations,
   useSwitchMediaKind,
   useSwitchRequests,
 } from './mutations'
-import { sessionKey } from './queries'
+import {
+  libraryResolveBatchKey,
+  libraryResolveBatchQuery,
+  libraryResolveKey,
+  libraryResolveQuery,
+  sessionKey,
+} from './queries'
+import { refreshAfterRemoval, useStartRemoval } from './removals'
+import { trackedRequestsQuery } from './request-jobs'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -208,4 +220,261 @@ test('useSwitchRequests turning requests off preserves operator request and defa
   expect(queryClient.getQueryData(['requests', 'defaults'])).toEqual([{ kind: 'movie' }])
   expect(queryClient.getQueryData(['requests', 'enabled'])).toBe(false)
   expect(invalidatedSession(invalidate)).toBe(true)
+})
+
+const invalidatedKey = (invalidate: ReturnType<typeof vi.spyOn>, expected: readonly unknown[]) =>
+  invalidate.mock.calls.some(([arg]: readonly unknown[]) => {
+    const queryKey = (arg as { queryKey?: readonly unknown[] } | undefined)?.queryKey
+    return JSON.stringify(queryKey) === JSON.stringify(expected)
+  })
+
+test('library resolve queries use canonical keys and disable empty batch lookups', () => {
+  expect(libraryResolveKey).toEqual(['library-resolve'])
+  expect(libraryResolveBatchKey).toEqual(['library-resolve', 'batch'])
+  expect(libraryResolveQuery('movie', 'tmdb', '78').queryKey).toEqual([
+    'library-resolve',
+    'single',
+    'movie',
+    'tmdb',
+    '78',
+  ])
+  const first = libraryResolveBatchQuery([
+    { kind: 'series', namespace: 'tvdb', value: '81189' },
+    { kind: 'movie', namespace: 'tmdb', value: '78' },
+  ])
+  const reordered = libraryResolveBatchQuery([
+    { kind: 'movie', namespace: 'tmdb', value: '78' },
+    { kind: 'series', namespace: 'tvdb', value: '81189' },
+    { kind: 'movie', namespace: 'tmdb', value: '78' },
+  ])
+  expect(first.queryKey).toEqual(reordered.queryKey)
+  expect(first.enabled).toBe(true)
+  expect(libraryResolveBatchQuery([]).enabled).toBe(false)
+  expect(trackedRequestsQuery().enabled).toBe(false)
+})
+
+test('intake, search, request, and removal mutations invalidate libraryResolveKey', async () => {
+  const sentBodies: { method: string; pathname: string; body: unknown }[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (request: Request) => {
+      const { pathname } = new URL(request.url)
+      const text =
+        request.method === 'GET' || request.method === 'DELETE' ? '' : await request.text()
+      sentBodies.push({
+        body: text.length === 0 ? null : JSON.parse(text),
+        method: request.method,
+        pathname,
+      })
+      if (pathname === '/api/v1/library' && request.method === 'POST') {
+        return Response.json({
+          created: true,
+          key: 'blade-runner',
+          kind: 'movie',
+          owner: 'movie',
+          target: 'movie/blade-runner',
+        })
+      }
+      if (pathname === '/api/v1/search-operations' && request.method === 'POST') {
+        return Response.json({
+          acquisition: null,
+          cancel_requested: false,
+          category: '',
+          created: '2027-01-01T00:00:00Z',
+          deadline: '2027-01-01T00:05:00Z',
+          ended: null,
+          id: 'op-1',
+          item_summary: '',
+          items: ['default'],
+          key: 'blade-runner',
+          late_acquisition: null,
+          message: '',
+          outcome: null,
+          owner: 'movie',
+          phase: 'queued',
+          reused: false,
+          started: null,
+          state: 'queued',
+          target: 'movie/blade-runner',
+          title: 'Blade Runner',
+        })
+      }
+      if (pathname === '/api/v1/requests' && request.method === 'POST') {
+        return Response.json([
+          {
+            cover_aspect: 'poster',
+            expected: null,
+            files: 0,
+            has_poster: true,
+            id: 42,
+            items: 1,
+            kind: 'movie',
+            namespace: 'tmdb',
+            overview: '',
+            part: null,
+            part_label: null,
+            progress: null,
+            requested_at: '2027-01-01T00:00:00Z',
+            so_far: false,
+            status: 'searching',
+            title: 'Blade Runner',
+            value: '78',
+            year: 1982,
+          },
+        ])
+      }
+      if (pathname === '/api/v1/requests/42' && request.method === 'DELETE') {
+        return new Response(null, { status: 204 })
+      }
+      if (pathname === '/api/v1/library-removals' && request.method === 'POST') {
+        return Response.json(
+          {
+            created: '2027-01-01T00:00:00Z',
+            failed: 0,
+            id: 'rem-1',
+            removed: 0,
+            state: 'running',
+            titles: [
+              {
+                error: null,
+                failed_files: [],
+                files_done: 0,
+                files_total: 0,
+                key: 'blade-runner',
+                owner: 'movie',
+                state: 'pending',
+                target: 'movie/blade-runner',
+                title: 'Blade Runner',
+              },
+            ],
+            total: 1,
+          },
+          { status: 202 },
+        )
+      }
+      return Response.json({ detail: 'unexpected' }, { status: 404 })
+    }),
+  )
+
+  const cases: readonly { name: string; run: (qc: QueryClient) => Promise<void> }[] = [
+    {
+      name: 'useAddTarget',
+      run: async (qc) => {
+        const { result } = renderHook(() => useAddTarget(), { wrapper: wrapper(qc) })
+        await act(() =>
+          result.current.mutateAsync({
+            candidate: {
+              abridged: null,
+              authors: [],
+              held: null,
+              id: '78',
+              kind: 'movie',
+              namespace: 'tmdb',
+              narrators: [],
+              originalTitle: 'Blade Runner',
+              overview: '',
+              poster: true,
+              title: 'Blade Runner',
+              year: 1982,
+            },
+            monitored: true,
+            profile: 'hd',
+            rootFolder: '/movies',
+          }),
+        )
+      },
+    },
+    {
+      name: 'useStartSearchOperations',
+      run: async (qc) => {
+        const { result } = renderHook(() => useStartSearchOperations(), { wrapper: wrapper(qc) })
+        await act(() =>
+          result.current.mutateAsync({
+            key: 'blade-runner',
+            owner: 'movie',
+            parts: [['default']],
+          }),
+        )
+      },
+    },
+    {
+      name: 'useRequestTitle',
+      run: async (qc) => {
+        const { result } = renderHook(() => useRequestTitle(), { wrapper: wrapper(qc) })
+        await act(() =>
+          result.current.mutateAsync({
+            kind: 'movie',
+            minimumAvailability: 'released',
+            namespace: 'tmdb',
+            numbering: 'standard',
+            parts: [],
+            profile: 'uhd',
+            rootFolder: '/movies-4k',
+            value: '78',
+          }),
+        )
+        const requestPost = sentBodies.find(
+          (entry) => entry.method === 'POST' && entry.pathname === '/api/v1/requests',
+        )
+        expect(requestPost?.body).toEqual({
+          kind: 'movie',
+          minimum_availability: 'released',
+          namespace: 'tmdb',
+          numbering: 'standard',
+          parts: [],
+          profile: 'uhd',
+          root_folder: '/movies-4k',
+          value: '78',
+        })
+      },
+    },
+    {
+      name: 'useRemoveRequest',
+      run: async (qc) => {
+        const { result } = renderHook(() => useRemoveRequest(), { wrapper: wrapper(qc) })
+        await act(() => result.current.mutateAsync(42))
+      },
+    },
+    {
+      name: 'useStartRemoval',
+      run: async (qc) => {
+        const { result } = renderHook(() => useStartRemoval(), { wrapper: wrapper(qc) })
+        await act(() =>
+          result.current.mutateAsync({ deleteFiles: false, targets: ['movie/blade-runner'] }),
+        )
+      },
+    },
+    {
+      name: 'refreshAfterRemoval',
+      run: (qc) => {
+        refreshAfterRemoval(qc, {
+          created: '2027-01-01T00:00:00Z',
+          failed: 0,
+          id: 'rem-1',
+          removed: 1,
+          running: false,
+          titles: [
+            {
+              error: null,
+              failedFiles: [],
+              filesDone: 0,
+              filesTotal: 0,
+              key: 'blade-runner',
+              owner: 'movie',
+              state: 'removed',
+              target: 'movie/blade-runner',
+              title: 'Blade Runner',
+            },
+          ],
+        })
+        return Promise.resolve()
+      },
+    },
+  ]
+
+  for (const testCase of cases) {
+    const { invalidate, queryClient } = createClient()
+    await testCase.run(queryClient)
+    expect(invalidatedKey(invalidate, libraryResolveKey), testCase.name).toBe(true)
+  }
 })

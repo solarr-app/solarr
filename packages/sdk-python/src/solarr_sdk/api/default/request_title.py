@@ -115,6 +115,9 @@ def sync_detailed(
         body (TitleRequestBody): One title to ask for, by a source's id; ``parts`` for a divided
             one.
 
+            Placement and add-time override fields are accepted from operators only
+            and refused with 403 for requesters.
+
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
@@ -147,6 +150,9 @@ def sync(
         body (TitleRequestBody): One title to ask for, by a source's id; ``parts`` for a divided
             one.
 
+            Placement and add-time override fields are accepted from operators only
+            and refused with 403 for requesters.
+
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx2.TimeoutException: If the request takes longer than Client.timeout.
@@ -173,6 +179,9 @@ async def asyncio_detailed(
     Args:
         body (TitleRequestBody): One title to ask for, by a source's id; ``parts`` for a divided
             one.
+
+            Placement and add-time override fields are accepted from operators only
+            and refused with 403 for requesters.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -203,6 +212,9 @@ async def asyncio(
     Args:
         body (TitleRequestBody): One title to ask for, by a source's id; ``parts`` for a divided
             one.
+
+            Placement and add-time override fields are accepted from operators only
+            and refused with 403 for requesters.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
