@@ -5,6 +5,8 @@ export const posterSizes = ['sm', 'md', 'fill'] as const
 
 export type PosterSize = (typeof posterSizes)[number]
 
+export type CoverAspect = 'poster' | 'square'
+
 export type PosterProps = {
   /**
    * A same-origin poster route on this host, or null where the host said it has
@@ -14,6 +16,8 @@ export type PosterProps = {
   src: string | null
   /** The title the artwork is of. Also the placeholder's initials. */
   alt: string
+  /** Cover frame ratio: 2:3 poster (default) or 1:1 square. */
+  aspect?: CoverAspect
   size?: PosterSize
   className?: string
 }
@@ -33,11 +37,12 @@ const initialsClass: Record<PosterSize, string> = {
 /**
  * The one way cover art is drawn.
  *
- * The box is always the same 2:3 shape whether or not there is an image, and it
- * is reserved before anything loads, so a list of fifty rows never reflows as
- * artwork arrives. A title with no poster — or one whose fetch failed — gets a
- * typographic placeholder rather than a broken-image glyph, because "this host
- * has no artwork for this" is an ordinary state and not an error.
+ * The box is always the same shape (2:3 poster or 1:1 square) whether or not
+ * there is an image, and it is reserved before anything loads, so a list of
+ * fifty rows never reflows as artwork arrives. A title with no poster — or one
+ * whose fetch failed — gets a typographic placeholder rather than a broken-image
+ * glyph, because "this host has no artwork for this" is an ordinary state and
+ * not an error.
  *
  * The image carries the title as its `alt`, so it is never an unlabelled
  * graphic. The placeholder is the other way round: its initials are a visual
@@ -45,7 +50,7 @@ const initialsClass: Record<PosterSize, string> = {
  * lost nothing, so it is hidden from assistive technology rather than being
  * announced as two letters.
  */
-export function Poster({ alt, className, size = 'sm', src }: PosterProps) {
+export function Poster({ alt, aspect = 'poster', className, size = 'sm', src }: PosterProps) {
   const [failed, setFailed] = useState<string | null>(null)
   const usable = src !== null && failed !== src
   return (
@@ -53,7 +58,7 @@ export function Poster({ alt, className, size = 'sm', src }: PosterProps) {
       className={[
         'relative shrink-0 overflow-hidden border border-border bg-surface-sunken shadow-raised',
         size === 'sm' ? 'rounded-sm' : 'rounded-md',
-        'aspect-[2/3]',
+        aspect === 'square' ? 'aspect-square' : 'aspect-[2/3]',
         widthClass[size],
         className ?? '',
       ]

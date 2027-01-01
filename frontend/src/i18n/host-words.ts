@@ -39,6 +39,16 @@ const qualityDomainKeys: Readonly<Record<string, MessageKey>> = {
   video: 'qualityDomain.video',
 }
 
+const domainProfilesTitleKeys: Readonly<Record<string, MessageKey>> = {
+  audiobook: 'profiles.domain.audiobook',
+  video: 'profiles.domain.video',
+}
+
+const domainFormatsTitleKeys: Readonly<Record<string, MessageKey>> = {
+  audiobook: 'formats.domain.audiobook',
+  video: 'formats.domain.video',
+}
+
 /** What Add says is needed where a kind has no profile of its own to offer. */
 const profileNeededKeys: Readonly<Record<string, MessageKey>> = {
   audiobook: 'add.unconfigured.description.profile.audiobook',
@@ -275,6 +285,20 @@ export function optionalKindHint(t: Translate, kind: string): string {
 export function qualityDomainLabel(t: Translate, domain: string): string {
   const key = qualityDomainKeys[domain]
   return key === undefined ? domain : t(key)
+}
+
+export function domainProfilesTitle(t: Translate, domain: string): string {
+  const key = domainProfilesTitleKeys[domain]
+  return key === undefined
+    ? t('profiles.domain.title', { domain: qualityDomainLabel(t, domain) })
+    : t(key)
+}
+
+export function domainFormatsTitle(t: Translate, domain: string): string {
+  const key = domainFormatsTitleKeys[domain]
+  return key === undefined
+    ? t('formats.domain.title', { domain: qualityDomainLabel(t, domain) })
+    : t(key)
 }
 
 export function profileNeededLabel(t: Translate, kind: string): string {

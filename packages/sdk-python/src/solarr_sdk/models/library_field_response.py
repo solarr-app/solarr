@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, BinaryIO, Generator, TextIO, TypeVar
+from typing import TYPE_CHECKING, Any, BinaryIO, Generator, TextIO, TypeVar, cast
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
@@ -17,16 +17,19 @@ class LibraryFieldResponse:
 
     ``id`` names the field in ``sort`` and in saved view options; ``format``
     says how its value is written (``text``, ``year``, ``kind``, ``count``,
-    ``flag``, ``bytes``, ``date``, ``instant``, ``rating``, ``path``). A field
-    is offered as a sort only when ``sortable``: the host then orders the whole
-    library by it before paging. ``descending_first`` is the direction a fresh
-    sort on the field starts from.
+    ``flag``, ``bytes``, ``date``, ``instant``, ``rating``, ``path``,
+    ``duration``). A field is offered as a sort only when ``sortable``: the
+    host then orders the whole library by it before paging.
+    ``descending_first`` is the direction a fresh sort on the field starts
+    from. ``media_kinds`` lists the presentation kinds the field applies to, or
+    null when it applies to all kinds.
 
         Attributes:
             descending_first (bool):
             filterable (bool):
             format_ (str):
             id (str):
+            media_kinds (list[str] | None):
             sortable (bool):
     """
 
@@ -34,6 +37,7 @@ class LibraryFieldResponse:
     filterable: bool
     format_: str
     id: str
+    media_kinds: list[str] | None
     sortable: bool
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -46,6 +50,13 @@ class LibraryFieldResponse:
 
         id = self.id
 
+        media_kinds: list[str] | None
+        if isinstance(self.media_kinds, list):
+            media_kinds = self.media_kinds
+
+        else:
+            media_kinds = self.media_kinds
+
         sortable = self.sortable
 
         field_dict: dict[str, Any] = {}
@@ -56,6 +67,7 @@ class LibraryFieldResponse:
                 "filterable": filterable,
                 "format": format_,
                 "id": id,
+                "media_kinds": media_kinds,
                 "sortable": sortable,
             }
         )
@@ -73,6 +85,21 @@ class LibraryFieldResponse:
 
         id = d.pop("id")
 
+        def _parse_media_kinds(data: object) -> list[str] | None:
+            if data is None:
+                return data
+            try:
+                if not isinstance(data, list):
+                    raise TypeError()
+                media_kinds_type_0 = cast(list[str], data)
+
+                return media_kinds_type_0
+            except (TypeError, ValueError, AttributeError, KeyError):
+                pass
+            return cast(list[str] | None, data)
+
+        media_kinds = _parse_media_kinds(d.pop("media_kinds"))
+
         sortable = d.pop("sortable")
 
         library_field_response = cls(
@@ -80,6 +107,7 @@ class LibraryFieldResponse:
             filterable=filterable,
             format_=format_,
             id=id,
+            media_kinds=media_kinds,
             sortable=sortable,
         )
 

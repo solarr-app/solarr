@@ -80,10 +80,33 @@ function stated(...values: readonly unknown[]): boolean {
   return values.some((value) => value !== undefined)
 }
 
+/**
+ * Resolve the single active Library presentation kind: explicit valid link kind
+ * (ignoring `'all'` and disabled kinds) -> remembered kind -> first enabled kind.
+ */
+export function resolveLibraryKind(
+  linkKind: string | undefined,
+  rememberedKind: string | null | undefined,
+  enabledKinds?: readonly string[],
+): string | undefined {
+  const usable = (value: string | null | undefined): value is string =>
+    value !== undefined &&
+    value !== null &&
+    value !== 'all' &&
+    value.length > 0 &&
+    (enabledKinds === undefined || enabledKinds.includes(value))
+
+  if (usable(linkKind)) return linkKind
+  if (usable(rememberedKind)) return rememberedKind
+  if (enabledKinds !== undefined) return enabledKinds[0]
+  return 'movie'
+}
+
 export function resolveLibrary(
   link: LibraryLink,
   views: PageViews['library'] = noPageViews.library,
   layout: LibraryLayout | null = null,
+  enabledKinds?: readonly string[],
 ): LibrarySearch {
   // The URL's own question: any filter, the search text or a tag.
   const asked =
@@ -95,17 +118,20 @@ export function resolveLibrary(
       link.numberingSuggested,
       link.query,
     ) || (link.tagIds ?? []).length > 0
+  const rawSort = link.sort ?? or(views.sort, 'title')
+  const legacyKindSort = rawSort === 'kind'
   return {
     ...link,
-    sort: link.sort ?? or(views.sort, 'title'),
+    sort: legacyKindSort ? 'title' : rawSort,
     // Sort and direction are one choice: a link that names a sort without a
     // direction keeps reading as it always did (the most missing first, every
     // other field ascending), not with a direction remembered for another sort.
-    descending:
-      link.descending ??
-      (link.sort === undefined ? or(views.descending, false) : link.sort === 'missing'),
+    descending: legacyKindSort
+      ? false
+      : (link.descending ??
+        (link.sort === undefined ? or(views.descending, false) : link.sort === 'missing')),
     view: link.view ?? layout ?? BUILT_IN_LIBRARY_LAYOUT,
-    kind: asked ? link.kind : (views.kind ?? undefined),
+    kind: resolveLibraryKind(link.kind, views.kind, enabledKinds),
     monitored: asked ? link.monitored : (views.monitored ?? undefined),
     missingOnly: asked ? (link.missingOnly ?? false) : or(views.missingOnly, false),
     cutoffUnmet: asked ? (link.cutoffUnmet ?? false) : or(views.cutoffUnmet, false),
@@ -122,7 +148,7 @@ export function rememberLibrary(search: LibrarySearch): {
     view: {
       cutoffUnmet: search.cutoffUnmet === true ? true : null,
       descending: search.descending ? true : null,
-      kind: search.kind ?? null,
+      kind: search.kind === undefined || search.kind === 'all' ? null : search.kind,
       missingOnly: search.missingOnly === true ? true : null,
       monitored: search.monitored ?? null,
       sort: search.sort === 'title' ? null : search.sort,

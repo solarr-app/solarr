@@ -240,6 +240,12 @@ class TargetFacts:
     upcoming: date | None = None
     #: The latest date it already aired or released, before today, when known.
     latest: date | None = None
+    #: Who wrote the work (audiobooks); empty when unsaid.
+    author: str = ""
+    #: Who reads the recording (audiobooks); empty when unsaid.
+    narrator: str = ""
+    #: Total duration in minutes when known.
+    runtime_minutes: int | None = None
 
 
 @runtime_checkable

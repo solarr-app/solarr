@@ -59,6 +59,7 @@ export function TitleStage({
         <div className="relative -mt-14 w-24 @2xl:row-span-2 @2xl:-mt-24 @2xl:w-40">
           <Poster
             alt={title.title}
+            aspect={title.coverAspect}
             className="shadow-overlay"
             size="fill"
             src={title.hasPoster ? requestablePosterUrl(kind, namespace, value) : null}

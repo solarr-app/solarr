@@ -266,6 +266,7 @@ export function DiscoverySpotlight({
         >
           <Poster
             alt={title}
+            aspect={candidate.coverAspect}
             className="shadow-overlay"
             size="fill"
             src={hasPoster ? requestablePosterUrl(candidate.kind, namespace, value) : null}

@@ -1545,7 +1545,11 @@ test('profiles page filters multi-domain definitions and avoids duplicate unknow
     expect(within(table).queryByText('M4B High (128+ kbps)')).not.toBeInTheDocument()
     expect(within(table).queryByText('FLAC Lossless')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Add a profile' }))
+    await user.click(
+      within(screen.getByRole('region', { name: 'Video profiles' })).getByRole('button', {
+        name: /Add a profile/,
+      }),
+    )
     expect(screen.getAllByRole('checkbox', { name: 'Unknown' })).toHaveLength(1)
     expect(screen.getByRole('checkbox', { name: 'WEBDL-1080p' })).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: 'M4B High (128+ kbps)' })).not.toBeInTheDocument()
@@ -1595,7 +1599,11 @@ test('a new profile takes the qualities of the type chosen, and starts again on 
   const { requests } = stubProfiles([])
   renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Add a profile' }))
+  await userEvent.click(
+    within(await screen.findByRole('region', { name: 'Video profiles' })).getByRole('button', {
+      name: /Add a profile/,
+    }),
+  )
   const dialog = within(await screen.findByRole('dialog', { name: 'New profile' }))
   await userEvent.click(dialog.getByRole('button', { name: 'HD-1080p' }))
   await userEvent.click(dialog.getByRole('button', { name: /Quality type/ }))
@@ -1622,7 +1630,11 @@ test('a switch of type keeps the typed name and the upgrade choice', async () =>
   stubProfiles([])
   renderApp(<ProfilesPage />, { initialPath: '/settings/profiles' })
 
-  await userEvent.click(await screen.findByRole('button', { name: 'Add a profile' }))
+  await userEvent.click(
+    within(await screen.findByRole('region', { name: 'Video profiles' })).getByRole('button', {
+      name: /Add a profile/,
+    }),
+  )
   const dialog = within(await screen.findByRole('dialog', { name: 'New profile' }))
   await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), 'Bedtime')
   await userEvent.click(dialog.getByRole('checkbox', { name: /Allow upgrades/ }))

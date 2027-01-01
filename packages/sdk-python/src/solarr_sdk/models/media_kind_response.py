@@ -1,12 +1,20 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, BinaryIO, Generator, TextIO, TypeVar
+from typing import TYPE_CHECKING, Any, BinaryIO, Generator, TextIO, TypeVar, cast
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..models.media_kind_response_cover_aspect import (
+    MediaKindResponseCoverAspect,
+    check_media_kind_response_cover_aspect,
+)
 from ..types import UNSET, Unset
+
+if TYPE_CHECKING:
+    from ..models.default_library_views_response import DefaultLibraryViewsResponse
+
 
 T = TypeVar("T", bound="MediaKindResponse")
 
@@ -17,6 +25,8 @@ class MediaKindResponse:
 
     Attributes:
         acquisition_enabled (bool):
+        cover_aspect (MediaKindResponseCoverAspect):
+        default_library_views (DefaultLibraryViewsResponse): Default Library layout fields for one media kind.
         enabled (bool):
         id (str):
         optional (bool):
@@ -25,6 +35,8 @@ class MediaKindResponse:
     """
 
     acquisition_enabled: bool
+    cover_aspect: MediaKindResponseCoverAspect
+    default_library_views: DefaultLibraryViewsResponse
     enabled: bool
     id: str
     optional: bool
@@ -33,7 +45,13 @@ class MediaKindResponse:
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
+        from ..models.default_library_views_response import DefaultLibraryViewsResponse  # noqa: PLC0415
+
         acquisition_enabled = self.acquisition_enabled
+
+        cover_aspect: str = self.cover_aspect
+
+        default_library_views = self.default_library_views.to_dict()
 
         enabled = self.enabled
 
@@ -50,6 +68,8 @@ class MediaKindResponse:
         field_dict.update(
             {
                 "acquisition_enabled": acquisition_enabled,
+                "cover_aspect": cover_aspect,
+                "default_library_views": default_library_views,
                 "enabled": enabled,
                 "id": id,
                 "optional": optional,
@@ -62,8 +82,16 @@ class MediaKindResponse:
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.default_library_views_response import DefaultLibraryViewsResponse  # noqa: PLC0415
+
         d = dict(src_dict)
         acquisition_enabled = d.pop("acquisition_enabled")
+
+        cover_aspect = check_media_kind_response_cover_aspect(d.pop("cover_aspect"))
+
+        default_library_views = DefaultLibraryViewsResponse.from_dict(
+            d.pop("default_library_views")
+        )
 
         enabled = d.pop("enabled")
 
@@ -77,6 +105,8 @@ class MediaKindResponse:
 
         media_kind_response = cls(
             acquisition_enabled=acquisition_enabled,
+            cover_aspect=cover_aspect,
+            default_library_views=default_library_views,
             enabled=enabled,
             id=id,
             optional=optional,

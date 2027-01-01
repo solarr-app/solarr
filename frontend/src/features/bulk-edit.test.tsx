@@ -31,7 +31,11 @@ function stubHost(handlers: Readonly<Record<string, Handler>>): { requests: Requ
     vi.fn((request: Request) => {
       requests.push(request.clone())
       const url = new URL(request.url)
-      const handler = handlers[url.pathname]
+      const all: Readonly<Record<string, Handler>> = {
+        '/api/v1/media-kinds': json(mediaKindsWithoutAudiobooks),
+        ...handlers,
+      }
+      const handler = all[url.pathname]
       if (handler === undefined)
         return Promise.resolve(Response.json({ detail: 'no route' }, { status: 404 }))
       return Promise.resolve(handler(request, url))

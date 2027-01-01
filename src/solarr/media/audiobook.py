@@ -586,10 +586,16 @@ class AudiobookModule:
         record = self._state(target).record
         origin = "" if metadata is None else metadata.publisher
         released = record.release_date or (None if metadata is None else metadata.release_date)
+        runtime_minutes = default_edition(record).runtime_minutes or (
+            None if metadata is None else metadata.runtime_minutes
+        )
         return TargetFacts(
             origin,
             released if released is not None and released >= today else None,
             released if released is not None and released < today else None,
+            author=record.author,
+            narrator=record.narrator,
+            runtime_minutes=runtime_minutes,
         )
 
     def _content(self, files: Iterable[Path]) -> list[Path]:

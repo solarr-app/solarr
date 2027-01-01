@@ -1646,3 +1646,27 @@ test('the way back from a result shows the search it came from', async () => {
     query: 'dune',
   })
 })
+
+test('an audiobook request row renders a square cover without requesting media-kinds', async () => {
+  const host = stubHost({
+    mine: () => [
+      ownRequestWire({
+        cover_aspect: 'square',
+        has_poster: true,
+        id: 3,
+        kind: 'audiobook',
+        namespace: 'audible',
+        title: 'Project Hail Mary',
+        value: 'B08G9PRS1K',
+        year: 2021,
+      }),
+    ],
+    remaining: () => [audiobooks],
+  })
+  open('/requests?tab=requests')
+
+  const list = await screen.findByTestId('my-requests-list')
+  const poster = within(list).getByRole('listitem').querySelector('[data-poster]')
+  expect(poster?.className).toContain('aspect-square')
+  expect(host.calls.some((call) => call.includes('/api/v1/media-kinds'))).toBe(false)
+})

@@ -287,7 +287,7 @@ def build_router() -> APIRouter:
         except SourceUnavailable:
             raise _unavailable() from None
         return DiscoverRequestableResponse(
-            items=[candidate_payload(one) for one in browsed.items],
+            items=[candidate_payload(host, one) for one in browsed.items],
             has_more=browsed.has_more,
             unsupported_kinds=list(browsed.unsupported_kinds),
             unavailable_kinds=list(browsed.unavailable_kinds),
@@ -310,7 +310,7 @@ def build_router() -> APIRouter:
             raise problem(error) from None
         except SourceUnavailable:
             raise _unavailable() from None
-        return [candidate_payload(one) for one in found]
+        return [candidate_payload(host, one) for one in found]
 
     @router.get(
         "/api/v1/requests/titles/{kind}/{namespace}/{value}",
@@ -448,7 +448,7 @@ def build_router() -> APIRouter:
             raise _not_found(error) from None
         except SourceUnavailable:
             raise _unavailable() from None
-        return title_explore_payload(explored)
+        return title_explore_payload(host, explored)
 
     @router.get(
         "/api/v1/requests/people/{namespace}/{value}",
@@ -469,7 +469,7 @@ def build_router() -> APIRouter:
             raise _not_found(error) from None
         except SourceUnavailable:
             raise _unavailable() from None
-        return person_payload(person)
+        return person_payload(host, person)
 
     @router.get(
         "/api/v1/requests/people/{namespace}/{value}/image",
@@ -546,7 +546,11 @@ def build_router() -> APIRouter:
     ) -> list[RemainingRequestsResponse]:
         return [
             RemainingRequestsResponse(
-                kind=one.kind, set_up=one.set_up, weekly_limit=one.weekly_limit, left=one.left
+                kind=one.kind,
+                set_up=one.set_up,
+                weekly_limit=one.weekly_limit,
+                left=one.left,
+                cover_aspect=host.media_types.cover_aspect_for_kind(one.kind),
             )
             for one in host.title_requests.remaining(_user_id(principal))
         ]

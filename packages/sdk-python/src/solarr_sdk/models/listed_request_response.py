@@ -7,6 +7,10 @@ from typing import TYPE_CHECKING, Any, BinaryIO, Generator, TextIO, TypeVar, cas
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..models.listed_request_response_cover_aspect import (
+    ListedRequestResponseCoverAspect,
+    check_listed_request_response_cover_aspect,
+)
 from ..models.listed_request_response_status import (
     ListedRequestResponseStatus,
     check_listed_request_response_status,
@@ -40,6 +44,7 @@ class ListedRequestResponse:
         username (str):
         value (str):
         year (int | None):
+        cover_aspect (ListedRequestResponseCoverAspect | Unset):  Default: 'poster'.
         progress (float | None | Unset):
     """
 
@@ -62,6 +67,7 @@ class ListedRequestResponse:
     username: str
     value: str
     year: int | None
+    cover_aspect: ListedRequestResponseCoverAspect | Unset = "poster"
     progress: float | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
@@ -113,6 +119,10 @@ class ListedRequestResponse:
         year: int | None
         year = self.year
 
+        cover_aspect: str | Unset = UNSET
+        if not isinstance(self.cover_aspect, Unset):
+            cover_aspect = self.cover_aspect
+
         progress: float | None | Unset
         if isinstance(self.progress, Unset):
             progress = UNSET
@@ -144,6 +154,8 @@ class ListedRequestResponse:
                 "year": year,
             }
         )
+        if cover_aspect is not UNSET:
+            field_dict["cover_aspect"] = cover_aspect
         if progress is not UNSET:
             field_dict["progress"] = progress
 
@@ -229,6 +241,13 @@ class ListedRequestResponse:
 
         year = _parse_year(d.pop("year"))
 
+        _cover_aspect = d.pop("cover_aspect", UNSET)
+        cover_aspect: ListedRequestResponseCoverAspect | Unset
+        if isinstance(_cover_aspect, Unset):
+            cover_aspect = UNSET
+        else:
+            cover_aspect = check_listed_request_response_cover_aspect(_cover_aspect)
+
         def _parse_progress(data: object) -> float | None | Unset:
             if data is None:
                 return data
@@ -258,6 +277,7 @@ class ListedRequestResponse:
             username=username,
             value=value,
             year=year,
+            cover_aspect=cover_aspect,
             progress=progress,
         )
 

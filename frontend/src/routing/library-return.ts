@@ -55,12 +55,14 @@ export function scrollRestorationKey(
     state: { __TSR_key?: string }
   },
   preferences: InterfacePreferences | null = null,
+  enabledKinds?: readonly string[],
 ): string {
   if (libraryPath.test(location.pathname)) {
     const search = resolveLibrary(
       validateLibrarySearch(location.search),
       preferences?.pages?.library,
       preferences?.libraryLayout ?? null,
+      enabledKinds,
     )
     return `/library?${JSON.stringify(search)}`
   }

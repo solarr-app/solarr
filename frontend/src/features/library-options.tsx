@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { useSavePreferences } from '../api/preferences'
+import { useSavePreferences, type PreferencesChange } from '../api/preferences'
+import type { LibraryViewsOptions } from '../api/generated/types.gen'
 import {
   noLibraryViews,
   type LibraryViewOptions,
   type PosterSizeChoice,
   type ViewFieldId,
 } from '../api/queries'
+import type { DefaultLibraryViews } from '../api/reads'
 import type { LibraryView } from '../routing/state'
 import { useTranslate } from '../i18n/i18n-context'
 import type { MessageKey } from '../i18n/catalog'
@@ -75,10 +77,85 @@ function pick(
     // client can draw are drawn, unsortable, rather than flashing an empty row.
     const field =
       catalog.length === 0 && isLibraryFieldId(id)
-        ? { descendingFirst: false, filterable: false, format: 'text', id, sortable: false }
+        ? {
+            descendingFirst: false,
+            filterable: false,
+            format: 'text',
+            id,
+            mediaKinds: null,
+            sortable: false,
+          }
         : catalog.find((one) => one.id === id)
     return field !== undefined && allowed(field) ? [field] : []
   })
+}
+
+function resolveFieldList(
+  catalog: readonly LibraryField[],
+  perKindIds: readonly string[] | null | undefined,
+  legacyIds: readonly string[] | null | undefined,
+  defaultIds: readonly string[],
+  allowed: (field: LibraryField) => boolean,
+): readonly LibraryField[] {
+  if (perKindIds !== null && perKindIds !== undefined) {
+    return pick(catalog, perKindIds, allowed)
+  }
+  if (legacyIds !== null && legacyIds !== undefined) {
+    if (legacyIds.length === 0) return []
+    const filtered = pick(catalog, legacyIds, allowed)
+    return filtered.length > 0 ? filtered : pick(catalog, defaultIds, allowed)
+  }
+  return pick(catalog, defaultIds, allowed)
+}
+
+/**
+ * The account's per-kind options, falling back to legacy global options
+ * filtered to fields applicable to `kind` (treating a non-empty legacy list
+ * that filters down to zero applicable fields as unsaved, while preserving an
+ * explicit empty list `[]`). `hidden` is a link's own put-away columns.
+ */
+export function resolveViewsForKind(
+  catalog: readonly LibraryField[],
+  kind: string | undefined,
+  defaultViews: DefaultLibraryViews | undefined,
+  savedByKind: Readonly<Record<string, LibraryViewOptions>> | undefined,
+  legacySaved: LibraryViewOptions | undefined,
+  hidden: readonly string[] | null,
+): ResolvedViews {
+  const perKind = kind === undefined ? undefined : savedByKind?.[kind]
+  const legacy = legacySaved ?? noLibraryViews
+  const applies = (field: LibraryField) =>
+    kind === undefined
+      ? true
+      : field.id !== 'kind' && (field.mediaKinds === null || field.mediaKinds.includes(kind))
+  const notTitle = (field: LibraryField) => field.id !== 'title' && applies(field)
+  const fact = (field: LibraryField) => !drawnBesideTitle.has(field.id) && applies(field)
+  const columns = resolveFieldList(
+    catalog,
+    perKind?.tableColumns,
+    legacy.tableColumns,
+    defaultViews?.tableColumns ?? DEFAULT_TABLE_COLUMNS,
+    notTitle,
+  )
+  return {
+    listFacts: resolveFieldList(
+      catalog,
+      perKind?.listFacts,
+      legacy.listFacts,
+      defaultViews?.listFacts ?? DEFAULT_FACTS,
+      fact,
+    ),
+    posterFacts: resolveFieldList(
+      catalog,
+      perKind?.posterFacts,
+      legacy.posterFacts,
+      defaultViews?.posterFacts ?? DEFAULT_POSTER_FACTS,
+      fact,
+    ),
+    posterSize: perKind?.posterSize ?? legacy.posterSize ?? DEFAULT_POSTER_SIZE,
+    savedTableColumns: columns,
+    tableColumns: hidden === null ? columns : columns.filter((one) => !hidden.includes(one.id)),
+  }
 }
 
 /**
@@ -91,17 +168,7 @@ export function resolveViews(
   saved: LibraryViewOptions | undefined,
   hidden: readonly string[] | null,
 ): ResolvedViews {
-  const views = saved ?? noLibraryViews
-  const notTitle = (field: LibraryField) => field.id !== 'title'
-  const fact = (field: LibraryField) => !drawnBesideTitle.has(field.id)
-  const columns = pick(catalog, views.tableColumns ?? DEFAULT_TABLE_COLUMNS, notTitle)
-  return {
-    listFacts: pick(catalog, views.listFacts ?? DEFAULT_FACTS, fact),
-    posterFacts: pick(catalog, views.posterFacts ?? DEFAULT_POSTER_FACTS, fact),
-    posterSize: views.posterSize ?? DEFAULT_POSTER_SIZE,
-    savedTableColumns: columns,
-    tableColumns: hidden === null ? columns : columns.filter((one) => !hidden.includes(one.id)),
-  }
+  return resolveViewsForKind(catalog, undefined, undefined, undefined, saved, hidden)
 }
 
 const titleKeys: Readonly<Record<LibraryView, MessageKey>> = {
@@ -118,6 +185,9 @@ const sizeKeys: Readonly<Record<PosterSizeChoice, MessageKey>> = {
 
 export type LibraryOptionsProps = {
   view: LibraryView
+  kind?: string | undefined
+  defaultViews?: DefaultLibraryViews | undefined
+  legacySaved?: LibraryViewOptions | undefined
   catalog: readonly LibraryField[]
   resolved: ResolvedViews
   /**
@@ -133,14 +203,37 @@ export type LibraryOptionsProps = {
  * keys of this layout's own choice, so the page behind redraws as the reader
  * decides.
  */
-export function LibraryOptions({ catalog, onChanged, resolved, view }: LibraryOptionsProps) {
+export function LibraryOptions({
+  catalog,
+  defaultViews,
+  kind,
+  legacySaved,
+  onChanged,
+  resolved,
+  view,
+}: LibraryOptionsProps) {
   const t = useTranslate()
   const save = useSavePreferences()
   const ids = (fields: readonly LibraryField[]) => fields.map((field) => field.id as ViewFieldId)
+  const applies = (field: LibraryField) =>
+    kind === undefined
+      ? true
+      : field.id !== 'kind' && (field.mediaKinds === null || field.mediaKinds.includes(kind))
+  const patch = (views: LibraryViewsOptions): PreferencesChange =>
+    kind === undefined ? { libraryViews: views } : { libraryViewsByKind: { [kind]: views } }
   const send = (change: Parameters<typeof save.mutate>[0]) => {
     save.mutate(change)
     onChanged()
   }
+  const resetIds = (
+    legacyValue: readonly string[] | null | undefined,
+    fallback: readonly string[],
+  ): ViewFieldId[] | null =>
+    kind !== undefined && legacyValue != null
+      ? (fallback.filter((id) => id !== 'kind' && isLibraryFieldId(id)) as ViewFieldId[])
+      : null
+  const resetSize = (): PosterSizeChoice | null =>
+    kind !== undefined && legacySaved?.posterSize != null ? DEFAULT_POSTER_SIZE : null
   return (
     <OptionsPopover
       data-testid="library-options"
@@ -149,19 +242,19 @@ export function LibraryOptions({ catalog, onChanged, resolved, view }: LibraryOp
     >
       {view === 'table' ? (
         <FieldChooser
-          choices={catalog.filter((field) => field.id !== 'title')}
+          choices={catalog.filter((field) => field.id !== 'title' && applies(field))}
           hint={t('library.options.columns.hint')}
           legend={t('library.options.columns')}
-          onChange={(columns) => send({ libraryViews: { table: { columns } } })}
+          onChange={(columns) => send(patch({ table: { columns } }))}
           shown={ids(resolved.savedTableColumns)}
         />
       ) : (
         <FieldChooser
-          choices={catalog.filter((field) => !drawnBesideTitle.has(field.id))}
+          choices={catalog.filter((field) => !drawnBesideTitle.has(field.id) && applies(field))}
           hint={t('library.options.facts.hint')}
           legend={t('library.options.facts')}
           onChange={(facts) =>
-            send({ libraryViews: view === 'list' ? { list: { facts } } : { poster: { facts } } })
+            send(patch(view === 'list' ? { list: { facts } } : { poster: { facts } }))
           }
           shown={ids(view === 'list' ? resolved.listFacts : resolved.posterFacts)}
         />
@@ -169,7 +262,7 @@ export function LibraryOptions({ catalog, onChanged, resolved, view }: LibraryOp
       {view === 'poster' ? (
         <RadioGroup
           label={t('library.options.size')}
-          onChange={(size) => send({ libraryViews: { poster: { size } } })}
+          onChange={(size) => send(patch({ poster: { size } }))}
           options={posterSizes.map((size) => ({ label: t(sizeKeys[size]), value: size }))}
           value={resolved.posterSize}
         />
@@ -177,14 +270,37 @@ export function LibraryOptions({ catalog, onChanged, resolved, view }: LibraryOp
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
         <Button
           onPress={() =>
-            send({
-              libraryViews:
+            send(
+              patch(
                 view === 'table'
-                  ? { table: { columns: null } }
+                  ? {
+                      table: {
+                        columns: resetIds(
+                          legacySaved?.tableColumns,
+                          defaultViews?.tableColumns ?? DEFAULT_TABLE_COLUMNS,
+                        ),
+                      },
+                    }
                   : view === 'list'
-                    ? { list: { facts: null } }
-                    : { poster: { facts: null, size: null } },
-            })
+                    ? {
+                        list: {
+                          facts: resetIds(
+                            legacySaved?.listFacts,
+                            defaultViews?.listFacts ?? DEFAULT_FACTS,
+                          ),
+                        },
+                      }
+                    : {
+                        poster: {
+                          facts: resetIds(
+                            legacySaved?.posterFacts,
+                            defaultViews?.posterFacts ?? DEFAULT_POSTER_FACTS,
+                          ),
+                          size: resetSize(),
+                        },
+                      },
+              ),
+            )
           }
           variant="secondary"
         >

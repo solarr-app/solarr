@@ -650,6 +650,16 @@ msgstr "{days, plural, one {# day} other {# days}}, {hours, plural, one {# hour}
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "formats.domain.title"
+msgstr "{domain} formats"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.domain.title"
+msgstr "{domain} profiles"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "profiles.definitions.caption.domain"
 msgstr "{domain} qualities"
 
@@ -1680,6 +1690,11 @@ msgstr "Add a profile"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "profiles.add.domain"
+msgstr "Add a profile for {domain}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "add.unconfigured.profile"
 msgstr "Add a quality profile"
 
@@ -1747,6 +1762,11 @@ msgstr "Add one"
 #: src/i18n/message-manifest.ts
 msgid "providers.empty.description"
 msgstr "Add one from the plugins installed on this host."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.emptyTab.description"
+msgstr "Add one to see it here."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2410,6 +2430,16 @@ msgstr "Audio and video"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "formats.domain.audiobook"
+msgstr "Audio formats"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.domain.audiobook"
+msgstr "Audio profiles"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.media.audio"
 msgstr "Audio: {languages}"
 
@@ -2432,6 +2462,11 @@ msgstr "Audiobook"
 #: src/i18n/message-manifest.ts
 msgid "kind.audiobook.plural"
 msgstr "audiobooks"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.kind.switch.audiobook"
+msgstr "Audiobooks"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -2462,6 +2497,16 @@ msgstr "Audiobooks (beta)"
 #: src/i18n/message-manifest.ts
 msgid "cleanup.connector.books"
 msgstr "Audiobookshelf connection"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.order.field.author"
+msgstr "author"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.column.author"
+msgstr "Author"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4137,6 +4182,16 @@ msgstr "Due today"
 #: src/i18n/message-manifest.ts
 msgid "naming.style.duplicate"
 msgstr "Duplicate (S01E01 - S01E02 - S01E03)"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.order.field.runtime"
+msgstr "duration"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.column.runtime"
+msgstr "Duration"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6045,6 +6100,11 @@ msgstr "media type"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.kind.label"
+msgstr "Media type"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.kind"
 msgstr "Media type"
 
@@ -6440,6 +6500,11 @@ msgstr "movies"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.kind.switch.movie"
+msgstr "Movies"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.movies"
 msgstr "Movies"
 
@@ -6555,6 +6620,16 @@ msgstr "Narrated by"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.order.field.narrator"
+msgstr "narrator"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.column.narrator"
+msgstr "Narrator"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "status.attention"
 msgstr "Needs attention"
 
@@ -6652,6 +6727,11 @@ msgstr "Next: {item} on {date}"
 #: src/i18n/message-manifest.ts
 msgid "naming.choice.no"
 msgstr "No — remove them"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.emptyTab.title"
+msgstr "No {kind} in your library yet"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -10110,6 +10190,11 @@ msgstr "Share ratio"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "formats.shared.title"
+msgstr "Shared formats"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.spotlight.show"
 msgstr "Show {title}"
 
@@ -12405,6 +12490,11 @@ msgstr "Turning this off hides it and deletes nothing."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.kind.switch.series"
+msgstr "TV"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.kind.switch.series"
 msgstr "TV"
 
@@ -12782,6 +12872,16 @@ msgstr "Version {version}, real {real}"
 #: src/i18n/message-manifest.ts
 msgid "qualityDomain.video"
 msgstr "Video"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "formats.domain.video"
+msgstr "Video formats"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "profiles.domain.video"
+msgstr "Video profiles"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

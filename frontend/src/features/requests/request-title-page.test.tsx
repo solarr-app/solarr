@@ -1215,3 +1215,32 @@ test('title page renders cast, collection with current mark, related switch, det
   renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="693134" />)
   expect(await screen.findByText('Could not load extra details')).toBeInTheDocument()
 })
+
+test('an audiobook title stage renders a square cover without calling media-kinds', async () => {
+  const { calls } = stubHost((url) => {
+    if (url.pathname === '/api/v1/requests/remaining') {
+      return Response.json([
+        { cover_aspect: 'square', kind: 'audiobook', left: null, set_up: true, weekly_limit: null },
+      ])
+    }
+    return Response.json(
+      movieTitle({
+        authors: ['Andy Weir'],
+        cover_aspect: 'square',
+        kind: 'audiobook',
+        namespace: 'audible',
+        narrators: ['Ray Porter'],
+        title: 'Project Hail Mary',
+        value: 'B08G9PRS1K',
+        year: 2021,
+      }),
+    )
+  })
+  renderApp(<RequestTitlePage kind="audiobook" namespace="audible" value="B08G9PRS1K" />, {
+    session: sessionFor('requester'),
+  })
+
+  const poster = (await screen.findByAltText('Project Hail Mary')).parentElement
+  expect(poster?.className).toContain('aspect-square')
+  expect(calls.some((call) => call.path.includes('/api/v1/media-kinds'))).toBe(false)
+})

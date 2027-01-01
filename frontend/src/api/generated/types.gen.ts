@@ -1335,6 +1335,26 @@ export type CutoffUnmetResponse = {
 };
 
 /**
+ * DefaultLibraryViewsResponse
+ *
+ * Default Library layout fields for one media kind.
+ */
+export type DefaultLibraryViewsResponse = {
+    /**
+     * List Facts
+     */
+    list_facts: Array<string>;
+    /**
+     * Poster Facts
+     */
+    poster_facts: Array<string>;
+    /**
+     * Table Columns
+     */
+    table_columns: Array<string>;
+};
+
+/**
  * DetailsBody
  *
  * Where a target lives and how the host should treat it.
@@ -3228,10 +3248,12 @@ export type ItemRowResponse = {
  *
  * ``id`` names the field in ``sort`` and in saved view options; ``format``
  * says how its value is written (``text``, ``year``, ``kind``, ``count``,
- * ``flag``, ``bytes``, ``date``, ``instant``, ``rating``, ``path``). A field
- * is offered as a sort only when ``sortable``: the host then orders the whole
- * library by it before paging. ``descending_first`` is the direction a fresh
- * sort on the field starts from.
+ * ``flag``, ``bytes``, ``date``, ``instant``, ``rating``, ``path``,
+ * ``duration``). A field is offered as a sort only when ``sortable``: the
+ * host then orders the whole library by it before paging.
+ * ``descending_first`` is the direction a fresh sort on the field starts
+ * from. ``media_kinds`` lists the presentation kinds the field applies to, or
+ * null when it applies to all kinds.
  */
 export type LibraryFieldResponse = {
     /**
@@ -3250,6 +3272,10 @@ export type LibraryFieldResponse = {
      * Id
      */
     id: string;
+    /**
+     * Media Kinds
+     */
+    media_kinds: Array<string> | null;
     /**
      * Sortable
      */
@@ -3283,7 +3309,7 @@ export type LibraryPageViewModel = {
     /**
      * Sort
      */
-    sort?: 'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added' | null;
+    sort?: 'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added' | 'author' | 'narrator' | 'runtime' | null;
 };
 
 /**
@@ -3295,6 +3321,12 @@ export type LibraryPreferencesPatch = {
      */
     default_layout?: 'poster' | 'list' | 'table' | null;
     views?: LibraryViewsOptions | null;
+    /**
+     * Views By Kind
+     */
+    views_by_kind?: {
+        [key: string]: LibraryViewsOptions | null;
+    } | null;
 };
 
 /**
@@ -3306,6 +3338,12 @@ export type LibraryPreferencesResponse = {
      */
     default_layout: 'poster' | 'list' | 'table' | null;
     views: LibraryViewsResponse;
+    /**
+     * Views By Kind
+     */
+    views_by_kind?: {
+        [key: string]: LibraryViewsResponse;
+    };
 };
 
 /**
@@ -3409,6 +3447,10 @@ export type LibraryRemovalTitleResponse = {
  * what the host said rather than on a list it hard-codes.
  */
 export type LibraryRowResponse = {
+    /**
+     * Author
+     */
+    author: string | null;
     details: TargetDetailsResponse | null;
     /**
      * File Count
@@ -3439,6 +3481,10 @@ export type LibraryRowResponse = {
      */
     monitored: boolean;
     /**
+     * Narrator
+     */
+    narrator: string | null;
+    /**
      * Network
      */
     network: string | null;
@@ -3462,6 +3508,10 @@ export type LibraryRowResponse = {
      * Release
      */
     release: string | null;
+    /**
+     * Runtime Minutes
+     */
+    runtime_minutes: number | null;
     /**
      * Size On Disk
      */
@@ -3535,7 +3585,7 @@ export type ListViewOptions = {
     /**
      * Facts
      */
-    facts?: Array<'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added'> | null;
+    facts?: Array<'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added' | 'author' | 'narrator' | 'runtime'> | null;
 };
 
 /**
@@ -3545,7 +3595,7 @@ export type ListViewResponse = {
     /**
      * Facts
      */
-    facts: Array<'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added'> | null;
+    facts: Array<'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added' | 'author' | 'narrator' | 'runtime'> | null;
 };
 
 /**
@@ -3554,6 +3604,10 @@ export type ListViewResponse = {
  * A request as an admin reads it.
  */
 export type ListedRequestResponse = {
+    /**
+     * Cover Aspect
+     */
+    cover_aspect?: 'poster' | 'square';
     /**
      * Expected
      */
@@ -4039,6 +4093,11 @@ export type MediaKindResponse = {
      * Acquisition Enabled
      */
     acquisition_enabled: boolean;
+    /**
+     * Cover Aspect
+     */
+    cover_aspect: 'poster' | 'square';
+    default_library_views: DefaultLibraryViewsResponse;
     /**
      * Enabled
      */
@@ -4682,6 +4741,10 @@ export type OverviewResponse = {
  */
 export type OwnRequestResponse = {
     /**
+     * Cover Aspect
+     */
+    cover_aspect?: 'poster' | 'square';
+    /**
      * Expected
      */
     expected: string | null;
@@ -5184,7 +5247,7 @@ export type PosterViewOptions = {
     /**
      * Facts
      */
-    facts?: Array<'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added'> | null;
+    facts?: Array<'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added' | 'author' | 'narrator' | 'runtime'> | null;
     /**
      * Size
      */
@@ -5198,7 +5261,7 @@ export type PosterViewResponse = {
     /**
      * Facts
      */
-    facts: Array<'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added'> | null;
+    facts: Array<'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added' | 'author' | 'narrator' | 'runtime'> | null;
     /**
      * Size
      */
@@ -5814,6 +5877,10 @@ export type ReleaseResponse = {
  */
 export type RemainingRequestsResponse = {
     /**
+     * Cover Aspect
+     */
+    cover_aspect?: 'poster' | 'square';
+    /**
      * Kind
      */
     kind: string;
@@ -6076,6 +6143,10 @@ export type RequestCandidateResponse = {
      * Authors
      */
     authors: Array<string>;
+    /**
+     * Cover Aspect
+     */
+    cover_aspect?: 'poster' | 'square';
     /**
      * Has Backdrop
      */
@@ -6564,6 +6635,10 @@ export type RequestableTitleResponse = {
      * Collection Title
      */
     collection_title: string | null;
+    /**
+     * Cover Aspect
+     */
+    cover_aspect?: 'poster' | 'square';
     /**
      * Digital Release
      */
@@ -7725,7 +7800,7 @@ export type TableViewOptions = {
     /**
      * Columns
      */
-    columns?: Array<'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added'> | null;
+    columns?: Array<'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added' | 'author' | 'narrator' | 'runtime'> | null;
 };
 
 /**
@@ -7735,7 +7810,7 @@ export type TableViewResponse = {
     /**
      * Columns
      */
-    columns: Array<'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added'> | null;
+    columns: Array<'year' | 'kind' | 'items' | 'files' | 'missing' | 'monitored' | 'size' | 'profile' | 'status' | 'network' | 'release' | 'aired' | 'rating' | 'path' | 'added' | 'author' | 'narrator' | 'runtime'> | null;
 };
 
 /**

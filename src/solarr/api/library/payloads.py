@@ -112,6 +112,9 @@ def library_entry_payload(entry: LibraryEntry) -> dict[str, object]:
         "release": _date_text(entry.release),
         "last_aired": _date_text(entry.aired),
         "rating": entry.rating,
+        "author": entry.author or None,
+        "narrator": entry.narrator or None,
+        "runtime_minutes": entry.runtime_minutes,
     }
 
 
@@ -124,6 +127,7 @@ def library_field_payload(field: LibraryField) -> dict[str, object]:
         "sortable": field.sortable,
         "filterable": field.filterable,
         "descending_first": field.descending_first,
+        "media_kinds": None if field.media_kinds is None else list(field.media_kinds),
     }
 
 

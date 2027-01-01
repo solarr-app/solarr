@@ -46,7 +46,21 @@ from .schema import (
 from .snapshot import read_snapshot
 
 _NULLABLE_SORTS = frozenset(
-    {"year", "kind", "profile", "status", "network", "release", "aired", "rating", "path", "added"}
+    {
+        "year",
+        "kind",
+        "profile",
+        "status",
+        "network",
+        "release",
+        "aired",
+        "rating",
+        "path",
+        "added",
+        "author",
+        "narrator",
+        "runtime",
+    }
 )
 
 
@@ -72,6 +86,9 @@ class LibrarySummaryRecord:
     release: date | None
     aired: date | None
     rating: float | None
+    author: str = ""
+    narrator: str = ""
+    runtime_minutes: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,6 +152,9 @@ def _summary_values(
     )
     status = "" if summary is None else summary.status
     origin = "" if facts is None else facts.origin
+    author = "" if facts is None else facts.author
+    narrator = "" if facts is None else facts.narrator
+    runtime_minutes = None if facts is None else facts.runtime_minutes
     release_date = None if facts is None else facts.upcoming
     aired_date = None if facts is None else facts.latest
     return {
@@ -156,6 +176,11 @@ def _summary_values(
         "status_sort": _text_sort(status),
         "origin": origin,
         "origin_sort": _text_sort(origin),
+        "author": author,
+        "author_sort": _text_sort(author),
+        "narrator": narrator,
+        "narrator_sort": _text_sort(narrator),
+        "runtime_minutes": runtime_minutes,
         "release_date": release_date,
         "aired_date": aired_date,
         "rating": _rating(summary),
@@ -569,6 +594,9 @@ class LibrarySummaryStore:
                     release=summary.release_date,
                     aired=summary.aired_date,
                     rating=summary.rating,
+                    author=summary.author or "",
+                    narrator=summary.narrator or "",
+                    runtime_minutes=summary.runtime_minutes,
                 )
             )
         return LibrarySummaryPage(tuple(items), index, size, total)
@@ -715,6 +743,12 @@ class LibrarySummaryStore:
             primary = s.status_sort
         elif sort == "network":
             primary = s.origin_sort
+        elif sort == "author":
+            primary = s.author_sort
+        elif sort == "narrator":
+            primary = s.narrator_sort
+        elif sort == "runtime":
+            primary = s.runtime_minutes
         elif sort == "release":
             primary = s.release_date
         elif sort == "aired":

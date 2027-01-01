@@ -11,6 +11,7 @@ function makeCandidate(title: string, overrides: Partial<RequestCandidate> = {})
   return {
     abridged: null,
     authors: [],
+    coverAspect: 'poster',
     hasBackdrop: false,
     hasPoster: true,
     holding: null,

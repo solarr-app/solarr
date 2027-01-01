@@ -58,6 +58,7 @@ export function useInterfacePreferences(): InterfacePreferences | null {
 export type PreferencesChange = {
   libraryLayout?: LibraryLayout | null
   libraryViews?: LibraryViewsOptions
+  libraryViewsByKind?: Readonly<Record<string, LibraryViewsOptions>>
   mutedNotices?: readonly MutableNotice[]
   /** Remembered values of the pages named, only the keys a change touched (ADR-0068). */
   pages?: PagesChange
@@ -80,6 +81,14 @@ export function applyChange(
     ...(change.libraryViews === undefined
       ? {}
       : { libraryViews: mergeViews(preferences.libraryViews, change.libraryViews) }),
+    ...(change.libraryViewsByKind === undefined
+      ? {}
+      : {
+          libraryViewsByKind: mergeViewsByKind(
+            preferences.libraryViewsByKind,
+            change.libraryViewsByKind,
+          ),
+        }),
     ...(change.mutedNotices === undefined ? {} : { mutedNotices: change.mutedNotices }),
     ...(change.pages === undefined ? {} : { pages: mergePages(preferences.pages, change.pages) }),
     ...(change.startPage === undefined ? {} : { startPage: change.startPage }),
@@ -142,6 +151,17 @@ function mergeViews(
   }
 }
 
+function mergeViewsByKind(
+  saved: Readonly<Record<string, LibraryViewOptions>> | undefined,
+  patch: Readonly<Record<string, LibraryViewsOptions>>,
+): Readonly<Record<string, LibraryViewOptions>> {
+  const next: Record<string, LibraryViewOptions> = { ...saved }
+  for (const [kind, views] of Object.entries(patch)) {
+    next[kind] = mergeViews(next[kind], views)
+  }
+  return next
+}
+
 /** RFC 7386 for one key: an absent section or key keeps, a null one clears. */
 function merged<TSection, TValue>(
   saved: TValue | null,
@@ -183,7 +203,9 @@ export function useSavePreferences(): UseMutationResult<
         // Only the keys this change names, so a control never resets
         // another's choice (ADR-0062).
         body: {
-          ...(change.libraryLayout === undefined && change.libraryViews === undefined
+          ...(change.libraryLayout === undefined &&
+          change.libraryViews === undefined &&
+          change.libraryViewsByKind === undefined
             ? {}
             : {
                 library: {
@@ -191,6 +213,9 @@ export function useSavePreferences(): UseMutationResult<
                     ? {}
                     : { default_layout: change.libraryLayout }),
                   ...(change.libraryViews === undefined ? {} : { views: change.libraryViews }),
+                  ...(change.libraryViewsByKind === undefined
+                    ? {}
+                    : { views_by_kind: { ...change.libraryViewsByKind } }),
                 },
               }),
           ...(change.mutedNotices === undefined

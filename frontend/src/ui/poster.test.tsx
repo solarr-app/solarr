@@ -23,3 +23,10 @@ test('the placeholder takes whole characters, not half of one', () => {
 
   expect(screen.getByText('👨‍👩‍👧家')).toBeInTheDocument()
 })
+
+test('renders square 1:1 box when aspect="square" and 2:3 by default', () => {
+  const { rerender } = render(<Poster alt="Dune" src="/poster" />)
+  expect(screen.getByRole('img').parentElement?.className).toContain('aspect-[2/3]')
+  rerender(<Poster alt="Project Hail Mary" aspect="square" src="/poster" />)
+  expect(screen.getByRole('img').parentElement?.className).toContain('aspect-square')
+})
