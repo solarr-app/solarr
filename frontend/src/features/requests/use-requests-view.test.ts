@@ -32,11 +32,11 @@ test('falls through legacy all or unknown asked kind to saved preference', () =>
 
 test('returns first valid allowed kind from legacy multi-kind saved preference', () => {
   expect(
-    resolveActiveKind(undefined, ['podcast', 'audiobook', 'series'], [
-      entry('movie'),
-      entry('series'),
-      entry('audiobook'),
-    ]),
+    resolveActiveKind(
+      undefined,
+      ['podcast', 'audiobook', 'series'],
+      [entry('movie'), entry('series'), entry('audiobook')],
+    ),
   ).toBe('audiobook')
 })
 

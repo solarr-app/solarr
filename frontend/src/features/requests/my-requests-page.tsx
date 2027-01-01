@@ -149,11 +149,14 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
     // On a phone, focusing the search field after clearing would bring the keyboard up over the feed.
     if (isNarrow) {
       requestAnimationFrame(() => {
-        page.current
-          ?.querySelector<HTMLElement>(
+        const target =
+          page.current?.querySelector<HTMLElement>(
             `[role="tablist"][aria-label="${t('requests.feed.label')}"] [role="tab"][aria-selected="true"]`,
+          ) ??
+          page.current?.querySelector<HTMLElement>(
+            `[role="tablist"][aria-label="${t('requests.kind.label')}"] [role="tab"][aria-selected="true"]`,
           )
-          ?.focus()
+        target?.focus()
       })
       return
     }

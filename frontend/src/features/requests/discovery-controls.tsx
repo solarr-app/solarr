@@ -1,19 +1,11 @@
-import { type ReactNode, type RefObject, useId, useState } from 'react'
+import { type ReactNode, type RefObject, useState } from 'react'
 import { Tab, TabList, TabPanel, Tabs as AriaTabs } from 'react-aria-components'
 
 import type { RemainingRequests } from '../../api/reads'
-import { useI18n, useTranslate } from '../../i18n/i18n-context'
-import {
-  Button,
-  Checkbox,
-  Icon,
-  type IconName,
-  OptionsPopover,
-  TextField,
-} from '../../ui'
+import { useTranslate } from '../../i18n/i18n-context'
+import { Button, Checkbox, Icon, type IconName, TextField } from '../../ui'
 import { stickyPageBarClass, useStickyPageBarHeight } from './phone-filter-bar'
 import {
-  kindChoiceLabel,
   remainingLabel,
   requestKindSearchPlaceholder,
   requestKindSwitchLabel,
@@ -161,93 +153,17 @@ export function KindTabs({
         {quota === undefined || quota === null ? null : <div className="shrink-0">{quota}</div>}
       </div>
       <TabPanel
-        className={isNarrow ? 'flex min-w-0 flex-col gap-2 outline-none' : 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 outline-none'}
+        className={
+          isNarrow
+            ? 'flex min-w-0 flex-col gap-2 outline-none'
+            : 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 outline-none'
+        }
         id={view.kind}
         key={view.kind}
       >
         {children}
       </TabPanel>
     </AriaTabs>
-  )
-}
-
-/**
- * Multi-select media type filter kept temporarily until Task 4 decouples
- * `my-requests-panel.tsx`.
- */
-export function KindFilter({
-  isAll,
-  kinds,
-  onSelectAll,
-  onToggle,
-  selected,
-  variant = 'popover',
-}: Readonly<{
-  isAll: boolean
-  kinds: readonly string[]
-  onSelectAll: () => void
-  onToggle: (kind: string, checked: boolean) => void
-  selected: readonly string[]
-  variant?: 'popover' | 'list'
-}>) {
-  const { formatList, t } = useI18n()
-  const labelId = useId()
-  if (kinds.length < 2) return null
-
-  const checkboxes = (
-    <div className="grid gap-1.5">
-      {kinds.map((kind) => (
-        <Checkbox
-          isSelected={!isAll && selected.includes(kind)}
-          key={kind}
-          label={requestKindSwitchLabel(t, kind)}
-          onChange={(checked) => onToggle(kind, checked)}
-          variant="box"
-        />
-      ))}
-    </div>
-  )
-
-  if (variant === 'list') {
-    return (
-      <div aria-labelledby={labelId} className="grid content-start gap-2" role="group">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-label text-fg-secondary" id={labelId}>
-            {t('requests.kind.label')}
-          </span>
-          {isAll ? null : (
-            <Button onPress={onSelectAll} variant="ghost">
-              {kindChoiceLabel(t, 'all')}
-            </Button>
-          )}
-        </div>
-        {checkboxes}
-      </div>
-    )
-  }
-
-  const summary = isAll
-    ? kindChoiceLabel(t, 'all')
-    : formatList(selected.map((kind) => requestKindSwitchLabel(t, kind)))
-
-  return (
-    <OptionsPopover
-      align="start"
-      ariaLabel={`${t('requests.kind.label')}: ${summary}`}
-      data-testid="requests-kind-filter"
-      filter={{ isActive: !isAll }}
-      label={summary}
-      popoverClassName="w-52 max-w-[calc(100vw-2rem)]"
-      title={t('requests.kind.label')}
-      titleHidden
-    >
-      {checkboxes}
-      <div className="border-t border-border pt-2.5">
-        <Button isDisabled={isAll} onPress={onSelectAll} variant="secondary">
-          {kindChoiceLabel(t, 'all')}
-        </Button>
-      </div>
-    </OptionsPopover>
   )
 }
 

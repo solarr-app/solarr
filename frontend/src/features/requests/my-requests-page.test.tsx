@@ -766,7 +766,10 @@ test.each([
 ])('%s resolves cleanly to %s', async (path, tabLabel, expectedParam) => {
   const host = stubHost({ remaining: () => [movies, series] })
   open(path)
-  expect(await screen.findByRole('tab', { name: tabLabel })).toHaveAttribute('aria-selected', 'true')
+  expect(await screen.findByRole('tab', { name: tabLabel })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
   await waitFor(() => expect(host.discovers()[0]).toContain(expectedParam))
 })
 
@@ -999,7 +1002,9 @@ test('switching media type tab queries that kind and saves the preference to the
   const tablist = await screen.findByRole('tablist', { name: 'Media type' })
   await userEvent.click(within(tablist).getByRole('tab', { name: 'TV' }))
   await waitFor(() => expect(address()).toBe('?kind=series'))
-  await waitFor(() => expect(host.discovers().some((call) => call.includes('kind=series'))).toBe(true))
+  await waitFor(() =>
+    expect(host.discovers().some((call) => call.includes('kind=series'))).toBe(true),
+  )
   await waitFor(() =>
     expect(host.patches).toContainEqual({ pages: { requests: { kinds: ['series'] } } }),
   )
@@ -1026,7 +1031,9 @@ test('remembered media kinds reopen on /requests unless the URL asks for another
   )
 
   expect(await screen.findByRole('tab', { name: 'TV' })).toHaveAttribute('aria-selected', 'true')
-  await waitFor(() => expect(host.discovers().some((call) => call.includes('kind=series'))).toBe(true))
+  await waitFor(() =>
+    expect(host.discovers().some((call) => call.includes('kind=series'))).toBe(true),
+  )
   expect(host.patches).toEqual([])
   first.unmount()
 
@@ -1042,7 +1049,7 @@ test('remembered media kinds reopen on /requests unless the URL asks for another
   expect(host.patches).toEqual([])
 })
 
-test('my requests tab filters by multiple media kinds at once', async () => {
+test('my requests tab filters by a single media kind or All', async () => {
   stubHost({
     mine: () => [
       ownRequestWire({ id: 1, kind: 'movie', title: 'Dune: Part Two' }),
@@ -1056,13 +1063,18 @@ test('my requests tab filters by multiple media kinds at once', async () => {
   const list = await screen.findByTestId('my-requests-list')
   expect(within(list).getAllByRole('listitem')).toHaveLength(3)
 
-  const popover = await openKindFilter()
-  await userEvent.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
-  await userEvent.click(within(popover).getByRole('checkbox', { name: 'TV' }))
+  const select = screen.getByRole('button', { name: /Media type/ })
+  await userEvent.click(select)
+  await userEvent.click(await screen.findByRole('option', { name: 'TV' }))
   const filtered = screen.getByTestId('my-requests-list')
-  expect(filtered).toHaveTextContent('Dune: Part Two')
   expect(filtered).toHaveTextContent('Severance')
+  expect(filtered).not.toHaveTextContent('Dune: Part Two')
   expect(filtered).not.toHaveTextContent('Project Hail Mary')
+
+  await userEvent.click(screen.getByRole('button', { name: /Media type/ }))
+  await userEvent.click(await screen.findByRole('option', { name: 'All' }))
+  expect(within(screen.getByTestId('my-requests-list')).getAllByRole('listitem')).toHaveLength(3)
+  await expectNoAccessibilityViolations(document.body)
 })
 
 test('revoking the active kind while Discover is open falls back cleanly without serving stale titles', async () => {

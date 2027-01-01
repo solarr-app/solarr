@@ -6,9 +6,8 @@ import { myRequestsQuery } from '../../api/queries'
 import type { OwnRequest, RequestStatus } from '../../api/reads'
 import { narrowDataQuery, useMediaQuery } from '../../design/use-media-query'
 import { useI18n, useTranslate } from '../../i18n/i18n-context'
-import { Button, EmptyState, RadioGroup, TextField } from '../../ui'
+import { Button, EmptyState, RadioGroup, Select, TextField } from '../../ui'
 import { ReadState } from '../read-state'
-import { KindFilter } from './discovery-controls'
 import { PhoneFilterBar } from './phone-filter-bar'
 import { RequestTitleLink } from './request-cells'
 import { RequestList, type RequestListProps } from './request-list'
@@ -49,27 +48,17 @@ export function FilteredRequests<TRow extends OwnRequest>({
 }: Readonly<
   Omit<RequestListProps<TRow>, 'testId'> & { searchPlaceholder: string; testId: string }
 >) {
-  const { formatList, t } = useI18n()
+  const { t } = useI18n()
   const isNarrow = useMediaQuery(narrowDataQuery)
   const [status, setStatus] = useState<RequestStatusFilter>('all')
-  const [selectedKinds, setSelectedKinds] = useState<readonly string[]>([])
+  const [selectedKind, setSelectedKind] = useState<string>('all')
   const [query, setQuery] = useState('')
 
   const kinds = [...new Set(rows.map((row) => row.kind))].sort((a, b) => kindRank(a) - kindRank(b))
-  const activeKinds = kinds.filter((entry) => selectedKinds.includes(entry))
-  const isAllKinds = activeKinds.length === 0 || activeKinds.length === kinds.length
-  const toggleKind = (kind: string, checked: boolean) => {
-    if (isAllKinds) {
-      const next = checked ? [kind] : kinds.filter((entry) => entry !== kind)
-      setSelectedKinds(next.length === kinds.length ? [] : next)
-      return
-    }
-    const next = checked ? [...activeKinds, kind] : activeKinds.filter((entry) => entry !== kind)
-    setSelectedKinds(next.length === 0 || next.length === kinds.length ? [] : next)
-  }
+  const activeKind = selectedKind !== 'all' && kinds.includes(selectedKind) ? selectedKind : 'all'
   const term = query.trim().toLowerCase()
   const matches = (row: TRow) =>
-    (isAllKinds || activeKinds.includes(row.kind)) &&
+    (activeKind === 'all' || row.kind === activeKind) &&
     [row.title, row.partLabel, list.personOf?.(row)].some((words) =>
       words?.toLowerCase().includes(term),
     )
@@ -81,7 +70,7 @@ export function FilteredRequests<TRow extends OwnRequest>({
           <Button
             onPress={() => {
               setStatus('all')
-              setSelectedKinds([])
+              setSelectedKind('all')
               setQuery('')
             }}
           >
@@ -118,23 +107,33 @@ export function FilteredRequests<TRow extends OwnRequest>({
       variant="search"
     />
   )
+  const kindOptions = [
+    { id: 'all', label: kindChoiceLabel(t, 'all') },
+    ...kinds.map((entry) => ({ id: entry, label: requestKindSwitchLabel(t, entry) })),
+  ]
   const kindFilter =
     kinds.length > 1 ? (
-      <KindFilter
-        isAll={isAllKinds}
-        kinds={kinds}
-        onSelectAll={() => setSelectedKinds([])}
-        onToggle={toggleKind}
-        selected={activeKinds}
-        variant={isNarrow ? 'list' : 'popover'}
-      />
+      isNarrow ? (
+        <RadioGroup
+          label={t('requests.kind.label')}
+          onChange={setSelectedKind}
+          options={kindOptions.map((option) => ({ label: option.label, value: option.id }))}
+          value={activeKind}
+          variant="pills"
+        />
+      ) : (
+        <Select
+          className="w-full sm:w-auto sm:min-w-40"
+          isActive={activeKind !== 'all'}
+          label={t('requests.kind.label')}
+          labelHidden
+          onChange={setSelectedKind}
+          options={kindOptions}
+          value={activeKind}
+        />
+      )
     ) : undefined
-  const phoneKindLabel =
-    kindFilter === undefined
-      ? undefined
-      : isAllKinds
-        ? kindChoiceLabel(t, 'all')
-        : formatList(activeKinds.map((entry) => requestKindSwitchLabel(t, entry)))
+  const phoneKindLabel = kindFilter === undefined ? undefined : kindChoiceLabel(t, activeKind)
 
   if (isNarrow) {
     return (
