@@ -163,6 +163,7 @@ export function KindTabs({
       <TabPanel
         className={isNarrow ? 'flex min-w-0 flex-col gap-2 outline-none' : 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 outline-none'}
         id={view.kind}
+        key={view.kind}
       >
         {children}
       </TabPanel>

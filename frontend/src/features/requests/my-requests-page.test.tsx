@@ -200,10 +200,6 @@ const cardTitles = (within_: HTMLElement) =>
   within(within_)
     .queryAllByRole('button')
     .map((card) => card.querySelector('.line-clamp-2')?.textContent)
-const openKindFilter = async (user: Pick<typeof userEvent, 'click'> = userEvent) => {
-  await user.click(await screen.findByRole('button', { name: /^Media type:/ }))
-  return screen.findByTestId('requests-kind-filter')
-}
 
 afterEach(() => {
   vi.useRealTimers()
@@ -212,51 +208,45 @@ afterEach(() => {
   fireEvent(document, new Event('visibilitychange'))
 })
 
-test('offers allowed media types only, with what is left of each, or of those chosen', async () => {
+test('offers allowed media types as single-select tabs with active quota and search placeholder', async () => {
   stubHost({ remaining: () => [movies, series, audiobooks] })
-  open()
+  const { container } = renderApp(
+    <>
+      <MyRequestsPage />
+      <Address />
+    </>,
+    { initialPath: '/requests', session: sessionFor('requester') },
+  )
 
-  expect(await screen.findByRole('button', { name: 'Media type: All' })).toBeInTheDocument()
-  const popover = await openKindFilter()
-  expect(within(popover).getByRole('checkbox', { name: 'Movies' })).not.toBeChecked()
-  expect(within(popover).getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
-  expect(within(popover).getByRole('button', { name: 'All' })).toBeDisabled()
-  const quota = screen.getByTestId('requests-quota')
-  expect(quota).toHaveTextContent('3 of 5 movies left this week')
-  expect(quota).toHaveTextContent('1 of 3 seasons left this week')
-  expect(quota).toHaveTextContent('Movies 3/5')
-  expect(quota).toHaveTextContent('TV 1/3')
+  const tablist = await screen.findByRole('tablist', { name: 'Media type' })
+  expect(within(tablist).queryByRole('tab', { name: 'All' })).not.toBeInTheDocument()
+  expect(within(tablist).getByRole('tab', { name: 'Movies' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  expect(screen.getByTestId('requests-quota').textContent).toBe('3 of 5 movies left this week')
+  expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Search movies…')
 
-  await userEvent.click(within(popover).getByRole('checkbox', { name: 'TV' }))
-  expect(screen.getByTestId('requests-quota').textContent).toBe('1 of 3 seasons left this week')
+  await userEvent.click(within(tablist).getByRole('tab', { name: 'TV' }))
   await waitFor(() => expect(address()).toBe('?kind=series'))
+  expect(within(tablist).getByRole('tab', { name: 'TV' })).toHaveAttribute('aria-selected', 'true')
+  expect(screen.getByTestId('requests-quota').textContent).toBe('1 of 3 seasons left this week')
+  expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Search TV shows…')
 
-  // Adding Movies selects both Movies and TV while excluding Audiobooks.
-  await userEvent.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
-  await waitFor(() => expect(address()).toBe('?kind=movie,series'))
-  expect(within(popover).getByRole('checkbox', { name: 'Movies' })).toBeChecked()
-  expect(within(popover).getByRole('checkbox', { name: 'TV' })).toBeChecked()
-  expect(within(popover).getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
-  expect(within(popover).getByRole('button', { name: 'All' })).toBeEnabled()
-  expect(screen.getByTestId('requests-quota')).toHaveTextContent('Movies 3/5')
-  expect(screen.getByTestId('requests-quota')).toHaveTextContent('TV 1/3')
-  expect(screen.getByTestId('requests-quota')).not.toHaveTextContent('Audiobooks')
+  await userEvent.click(within(tablist).getByRole('tab', { name: 'Audiobooks' }))
+  await waitFor(() => expect(address()).toBe('?kind=audiobook'))
+  expect(screen.getByTestId('requests-quota').textContent).toBe('No weekly limit')
+  expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Search audiobooks…')
+  await expectNoAccessibilityViolations(container)
 })
 
-test('a media type without a limit is still in the summary of all', async () => {
-  stubHost({ remaining: () => [movies, audiobooks] })
-  open()
-  const quota = await screen.findByTestId('requests-quota')
-  expect(quota).toHaveTextContent('Movies 3/5 left')
-  expect(quota).toHaveTextContent('Audiobooks no limit')
-})
-
-test('a single allowed media type needs no switch, and no limit is said in words', async () => {
+test('a single allowed media type needs no tabs, and no limit is said in words', async () => {
   const host = stubHost({ remaining: () => [audiobooks] })
   open()
 
   expect(await screen.findByText('No weekly limit')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: /^Media type:/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('tablist', { name: 'Media type' })).not.toBeInTheDocument()
+  expect(screen.getByRole('searchbox')).toHaveAttribute('placeholder', 'Search audiobooks…')
   await waitFor(() => expect(host.discovers()[0]).toContain('kind=audiobook'))
 })
 
@@ -335,12 +325,12 @@ test('a failure reading remaining requests shows an error state with retry and k
   expect(screen.getByRole('searchbox')).toBeInTheDocument()
 })
 
-test('a media type not set up shows the fixed message in place of its search and feed', async () => {
+test('a media type not set up shows the fixed message in place of its search and feed, and default skips it', async () => {
   const host = stubHost({
     mine: () => [ownRequestWire()],
     remaining: () => [{ ...movies, set_up: false }, series],
   })
-  open('/requests?kind=movie')
+  const first = open('/requests?kind=movie')
 
   expect(
     await screen.findByText('Movie requests are not set up yet. Ask your admin.'),
@@ -351,14 +341,18 @@ test('a media type not set up shows the fixed message in place of its search and
   expect(await screen.findByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
   expect(host.discovers()).toEqual([])
 
-  const popover = await openKindFilter()
-  await userEvent.click(within(popover).getByRole('checkbox', { name: 'TV' }))
-  await userEvent.keyboard('{Escape}')
+  await userEvent.click(screen.getByRole('tab', { name: 'TV' }))
   expect(await screen.findByRole('searchbox')).toBeInTheDocument()
-  await waitFor(() => expect(host.discovers()[0]).toContain('kind=all'))
+  await waitFor(() => expect(host.discovers()[0]).toContain('kind=series'))
+  first.unmount()
+
+  // Without a URL or saved preference, landing defaults to the first set-up kind.
+  open('/requests')
+  const tablist = await screen.findByRole('tablist', { name: 'Media type' })
+  expect(within(tablist).getByRole('tab', { name: 'TV' })).toHaveAttribute('aria-selected', 'true')
 })
 
-test('with nothing set up, All says so once and asks for no feed', async () => {
+test('with nothing set up, the first allowed kind says so and asks for no feed', async () => {
   const host = stubHost({
     remaining: () => [
       { ...movies, set_up: false },
@@ -367,7 +361,9 @@ test('with nothing set up, All says so once and asks for no feed', async () => {
   })
   open()
 
-  expect(await screen.findByText('Requests are not set up yet. Ask your admin.')).toBeVisible()
+  expect(
+    await screen.findByText('Movie requests are not set up yet. Ask your admin.'),
+  ).toBeVisible()
   expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
   expect(host.discovers()).toEqual([])
 })
@@ -616,9 +612,9 @@ test('search results replace the feed, show availability marks, and clear back t
   await userEvent.click(screen.getByRole('button', { name: 'Search' }))
 
   const results = await screen.findByTestId('request-search-results')
-  // One search over every media type the reader has.
+  // Searches within the active media type.
   expect(host.calls.filter((call) => call.includes('/search'))).toEqual([
-    'GET /api/v1/requests/search?kind=all&term=Arrival',
+    'GET /api/v1/requests/search?kind=movie&term=Arrival',
   ])
   expect(within(results).getByRole('button', { name: /^Available\s*Arrival/ })).toBeVisible()
   expect(within(results).getByText('Available so far')).toBeInTheDocument()
@@ -730,7 +726,7 @@ test('the address holds the whole view, and each change keeps the rest of it', a
 
   const results = await screen.findByTestId('request-search-results')
   expect(cardTitles(results)).toEqual(['Found tide'])
-  expect(screen.getByRole('button', { name: 'Media type: TV' })).toBeInTheDocument()
+  expect(screen.getByRole('tab', { name: 'TV' })).toHaveAttribute('aria-selected', 'true')
   expect(screen.getByRole('checkbox', { name: 'Hide available' })).toBeChecked()
   const field = screen.getByRole('searchbox')
   expect(field).toHaveValue('tide')
@@ -747,30 +743,32 @@ test('the address holds the whole view, and each change keeps the rest of it', a
     expect(address()).toBe('?kind=series&feed=popular&hideAvailable=true&query=coast'),
   )
 
-  // Adding the other allowed kind selects all; clicking Movies then narrows to Movies alone.
-  const popover = await openKindFilter(user)
-  await user.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
-  await waitFor(() => expect(address()).toBe('?feed=popular&hideAvailable=true&query=coast'))
-  await user.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
+  // Switching media types preserves the active search query and re-runs it in the new kind.
+  await user.click(screen.getByRole('tab', { name: 'Movies' }))
   await waitFor(() =>
-    expect(address()).toBe('?feed=popular&hideAvailable=true&query=coast&kind=movie'),
+    expect(address()).toBe('?kind=movie&feed=popular&hideAvailable=true&query=coast'),
   )
-  await user.keyboard('{Escape}')
+  await waitFor(() =>
+    expect(host.calls.some((call) => call.includes('/search?kind=movie&term=coast'))).toBe(true),
+  )
+  expect(screen.getByRole('searchbox')).toHaveValue('coast')
   await user.click(screen.getByRole('button', { name: 'Clear search' }))
-  await waitFor(() => expect(address()).toBe('?feed=popular&hideAvailable=true&kind=movie'))
+  await waitFor(() => expect(address()).toBe('?kind=movie&feed=popular&hideAvailable=true'))
   await user.click(await screen.findByRole('radio', { name: 'Coming soon' }))
-  await waitFor(() => expect(address()).toBe('?feed=upcoming&hideAvailable=true&kind=movie'))
+  await waitFor(() => expect(address()).toBe('?kind=movie&feed=upcoming&hideAvailable=true'))
 })
 
-test.each(['/requests?kind=podcast', '/requests?kind=audiobook'])(
-  '%s, unknown or not allowed, is read as every type',
-  async (path) => {
-    const host = stubHost({ remaining: () => [movies, series] })
-    open(path)
-    expect(await screen.findByRole('button', { name: 'Media type: All' })).toBeInTheDocument()
-    await waitFor(() => expect(host.discovers()[0]).toContain('kind=all'))
-  },
-)
+test.each([
+  ['/requests?kind=podcast', 'Movies', 'kind=movie'],
+  ['/requests?kind=audiobook', 'Movies', 'kind=movie'],
+  ['/requests?kind=all', 'Movies', 'kind=movie'],
+  ['/requests?kind=series,movie', 'TV', 'kind=series'],
+])('%s resolves cleanly to %s', async (path, tabLabel, expectedParam) => {
+  const host = stubHost({ remaining: () => [movies, series] })
+  open(path)
+  expect(await screen.findByRole('tab', { name: tabLabel })).toHaveAttribute('aria-selected', 'true')
+  await waitFor(() => expect(host.discovers()[0]).toContain(expectedParam))
+})
 
 test('clearing search puts the focus into the search field', async () => {
   stubHost({ search: () => [candidate('Dune')] })
@@ -806,18 +804,22 @@ test('a phone has feed tabs and a search bar, and one of each control', async ()
   await waitFor(() => expect(address()).toBe('?kind=movie&feed=popular'))
   expect(await screen.findByRole('tabpanel', { name: 'Popular' })).not.toHaveAttribute('inert')
 
-  // The filters, counted on their button.
-  const filters = screen.getByRole('button', { name: 'Filters Movies' })
-  await userEvent.click(filters)
-  const sheet = await screen.findByRole('dialog', { name: 'Filters' })
-  await userEvent.click(within(sheet).getByRole('button', { name: 'All' }))
-  await waitFor(() => expect(address()).toBe('?feed=popular'))
-  await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Hide available' }))
-  await waitFor(() => expect(address()).toBe('?feed=popular&hideAvailable=true'))
+  // Media type tabs sit visibly above the sticky bar, and Hide available toggles directly without a sheet.
+  const mediaTabs = screen.getByRole('tablist', { name: 'Media type' })
+  expect(within(mediaTabs).getByRole('tab', { name: 'Movies' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  expect(screen.queryByRole('button', { name: /^Filters/ })).not.toBeInTheDocument()
+  const hideToggle = within(screen.getByTestId('discovery-bar')).getByRole('button', {
+    name: 'Hide available',
+  })
+  await userEvent.click(hideToggle)
+  await waitFor(() => expect(address()).toBe('?kind=movie&feed=popular&hideAvailable=true'))
+  expect(hideToggle).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(within(mediaTabs).getByRole('tab', { name: 'TV' }))
+  await waitFor(() => expect(address()).toBe('?kind=series&feed=popular&hideAvailable=true'))
   await expectNoAccessibilityViolations(document.body)
-  await userEvent.click(within(sheet).getByRole('button', { name: 'Done' }))
-  await waitFor(() => expect(sheet).not.toBeInTheDocument())
-  expect(screen.getByRole('button', { name: 'Filters All 1 active' })).toBeInTheDocument()
 
   // My requests opens from the mobile drawer, without the discovery bar.
   await userEvent.click(screen.getByRole('button', { name: 'Sections' }))
@@ -975,7 +977,7 @@ test('an admin sees discovery and toggles everyone’s requests without polling 
   expect(host.calls.filter((call) => call.includes('/requests/mine'))).toEqual([])
 })
 
-test('selecting multiple media kinds queries them together and saves the preference to the account', async () => {
+test('switching media type tab queries that kind and saves the preference to the account', async () => {
   const host = stubHost({
     discover: () => feedPage([candidate('Arrival')]),
     remaining: () => [movies, series, audiobooks],
@@ -994,23 +996,13 @@ test('selecting multiple media kinds queries them together and saves the prefere
     },
   )
 
-  const popover = await openKindFilter()
-  await userEvent.click(within(popover).getByRole('checkbox', { name: 'Movies' }))
-  await waitFor(() => expect(address()).toBe('?kind=movie'))
-
-  await userEvent.click(within(popover).getByRole('checkbox', { name: 'TV' }))
-  await waitFor(() => expect(address()).toBe('?kind=movie,series'))
+  const tablist = await screen.findByRole('tablist', { name: 'Media type' })
+  await userEvent.click(within(tablist).getByRole('tab', { name: 'TV' }))
+  await waitFor(() => expect(address()).toBe('?kind=series'))
+  await waitFor(() => expect(host.discovers().some((call) => call.includes('kind=series'))).toBe(true))
   await waitFor(() =>
-    expect(host.discovers().some((call) => call.includes('kind=movie&kind=series'))).toBe(true),
+    expect(host.patches).toContainEqual({ pages: { requests: { kinds: ['series'] } } }),
   )
-  await waitFor(() =>
-    expect(host.patches).toContainEqual({ pages: { requests: { kinds: ['movie', 'series'] } } }),
-  )
-
-  // Selecting All resets the saved preference to null.
-  await userEvent.click(within(popover).getByRole('button', { name: 'All' }))
-  await waitFor(() => expect(address()).toBe(''))
-  await waitFor(() => expect(host.patches).toContainEqual({ pages: { requests: { kinds: null } } }))
 })
 
 test('remembered media kinds reopen on /requests unless the URL asks for another selection', async () => {
@@ -1022,7 +1014,7 @@ test('remembered media kinds reopen on /requests unless the URL asks for another
     ...sessionFor('requester'),
     preferences: {
       libraryLayout: null,
-      pages: { ...noPageViews, requests: { kinds: ['movie', 'series'] } },
+      pages: { ...noPageViews, requests: { kinds: ['series', 'audiobook'] } },
     },
   }
   const first = renderApp(
@@ -1033,18 +1025,12 @@ test('remembered media kinds reopen on /requests unless the URL asks for another
     { initialPath: '/requests', session: rememberedSession },
   )
 
-  expect(await screen.findByRole('button', { name: 'Media type: Movies, TV' })).toBeInTheDocument()
-  const popover = await openKindFilter()
-  expect(within(popover).getByRole('checkbox', { name: 'Movies' })).toBeChecked()
-  expect(within(popover).getByRole('checkbox', { name: 'TV' })).toBeChecked()
-  expect(within(popover).getByRole('checkbox', { name: 'Audiobooks' })).not.toBeChecked()
-  await waitFor(() =>
-    expect(host.discovers().some((call) => call.includes('kind=movie&kind=series'))).toBe(true),
-  )
+  expect(await screen.findByRole('tab', { name: 'TV' })).toHaveAttribute('aria-selected', 'true')
+  await waitFor(() => expect(host.discovers().some((call) => call.includes('kind=series'))).toBe(true))
   expect(host.patches).toEqual([])
   first.unmount()
 
-  // An explicit ?kind=all link overrides the remembered preference without overwriting it.
+  // A legacy ?kind=all link falls through to the remembered preference without overwriting it.
   renderApp(
     <>
       <MyRequestsPage />
@@ -1052,7 +1038,7 @@ test('remembered media kinds reopen on /requests unless the URL asks for another
     </>,
     { initialPath: '/requests?kind=all', session: rememberedSession },
   )
-  expect(await screen.findByRole('button', { name: 'Media type: All' })).toBeInTheDocument()
+  expect(await screen.findByRole('tab', { name: 'TV' })).toHaveAttribute('aria-selected', 'true')
   expect(host.patches).toEqual([])
 })
 
@@ -1079,7 +1065,7 @@ test('my requests tab filters by multiple media kinds at once', async () => {
   expect(filtered).not.toHaveTextContent('Project Hail Mary')
 })
 
-test('revoking an allowed kind while Discover is open refetches without serving stale titles', async () => {
+test('revoking the active kind while Discover is open falls back cleanly without serving stale titles', async () => {
   let allowed = [movies, series, audiobooks]
   let invalidate: (() => Promise<void>) | undefined
   function Probe() {
@@ -1088,9 +1074,9 @@ test('revoking an allowed kind while Discover is open refetches without serving 
     return null
   }
   stubHost({
-    discover: () =>
-      allowed.length === 3
-        ? feedPage([candidate('Arrival'), candidate('Project Hail Mary', { kind: 'audiobook' })])
+    discover: (url) =>
+      url.searchParams.get('kind') === 'audiobook'
+        ? feedPage([candidate('Project Hail Mary', { kind: 'audiobook' })])
         : feedPage([candidate('Arrival')]),
     remaining: () => allowed,
   })
@@ -1099,10 +1085,10 @@ test('revoking an allowed kind while Discover is open refetches without serving 
       <MyRequestsPage />
       <Probe />
     </>,
-    { initialPath: '/requests', session: sessionFor('requester') },
+    { initialPath: '/requests?kind=audiobook', session: sessionFor('requester') },
   )
 
-  expect(cardTitles(await grid())).toEqual(['Arrival', 'Project Hail Mary'])
+  expect(cardTitles(await grid())).toEqual(['Project Hail Mary'])
 
   allowed = [movies, series]
   await act(async () => {
@@ -1112,7 +1098,7 @@ test('revoking an allowed kind while Discover is open refetches without serving 
   await waitFor(() => expect(cardTitles(screen.getByTestId('discovery-grid'))).toEqual(['Arrival']))
 })
 
-test('on a phone, selecting an unconfigured kind inside Filters keeps the sheet open', async () => {
+test('on a phone, selecting an unconfigured kind tab shows its notice and keeps tabs visible', async () => {
   setMedia({ [narrowDataQuery]: true })
   stubHost({
     discover: () => feedPage([candidate('Severance', { kind: 'series' })]),
@@ -1120,14 +1106,31 @@ test('on a phone, selecting an unconfigured kind inside Filters keeps the sheet 
   })
   open('/requests')
 
-  const filters = await screen.findByRole('button', { name: 'Filters All' })
-  await userEvent.click(filters)
-  const sheet = await screen.findByRole('dialog', { name: 'Filters' })
-
-  await userEvent.click(within(sheet).getByRole('checkbox', { name: 'Movies' }))
+  const tablist = await screen.findByRole('tablist', { name: 'Media type' })
+  expect(within(tablist).getByRole('tab', { name: 'TV' })).toHaveAttribute('aria-selected', 'true')
+  await userEvent.click(within(tablist).getByRole('tab', { name: 'Movies' }))
   await waitFor(() => expect(address()).toBe('?kind=movie'))
-  expect(screen.getByRole('dialog', { name: 'Filters' })).toBeInTheDocument()
   expect(screen.getByText('Movie requests are not set up yet. Ask your admin.')).toBeInTheDocument()
+  expect(screen.getByRole('tablist', { name: 'Media type' })).toBeInTheDocument()
+})
+
+test('on a phone, a single allowed kind omits tabs and still toggles Hide available', async () => {
+  setMedia({ [narrowDataQuery]: true })
+  stubHost({
+    discover: () => feedPage([candidate('Arrival')]),
+    remaining: () => [movies],
+  })
+  open('/requests')
+
+  expect(await screen.findByTestId('requests-quota')).toHaveTextContent(
+    '3 of 5 movies left this week',
+  )
+  expect(screen.queryByRole('tablist', { name: 'Media type' })).not.toBeInTheDocument()
+  const toggle = within(screen.getByTestId('discovery-bar')).getByRole('button', {
+    name: 'Hide available',
+  })
+  await userEvent.click(toggle)
+  await waitFor(() => expect(address()).toBe('?hideAvailable=true'))
 })
 
 test('the way back from a result shows the search it came from', async () => {
