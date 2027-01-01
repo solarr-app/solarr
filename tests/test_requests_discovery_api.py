@@ -617,18 +617,17 @@ def test_new_routes_enforce_permissions_requests_off_and_bounds(host: DiscoveryH
     ):
         assert host.client.get(bad_path, headers=_as(requester_token)).status_code == 422, bad_path
 
-    # Disable requests: browse users still get 403 requests_off in Task 1; api-key gets plain 403.
+    # Disable requests: Requesters get 403 requests_off; viewers/editors keep browsing; api-key gets plain 403.
     switched = host.client.put("/api/v1/requests/enabled", headers=HEADERS, json={"enabled": False})
     assert switched.status_code == 200
     for path in new_paths:
-        for name, headers in (
-            ("requester", _as(requester_token)),
-            ("viewer", _as(viewer_token)),
-            ("editor", _as(editor_token)),
-        ):
-            off = host.client.get(path, headers=headers)
-            assert off.status_code == 403, (name, path, off.text)
-            assert off.json()["detail"]["code"] == "requests_off", (name, path, off.json())
+        off = host.client.get(path, headers=_as(requester_token))
+        assert off.status_code == 403, ("requester", path, off.text)
+        assert off.json()["detail"]["code"] == "requests_off", ("requester", path, off.json())
+
+        for name, headers in (("viewer", _as(viewer_token)), ("editor", _as(editor_token))):
+            allowed = host.client.get(path, headers=headers)
+            assert allowed.status_code == 200, (name, path, allowed.text)
 
         off_key = host.client.get(path, headers=HEADERS)
         assert off_key.status_code == 403, (path, off_key.text)

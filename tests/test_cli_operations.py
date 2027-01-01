@@ -2100,11 +2100,13 @@ def test_cli_quality_profile_audiobook_domain_round_trip(host: Host) -> None:
 def test_a_requester_is_set_up_and_followed_through_the_cli(host: Host) -> None:
     root = host.api.get("/api/v1/root-folders").json()[0]["path"]
 
-    # Requests start off: listing, defaults and adding a Requester say so plainly.
-    for command in (("request", "list"), ("request", "defaults")):
-        off = host.cli(*command)
-        assert off.returncode == 1, (command, off.stdout, off.stderr)
-        assert "Requests are switched off." in off.stderr, (command, off.stderr)
+    # Requests start off: listing and defaults still work for the API key; adding a Requester refuses.
+    assert host.json("request", "list") == []
+    initial_defaults = host.json("request", "defaults")
+    assert [(entry["kind"], entry["set_up"]) for entry in initial_defaults] == [
+        ("movie", False),
+        ("series", False),
+    ]
 
     host.json("user", "add", "ada", "--role", "admin", "--password-stdin", stdin="correct horse\n")
     off_user = host.cli(
@@ -2220,10 +2222,8 @@ def test_a_requester_is_set_up_and_followed_through_the_cli(host: Host) -> None:
     assert host.json("request", "list") == []
 
     assert host.json("request", "disable") == {"enabled": False}
-    for command in (("request", "list"), ("request", "defaults")):
-        off = host.cli(*command)
-        assert off.returncode == 1
-        assert "Requests are switched off." in off.stderr
+    assert host.json("request", "list") == []
+    assert host.json("request", "defaults") == saved
 
 
 def test_user_external_auth_cli_and_offline_behavior(

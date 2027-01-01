@@ -326,7 +326,7 @@ class RequestService:
             assert principal.account is not None
             account = principal.account
             who = account.username
-            if not self._enabled():
+            if principal.allows("requests.own") and not self._enabled():
                 raise RequestRefused("requests_off", "requests are switched off")
             title = self._resolve(account, kind, identifier)
             # Decoded now, not under the write lock.
@@ -375,16 +375,16 @@ class RequestService:
         any active request; requesters (``requests.own``) and editors
         (``library.manage``) may remove only their own. Raises :class:`LookupError`
         when no matching active row exists, and :class:`RequestRefused` when
-        requests are off or the session lost access.
+        requests are off for a requester or the session lost access.
         """
 
         def _remove() -> tuple[TitleRequest, str]:
-            if not self._enabled():
-                raise RequestRefused("requests_off", "requests are switched off")
             if token is not None:
                 principal = self._accounts.principal(token)
                 if principal is None:
                     raise RequestRefused("kind_not_allowed", "the session may not remove requests")
+                if principal.allows("requests.own") and not self._enabled():
+                    raise RequestRefused("requests_off", "requests are switched off")
                 if principal.allows("requests.view"):
                     user_id: int | None = None
                 elif principal.account is not None and (
@@ -560,7 +560,7 @@ class RequestService:
         principal = self._actor(token)
         assert principal.account is not None
         account = principal.account
-        if not self._enabled():
+        if principal.allows("requests.own") and not self._enabled():
             raise RequestRefused("requests_off", "requests are switched off")
         kind = title.kind
         self.media_type(kind)

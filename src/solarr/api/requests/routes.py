@@ -13,9 +13,9 @@ import datetime as dt
 import inspect
 from collections.abc import Callable, Mapping
 from functools import wraps
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, cast, get_args, get_origin, get_type_hints
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, params, status
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.responses import Response
@@ -187,19 +187,40 @@ def _requests_off() -> HTTPException:
     )
 
 
-def _require_requests_enabled(host: RuntimeDep) -> None:
-    if not host.request_switch.enabled():
-        raise _requests_off()
+def _auth_dependency(endpoint: Callable[..., Any]) -> Callable[..., Any]:
+    hints = get_type_hints(endpoint, include_extras=True)
+    for hint in hints.values():
+        if get_origin(hint) is Annotated:
+            base, *extras = get_args(hint)
+            if base is Principal:
+                for extra in extras:
+                    if isinstance(extra, params.Depends) and extra.dependency is not None:
+                        return extra.dependency
+    raise TypeError(f"{endpoint!r} must declare a Principal auth dependency")
 
 
 def _when_requests_enabled(endpoint: Callable[..., Any]) -> Callable[..., Any]:
-    """Run the enabled check after the route's permission check, before body/query parsing."""
+    """Refuse Requesters while requests are off, after permission checks and before body/query parsing."""
+
+    auth_dep = _auth_dependency(endpoint)
+
+    def _check_enabled(host: RuntimeDep, principal: Principal) -> None:
+        if principal.allows("requests.own") and not host.request_switch.enabled():
+            raise _requests_off()
+
+    check_sig = inspect.signature(_check_enabled)
+    cast(Any, _check_enabled).__signature__ = check_sig.replace(
+        parameters=[
+            check_sig.parameters["host"],
+            check_sig.parameters["principal"].replace(default=Depends(auth_dep)),
+        ]
+    )
 
     signature = inspect.signature(endpoint)
     guard = inspect.Parameter(
         "_requests_enabled",
         inspect.Parameter.KEYWORD_ONLY,
-        default=Depends(_require_requests_enabled),
+        default=Depends(_check_enabled),
     )
     new_signature = signature.replace(parameters=[*signature.parameters.values(), guard])
     if inspect.iscoroutinefunction(endpoint):
@@ -221,7 +242,7 @@ def _when_requests_enabled(endpoint: Callable[..., Any]) -> Callable[..., Any]:
 
 
 class _RequestsRoute(APIRoute):
-    """Refuses every request route but the switch itself while requests are off."""
+    """Refuses Requesters on every request route but the switch itself while requests are off."""
 
     def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
         if path != _SWITCH_PATH:
