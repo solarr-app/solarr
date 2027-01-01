@@ -1538,7 +1538,11 @@ test('groups custom formats into Video formats, Audio formats, and Shared format
   expect(within(audioPanel).queryByTestId('format-video-only')).not.toBeInTheDocument()
 
   expect(within(sharedPanel).getByTestId('format-both-domains')).toBeInTheDocument()
-  expect(within(sharedPanel).getByTestId('format-global-format')).toBeInTheDocument()
+  const globalFormatRow = within(sharedPanel).getByTestId('format-global-format')
+  expect(globalFormatRow).toBeInTheDocument()
+  expect(globalFormatRow).not.toHaveTextContent(
+    label('formats.mediaKinds.only', { kinds: '' }).trim(),
+  )
   expect(within(sharedPanel).queryByTestId('format-video-only')).not.toBeInTheDocument()
   expect(within(sharedPanel).queryByTestId('format-audio-only')).not.toBeInTheDocument()
 

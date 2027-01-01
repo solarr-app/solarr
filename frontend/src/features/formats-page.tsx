@@ -301,7 +301,9 @@ function FormatEntry({
           {/* Covering every known kind is the default, so only a narrower scope is marked.
             Hide the badge while the host's media kinds have not loaded so formats are not
             falsely marked as restricted. */}
-          {knownKinds.length === 0 || coversAllKinds(row.mediaKinds, knownKinds) ? null : (
+          {knownKinds.length === 0 ||
+          row.mediaKinds.length === 0 ||
+          coversAllKinds(row.mediaKinds, knownKinds) ? null : (
             <Badge>
               {t('formats.mediaKinds.only', {
                 kinds: formatList(shownScope.map((kind) => mediaKindLabel(t, kind))),

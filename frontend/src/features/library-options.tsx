@@ -186,6 +186,8 @@ const sizeKeys: Readonly<Record<PosterSizeChoice, MessageKey>> = {
 export type LibraryOptionsProps = {
   view: LibraryView
   kind?: string | undefined
+  defaultViews?: DefaultLibraryViews | undefined
+  legacySaved?: LibraryViewOptions | undefined
   catalog: readonly LibraryField[]
   resolved: ResolvedViews
   /**
@@ -201,7 +203,15 @@ export type LibraryOptionsProps = {
  * keys of this layout's own choice, so the page behind redraws as the reader
  * decides.
  */
-export function LibraryOptions({ catalog, kind, onChanged, resolved, view }: LibraryOptionsProps) {
+export function LibraryOptions({
+  catalog,
+  defaultViews,
+  kind,
+  legacySaved,
+  onChanged,
+  resolved,
+  view,
+}: LibraryOptionsProps) {
   const t = useTranslate()
   const save = useSavePreferences()
   const ids = (fields: readonly LibraryField[]) => fields.map((field) => field.id as ViewFieldId)
@@ -215,6 +225,15 @@ export function LibraryOptions({ catalog, kind, onChanged, resolved, view }: Lib
     save.mutate(change)
     onChanged()
   }
+  const resetIds = (
+    legacyValue: readonly string[] | null | undefined,
+    fallback: readonly string[],
+  ): ViewFieldId[] | null =>
+    kind !== undefined && legacyValue != null
+      ? (fallback.filter((id) => id !== 'kind' && isLibraryFieldId(id)) as ViewFieldId[])
+      : null
+  const resetSize = (): PosterSizeChoice | null =>
+    kind !== undefined && legacySaved?.posterSize != null ? DEFAULT_POSTER_SIZE : null
   return (
     <OptionsPopover
       data-testid="library-options"
@@ -254,10 +273,32 @@ export function LibraryOptions({ catalog, kind, onChanged, resolved, view }: Lib
             send(
               patch(
                 view === 'table'
-                  ? { table: { columns: null } }
+                  ? {
+                      table: {
+                        columns: resetIds(
+                          legacySaved?.tableColumns,
+                          defaultViews?.tableColumns ?? DEFAULT_TABLE_COLUMNS,
+                        ),
+                      },
+                    }
                   : view === 'list'
-                    ? { list: { facts: null } }
-                    : { poster: { facts: null, size: null } },
+                    ? {
+                        list: {
+                          facts: resetIds(
+                            legacySaved?.listFacts,
+                            defaultViews?.listFacts ?? DEFAULT_FACTS,
+                          ),
+                        },
+                      }
+                    : {
+                        poster: {
+                          facts: resetIds(
+                            legacySaved?.posterFacts,
+                            defaultViews?.posterFacts ?? DEFAULT_POSTER_FACTS,
+                          ),
+                          size: resetSize(),
+                        },
+                      },
               ),
             )
           }

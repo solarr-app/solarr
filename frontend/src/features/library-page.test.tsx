@@ -67,7 +67,11 @@ function stubHost(bodies: Bodies): { paths: string[] } {
     vi.fn((request: Request) => {
       const url = new URL(request.url)
       paths.push(url.pathname + url.search)
-      const all: Bodies = { '/api/v1/library/fields': catalog, ...bodies }
+      const all: Bodies = {
+        '/api/v1/library/fields': catalog,
+        '/api/v1/media-kinds': mediaKindsWithoutAudiobooks,
+        ...bodies,
+      }
       const body = all[url.pathname]
       if (body === undefined)
         return Promise.resolve(Response.json({ detail: 'no' }, { status: 404 }))
@@ -186,6 +190,7 @@ function stubTwoPages(refuse = { current: false }) {
     vi.fn(async (request: Request) => {
       const url = new URL(request.url)
       if (url.pathname === '/api/v1/library/fields') return Response.json(catalog)
+      if (url.pathname === '/api/v1/media-kinds') return Response.json(mediaKindsWithoutAudiobooks)
       if (url.pathname !== '/api/v1/library')
         return Response.json({ detail: 'no' }, { status: 404 })
       const page = url.searchParams.get('page') ?? '1'
@@ -268,6 +273,7 @@ test('a refetch of the loaded rows is never cut short by the next page', async (
     vi.fn(async (request: Request) => {
       const url = new URL(request.url)
       if (url.pathname === '/api/v1/library/fields') return Response.json(catalog)
+      if (url.pathname === '/api/v1/media-kinds') return Response.json(mediaKindsWithoutAudiobooks)
       if (url.pathname !== '/api/v1/library')
         return Response.json({ detail: 'no' }, { status: 404 })
       reads += 1
@@ -1893,4 +1899,202 @@ test('shows numberingSuggested chip only on series tab and shows kind-specific e
     'aria-pressed',
     'true',
   )
+})
+
+test('resets kind-incompatible sort when switching tabs and guards direct URLs', async () => {
+  const { paths } = stubHost({
+    '/api/v1/library': onePage,
+    '/api/v1/library/fields': catalogWithKinds,
+    '/api/v1/media-kinds': mediaKinds,
+  })
+  const onSearch = vi.fn()
+  const user = userEvent.setup()
+  const { unmount } = renderApp(
+    <LibraryPage
+      onSearch={onSearch}
+      search={{ ...librarySearch, descending: true, kind: 'audiobook', sort: 'author' }}
+    />,
+  )
+
+  await screen.findByText('Arrival')
+  await user.click(screen.getByRole('tab', { name: 'Movies' }))
+  expect(onSearch).toHaveBeenCalledWith({
+    descending: false,
+    kind: 'movie',
+    numberingSuggested: undefined,
+    sort: 'title',
+  })
+  unmount()
+
+  paths.length = 0
+  renderApp(
+    <LibraryPage
+      onSearch={vi.fn()}
+      search={{ ...librarySearch, descending: true, kind: 'movie', sort: 'author' }}
+    />,
+  )
+
+  await screen.findByText('Arrival')
+  expect(paths.some((path) => path.includes('sort=author'))).toBe(false)
+  const libraryCalls = paths.filter((path) => path.startsWith('/api/v1/library?'))
+  expect(libraryCalls.length).toBeGreaterThan(0)
+  expect(
+    libraryCalls.every(
+      (path) => new URL(path, location.origin).searchParams.get('sort') === 'title',
+    ),
+  ).toBe(true)
+  expect(screen.getByRole('button', { name: /Order/ })).toHaveTextContent('Title')
+  expect(screen.getByRole('button', { name: /Order/ })).not.toHaveTextContent('Author')
+  expect(screen.getByRole('button', { name: 'Descending' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  )
+})
+
+test('surfaces mediaKindsQuery failure with retry and guards anyLibrary error on empty tabs', async () => {
+  let failKinds = true
+  stubHost({
+    '/api/v1/library': (request) => {
+      const url = new URL(request.url)
+      if (url.searchParams.get('kind') === 'audiobook') return Response.json(emptyLibrary)
+      return Response.json({ detail: 'boom' }, { status: 500 })
+    },
+    '/api/v1/library/fields': catalogWithKinds,
+    '/api/v1/media-kinds': () =>
+      failKinds
+        ? Response.json({ detail: 'kinds unavailable' }, { status: 500 })
+        : Response.json(mediaKinds),
+  })
+  const user = userEvent.setup()
+
+  renderApp(
+    <LibraryPage
+      onSearch={vi.fn()}
+      search={{ ...librarySearch, kind: 'audiobook', view: 'list' }}
+    />,
+  )
+
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(screen.queryByRole('tab', { name: 'Movies' })).toBeNull()
+
+  failKinds = false
+  await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+  expect(await screen.findByRole('tab', { name: 'Audiobooks' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
+  expect(await screen.findByText('No audiobooks in your library yet')).toBeInTheDocument()
+  expect(screen.queryByText('Nothing in the library yet')).toBeNull()
+})
+
+test('restores built-in kind defaults on reset even when legacy library.views is set', async () => {
+  let document: Record<string, unknown> = {
+    library: {
+      default_layout: null,
+      views: {
+        list: { facts: null },
+        poster: { facts: ['rating'], size: null },
+        table: { columns: null },
+      },
+      views_by_kind: {},
+    },
+    version: 1,
+  }
+  const saved: unknown[] = []
+  stubHost({
+    '/api/v1/library': {
+      items: [audiobookRow('dune', 'Dune')],
+      page: 1,
+      page_size: 50,
+      pages: 1,
+      total: 1,
+    },
+    '/api/v1/library/fields': catalogWithKinds,
+    '/api/v1/media-kinds': mediaKinds,
+    '/api/v1/session/preferences': async (request: Request) => {
+      const patch = (await request.json()) as Record<string, unknown>
+      saved.push(patch)
+      const merge = (target: unknown, incoming: unknown): unknown => {
+        if (incoming === null || typeof incoming !== 'object' || Array.isArray(incoming)) {
+          return incoming
+        }
+        const out: Record<string, unknown> =
+          target !== null && typeof target === 'object' && !Array.isArray(target)
+            ? { ...(target as Record<string, unknown>) }
+            : {}
+        for (const [k, v] of Object.entries(incoming)) {
+          out[k] = v === null ? null : merge(out[k], v)
+        }
+        return out
+      }
+      const prevByKind = {
+        ...((document.library as Record<string, unknown>).views_by_kind as Record<string, unknown>),
+      }
+      const patchByKind = (patch.library as { views_by_kind?: Record<string, unknown> } | undefined)
+        ?.views_by_kind
+      if (patchByKind !== undefined) {
+        for (const [k, v] of Object.entries(patchByKind)) {
+          prevByKind[k] = merge(prevByKind[k] ?? structuredClone(noViews), v)
+        }
+      }
+      const mergedDoc = merge(document, patch) as Record<string, unknown>
+      document = {
+        ...mergedDoc,
+        library: {
+          ...(mergedDoc.library as Record<string, unknown>),
+          views_by_kind: prevByKind,
+        },
+      }
+      return Response.json(document)
+    },
+  })
+  const user = userEvent.setup()
+
+  renderApp(
+    <LibraryPage
+      onSearch={vi.fn()}
+      search={{ ...librarySearch, kind: 'audiobook', view: 'poster' }}
+    />,
+    {
+      session: {
+        ...sessionFor('admin'),
+        preferences: {
+          libraryLayout: null,
+          libraryViews: {
+            listFacts: null,
+            posterFacts: ['rating'],
+            posterSize: null,
+            tableColumns: null,
+          },
+          libraryViewsByKind: {},
+        },
+      },
+    },
+  )
+
+  const cards = await screen.findByTestId('library-targets-posters')
+  expect(within(cards.children[0] as HTMLElement).queryByText('Frank Herbert')).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Options' }))
+  const options = await screen.findByRole('dialog', { name: 'Poster options' })
+  await user.click(within(options).getByRole('button', { name: 'Use the built-in options' }))
+
+  await waitFor(() => expect(saved).toHaveLength(1))
+  expect(saved[0]).toEqual({
+    library: {
+      views_by_kind: {
+        audiobook: { poster: { facts: ['author', 'narrator', 'runtime'], size: null } },
+      },
+    },
+  })
+  expect(
+    ((document.library as Record<string, unknown>).views as { poster: { facts: string[] } }).poster
+      .facts,
+  ).toEqual(['rating'])
+  await waitFor(() => {
+    expect(within(cards.children[0] as HTMLElement).getByText('Frank Herbert')).toBeInTheDocument()
+    expect(within(cards.children[0] as HTMLElement).getByText('Scott Brick')).toBeInTheDocument()
+    expect(within(cards.children[0] as HTMLElement).getByText('16h 10m')).toBeInTheDocument()
+  })
 })

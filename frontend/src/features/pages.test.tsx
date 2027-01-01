@@ -10,7 +10,7 @@ import type {
 } from '../routing/state'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { setMedia } from '../test/media'
-import { mediaKinds } from '../test/media-kinds'
+import { mediaKinds, mediaKindsWithoutAudiobooks } from '../test/media-kinds'
 import { renderApp, sessionFor } from '../test/render'
 import { narrowDataQuery } from '../ui'
 import { CalendarPage } from './calendar-page'
@@ -220,8 +220,9 @@ test('the checklist is for a role that can finish setting up, not one that canno
   expect(paths).toEqual([])
 })
 
-test('the library lists both media kinds, links each target and loads more from the host', async () => {
+test('the library shows media-kind tabs, links each target and loads more from the host', async () => {
   const { paths } = stubHost({
+    '/api/v1/media-kinds': mediaKindsWithoutAudiobooks,
     '/api/v1/library': {
       items: [libraryRow(0), libraryRow(1)],
       page: 1,
@@ -260,6 +261,7 @@ test('the library lists both media kinds, links each target and loads more from 
 
 test('a library row carries cover art served by this host, never by a provider', async () => {
   stubHost({
+    '/api/v1/media-kinds': mediaKindsWithoutAudiobooks,
     '/api/v1/library': {
       items: [libraryRow(0), libraryRow(1)],
       page: 1,
@@ -306,6 +308,7 @@ function expectEverySourceIsSameOrigin(container: Element): void {
 
 test('a library search is submitted, not typed into the URL on every keystroke', async () => {
   stubHost({
+    '/api/v1/media-kinds': mediaKindsWithoutAudiobooks,
     '/api/v1/library': { items: [libraryRow(0)], page: 1, page_size: 50, pages: 1, total: 1 },
   })
   const onSearch = vi.fn()
@@ -333,8 +336,13 @@ test('the library kind filter is operable by keyboard and reports the host word'
   renderApp(<LibraryPage onSearch={onSearch} search={librarySearch} />)
 
   await screen.findByText('Title 0')
+  const moviesTab = screen.getByRole('tab', { name: 'Movies' })
   const tvTab = screen.getByRole('tab', { name: 'TV' })
-  await user.click(tvTab)
+  moviesTab.focus()
+  await user.keyboard('{ArrowRight}')
+  expect(tvTab).toHaveFocus()
+  expect(onSearch).not.toHaveBeenCalled()
+  await user.keyboard('{Enter}')
 
   expect(onSearch).toHaveBeenCalledWith({ kind: 'series' })
 })

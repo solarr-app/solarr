@@ -13,7 +13,13 @@ import { Tab, TabList, TabPanel, Tabs as AriaTabs } from 'react-aria-components'
 
 import { targetPosterUrl } from '../api/artwork'
 import { BUILT_IN_LIBRARY_LAYOUT, useInterfacePreferences } from '../api/preferences'
-import { libraryInfiniteQuery, libraryQuery, mediaKindsQuery, tagsQuery } from '../api/queries'
+import {
+  libraryFieldsQuery,
+  libraryInfiniteQuery,
+  libraryQuery,
+  mediaKindsQuery,
+  tagsQuery,
+} from '../api/queries'
 import type { CoverAspect, LibraryRow, MediaKindRow } from '../api/reads'
 import { libraryRemovalsQuery, titlesBeingRemoved } from '../api/removals'
 import { useMediaQuery } from '../design/use-media-query'
@@ -34,7 +40,7 @@ import {
   fieldLabelKeys,
   fieldSentenceKeys,
   fieldsForKind,
-  useLibraryFields,
+  isLibraryFieldId,
   type LibraryField,
 } from './library-fields'
 import { LibraryOptions, resolveViewsForKind, type ResolvedViews } from './library-options'
@@ -74,35 +80,6 @@ export type LibraryPageProps = {
   search: LibrarySearch
   onSearch: (next: Partial<LibrarySearch>) => void
 }
-
-const fallbackVideoViews = {
-  listFacts: ['files', 'missing'],
-  posterFacts: [],
-  tableColumns: ['year', 'items', 'files', 'missing', 'monitored'],
-} as const
-
-const fallbackMediaKinds: readonly MediaKindRow[] = [
-  {
-    acquisitionEnabled: true,
-    coverAspect: 'poster',
-    defaultLibraryViews: fallbackVideoViews,
-    enabled: true,
-    id: 'movie',
-    optional: false,
-    presentationKind: 'movie',
-    qualityDomain: 'video',
-  },
-  {
-    acquisitionEnabled: true,
-    coverAspect: 'poster',
-    defaultLibraryViews: fallbackVideoViews,
-    enabled: true,
-    id: 'tv',
-    optional: false,
-    presentationKind: 'series',
-    qualityDomain: 'video',
-  },
-]
 
 const kindSwitchKeys: Readonly<Record<string, MessageKey>> = {
   audiobook: 'library.kind.switch.audiobook',
@@ -223,11 +200,7 @@ export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
   const preferences = useInterfacePreferences()
   const kindsQuery = useQuery(mediaKindsQuery())
   const hostKinds =
-    kindsQuery.data === undefined
-      ? kindsQuery.isFetched
-        ? fallbackMediaKinds
-        : undefined
-      : uniquePresentationKinds(kindsQuery.data)
+    kindsQuery.data === undefined ? undefined : uniquePresentationKinds(kindsQuery.data)
   const enabledPresentationKinds = hostKinds?.map((entry) => entry.presentationKind)
   const activeKind =
     hostKinds === undefined
@@ -235,17 +208,31 @@ export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
       : resolveLibraryKind(asked.kind, preferences?.pages?.library.kind, enabledPresentationKinds)
   const activeMediaKind = hostKinds?.find((entry) => entry.presentationKind === activeKind)
   const coverAspect: CoverAspect = activeMediaKind?.coverAspect ?? 'poster'
-  const search: LibrarySearch = { ...asked, kind: activeKind }
+  const fieldsQuery = useQuery(libraryFieldsQuery())
+  const allFields: readonly LibraryField[] = (fieldsQuery.data ?? []).flatMap((field) =>
+    isLibraryFieldId(field.id) ? [{ ...field, id: field.id }] : [],
+  )
+  const isSortIncompatibleFor = (sortId: LibrarySortValue, kind: string | undefined): boolean => {
+    if (allFields.length === 0 || kind === undefined) return false
+    const field = allFields.find((entry) => entry.id === sortId)
+    return field !== undefined && field.mediaKinds !== null && !field.mediaKinds.includes(kind)
+  }
+  const sortIncompatible = isSortIncompatibleFor(asked.sort, activeKind)
+  const search: LibrarySearch = {
+    ...asked,
+    descending: sortIncompatible ? false : asked.descending,
+    kind: activeKind,
+    sort: sortIncompatible ? 'title' : asked.sort,
+  }
   const query = useInfiniteQuery({
     ...libraryInfiniteQuery(libraryHostFilters(search)),
-    enabled: hostKinds !== undefined,
+    enabled: hostKinds !== undefined && (asked.sort === 'title' || !fieldsQuery.isPending),
   })
   const tags = useQuery(tagsQuery())
   // A layout change is not a new question: the rows already loaded are redrawn.
   const relayout = onSearch
   // The route resolves the layout (ADR-0068); a bare search is the built-in one.
   const view = search.view ?? BUILT_IN_LIBRARY_LAYOUT
-  const allFields = useLibraryFields()
   const fields = fieldsForKind(allFields, activeKind)
   // A link's own put-away columns win for this visit, as its `view` does.
   const resolved = resolveViewsForKind(
@@ -308,16 +295,19 @@ export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
   })
   const otherKindsState = !checkOtherKinds
     ? 'none'
-    : !anyLibrary.isFetched
-      ? 'checking'
-      : (anyLibrary.data?.total ?? 0) > 0
-        ? 'has-other'
-        : 'empty'
+    : anyLibrary.isError
+      ? 'has-other'
+      : !anyLibrary.isFetched
+        ? 'checking'
+        : (anyLibrary.data?.total ?? 0) > 0
+          ? 'has-other'
+          : 'empty'
 
   const selectKind = (nextKind: string) => {
     if (nextKind === activeKind) return
     update({
       kind: nextKind,
+      ...(isSortIncompatibleFor(asked.sort, nextKind) ? { descending: false, sort: 'title' } : {}),
       ...(nextKind === 'series' ? {} : { numberingSuggested: undefined }),
     })
   }
@@ -327,8 +317,8 @@ export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
       {hostKinds === undefined ? (
         <ReadState
           data={undefined}
-          error={null}
-          isPending
+          error={kindsQuery.error}
+          isPending={kindsQuery.isPending}
           onRetry={() => void kindsQuery.refetch()}
           pending={view === 'poster' ? 'posters' : 'rows'}
           subject={t('library.pending')}
@@ -395,7 +385,9 @@ export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
                 {preferences === null ? null : (
                   <LibraryOptions
                     catalog={fields}
+                    defaultViews={activeMediaKind?.defaultLibraryViews}
                     kind={activeKind}
+                    legacySaved={preferences.libraryViews}
                     // Choosing here replaces a link's put-away columns with the
                     // reader's own saved choice.
                     onChanged={() => {
