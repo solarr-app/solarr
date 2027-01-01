@@ -54,7 +54,7 @@ export function RequestPersonPage({ namespace, value }: Readonly<RequestPersonPa
   const parentChain = useLocation({ select: (location) => location.state.parentChain })
   const backState = popDetailState({ origin, parentChain, requests: cameFrom })
   const discoverBackSearch = origin?.to === '/discover' ? origin.search : cameFrom
-  const canOwnRequests = usePermission('requests.own')
+  const canViewAll = usePermission('requests.view')
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
@@ -85,7 +85,7 @@ export function RequestPersonPage({ namespace, value }: Readonly<RequestPersonPa
           >
             <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
             {t('requests.backTo', {
-              name: t(canOwnRequests ? 'requests.list.title' : 'requests.all.title'),
+              name: t(canViewAll ? 'requests.all.title' : 'requests.list.title'),
             })}
           </Link>
         ) : (

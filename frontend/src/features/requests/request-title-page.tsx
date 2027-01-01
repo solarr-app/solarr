@@ -52,7 +52,7 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
   const parentChain = useLocation({ select: (location) => location.state.parentChain })
   const backState = popDetailState({ origin, parentChain, requests: cameFrom })
   const discoverBackSearch = origin?.to === '/discover' ? origin.search : cameFrom
-  const canOwnRequests = usePermission('requests.own')
+  const canViewAll = usePermission('requests.view')
   const quota = remainingQuery.data?.find((entry) => entry.kind === kind)
 
   return (
@@ -84,7 +84,7 @@ export function RequestTitlePage({ kind, namespace, value }: Readonly<RequestTit
           >
             <Icon className="size-4 rotate-180 rtl:rotate-0" name="chevron" />
             {t('requests.backTo', {
-              name: t(canOwnRequests ? 'requests.list.title' : 'requests.all.title'),
+              name: t(canViewAll ? 'requests.all.title' : 'requests.list.title'),
             })}
           </Link>
         ) : (

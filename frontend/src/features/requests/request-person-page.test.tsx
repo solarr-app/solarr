@@ -1,8 +1,9 @@
+import { Link } from '@tanstack/react-router'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
-import { renderApp } from '../../test/render'
+import { renderApp, sessionFor } from '../../test/render'
 import { RequestPersonPage } from './request-person-page'
 
 afterEach(() => {
@@ -119,3 +120,55 @@ test('RequestPersonPage merges duplicate credits in All view and supports filter
     within(screen.getByTestId('person-credits-grid')).getByText('Show One'),
   ).toBeInTheDocument()
 })
+
+test.each([
+  ['editor', 'Back to My requests'],
+  ['requester', 'Back to My requests'],
+  ['admin', 'Back to Requests'],
+] as const)(
+  'RequestPersonPage labels the /requests origin Back link for %s as %s',
+  async (role, expectedLabel) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          biography: '',
+          birthday: null,
+          credits: [],
+          deathday: null,
+          external_links: [],
+          has_image: false,
+          known_for: 'Directing',
+          name: 'Denis Villeneuve',
+          namespace: 'tmdb',
+          place_of_birth: '',
+          value: '137426',
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderApp(
+      <Link
+        params={{ namespace: 'tmdb', value: '137426' }}
+        state={{ origin: { search: { status: 'active' }, to: '/requests' } }}
+        to="/discover/people/$namespace/$value"
+      >
+        Open person
+      </Link>,
+      {
+        initialPath: '/requests?status=active',
+        pages: {
+          '/discover/people/$namespace/$value': () => (
+            <RequestPersonPage namespace="tmdb" value="137426" />
+          ),
+        },
+        session: sessionFor(role),
+      },
+    )
+    await user.click(await screen.findByRole('link', { name: 'Open person' }))
+    expect(await screen.findByRole('link', { name: expectedLabel })).toHaveAttribute(
+      'href',
+      '/requests?status=active',
+    )
+  },
+)

@@ -562,6 +562,67 @@ test('multi-hop Title A -> Person P -> Title B walks Back cleanly to /requests?s
   })
 })
 
+test('editor opening a title from /requests sees Back to My requests', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  stubHost(editor, (url) => {
+    if (url.pathname === '/api/v1/requests/mine') {
+      return Response.json([
+        {
+          cover_aspect: 'poster',
+          expected: null,
+          files: 0,
+          has_poster: false,
+          id: 20,
+          items: 1,
+          kind: 'movie',
+          namespace: 'tmdb',
+          overview: 'Arrakis.',
+          part: null,
+          part_label: null,
+          requested_at: '2026-12-27T10:00:00Z',
+          so_far: false,
+          status: 'searching',
+          title: 'Dune',
+          value: '438631',
+          year: 2021,
+        },
+      ])
+    }
+    if (url.pathname === '/api/v1/requests/titles/movie/tmdb/438631') {
+      return Response.json(sampleTitle('movie', 'tmdb', '438631', 'Dune', 2021))
+    }
+    if (url.pathname === '/api/v1/requests/titles/movie/tmdb/438631/explore') {
+      return Response.json({
+        budget: null,
+        cast: [],
+        collection: null,
+        crew: [],
+        external_links: [],
+        original_country: '',
+        original_language: '',
+        original_title: '',
+        recommendations: [],
+        revenue: null,
+        similar: [],
+        tagline: '',
+      })
+    }
+    return Response.json([])
+  })
+  const user = userEvent.setup()
+  const router = open('/requests?status=active')
+
+  const list = await screen.findByTestId('my-requests-list')
+  await user.click(within(list).getByRole('link', { name: 'Dune (2021)' }))
+
+  expect(await screen.findByRole('heading', { level: 1, name: 'Dune (2021)' })).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/discover/movie/tmdb/438631')
+  expect(screen.getByRole('link', { name: 'Back to My requests' })).toHaveAttribute(
+    'href',
+    '/requests?status=active',
+  )
+})
+
 test('direct deep link to a title page falls back to /discover', async () => {
   stubHost(viewer, (url) => {
     if (url.pathname === '/api/v1/requests/titles/movie/tmdb/789') {
