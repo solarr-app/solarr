@@ -71,7 +71,7 @@ const AddRoute = AddRouteImport.update({
   id: '/add',
   path: '/add',
   getParentRoute: () => rootRouteImport,
-} as any).lazy(() => import('./routes/add.lazy').then((d) => d.Route))
+} as any)
 const CalendarRoute = CalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',

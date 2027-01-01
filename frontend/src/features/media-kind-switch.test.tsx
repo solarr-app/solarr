@@ -9,7 +9,6 @@ import {
   mediaKindsWithoutAudiobooks,
 } from '../test/media-kinds'
 import { renderApp } from '../test/render'
-import { AddPage } from './add-page'
 import { CalendarPage } from './calendar-page'
 import { FormatsPage } from './formats-page'
 import { LibraryPage } from './library-page'
@@ -300,20 +299,6 @@ test('a filter on a kind that only lacks searching is kept', async () => {
   const tab = await screen.findByRole('tab', { name: 'Audiobooks' })
   expect(tab).toHaveAttribute('aria-selected', 'true')
   expect(searches(requests, '/api/v1/library')).toEqual(['audiobook'])
-})
-
-test('the add page searches every kind where the one asked for is off', async () => {
-  const requests = stubHost({
-    '/api/v1/media-kinds': mediaKindsWithoutAudiobooks,
-    '/api/v1/metadata-providers': [{ ...instance, key: 'tmdb', name: 'TMDB' }],
-    '/api/v1/metadata/search': { candidates: [], term: 'dune', unavailable: [] },
-  })
-  renderApp(<AddPage onSearch={vi.fn()} search={{ kind: 'audiobook', query: 'dune' }} />, {
-    initialPath: '/add',
-  })
-
-  await waitFor(() => expect(searches(requests, '/api/v1/metadata/search').at(-1)).toBeNull())
-  expect(screen.getByRole('button', { name: /Media type/ })).toHaveTextContent('All media')
 })
 
 const indexer = {

@@ -740,7 +740,7 @@ export const messageDescriptors = {
   }),
   'shell.palette.seeAllAdd': defineMessage({
     id: 'shell.palette.seeAllAdd',
-    message: 'See all results on Add for “{term}”',
+    message: 'See all results in Discover for “{term}”',
   }),
   'shell.palette.footer': defineMessage({
     id: 'shell.palette.footer',

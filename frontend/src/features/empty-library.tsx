@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 
 import { useTranslate } from '../i18n/i18n-context'
-import { addSearchDefaults } from '../routing/state'
 import { usePermission } from '../shell/permissions'
 import { EmptyState } from '../ui'
 
@@ -13,7 +12,7 @@ export function EmptyLibrary() {
     <EmptyState
       action={
         canAdd ? (
-          <Link className="text-body-sm text-accent underline" search={addSearchDefaults} to="/add">
+          <Link className="text-body-sm text-accent underline" to="/discover">
             {t('library.emptyLibrary.add')}
           </Link>
         ) : undefined

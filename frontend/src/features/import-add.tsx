@@ -7,15 +7,15 @@ import { metadataSearchQuery } from '../api/queries'
 import type { MetadataCandidate } from '../api/reads'
 import { useTranslate } from '../i18n/i18n-context'
 import { EmptyState, ModalDialog } from '../ui'
-import { AddForm, AddResults, AddSearchForm } from './add-page'
+import { AddForm, AddResults, AddSearchForm } from './add-form'
 import { ReadState } from './read-state'
 import { titleWithYear } from './subject'
 
 /**
  * Add the title some files belong to without leaving their review.
  *
- * The same search and the same form as the Add page, in one dialog. It never
- * offers to search for what is missing: what is missing is about to be imported.
+ * Shared metadata search and add form, in one dialog. It never offers to
+ * search for what is missing: what is missing is about to be imported.
  */
 export function AddForImport({
   onAdded,

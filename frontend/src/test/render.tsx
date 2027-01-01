@@ -130,7 +130,6 @@ export function renderApp(ui: ReactNode, options: RenderOptions = {}): RenderRes
   })
   const routes = [
     '/',
-    '/add',
     '/blocklist',
     '/calendar',
     '/cleanup',

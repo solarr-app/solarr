@@ -1,26 +1,36 @@
+import { useQuery } from '@tanstack/react-query'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 
-import { noPageViews } from '../api/queries'
-import { librarySearchDefaults, type AddSearch } from '../routing/state'
+import { useAddTarget } from '../api/mutations'
+import { metadataSearchQuery, noPageViews } from '../api/queries'
+import type { MetadataCandidate } from '../api/reads'
 import { resolveLibrary } from '../routing/remembered'
+import { librarySearchDefaults, type AddSearch } from '../routing/state'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { mediaKinds, mediaKindsWithoutAudiobookSearch } from '../test/media-kinds'
 import { renderApp, sessionFor } from '../test/render'
-import { AddPage, candidateExternalLink } from './add-page'
+import { ModalDialog } from '../ui'
+import {
+  AddForm,
+  AddResults,
+  AddSearchForm,
+  CandidateCredits,
+  Outcome,
+  candidateExternalLink,
+  useSearchAdded,
+  type AddOutcome,
+} from './add-form'
 import { LibraryPage } from './library-page'
+import { ReadState } from './read-state'
+import { titleWithYear } from './subject'
 
 /**
- * Route-level coverage of the Phase 3.3 unified search and add.
- *
- * The page is exercised as an operator walks it: search, read the interleaved
- * answer, choose, fill in the one form, add, and read what happened. The
- * mutation's pending, failed and repeated-add outcomes are all asserted, because
- * a write whose result the reader cannot see is the failure mode this slice
- * exists to avoid. Every rendered state is checked for serious or critical
- * accessibility violations.
+ * Shared metadata search and add form coverage, migrated from the retired
+ * `add-page.test.tsx`. Exercises `AddSearchForm`, `AddResults`, `AddForm`,
+ * `CandidateCredits`, `CandidateExternalLink`, `Outcome`, and `useSearchAdded`.
  */
 
 type Handler = (request: Request, url: URL) => Response | Promise<Response>
@@ -45,6 +55,105 @@ function stubHost(handlers: Readonly<Record<string, Handler>>): { requests: Requ
 
 function json(body: unknown, status = 200): Handler {
   return () => Response.json(body, { status })
+}
+
+function candidateKey(candidate: MetadataCandidate): string {
+  return `${candidate.kind}:${candidate.namespace}:${candidate.id}`
+}
+
+function AddFormHarness({
+  onSearch,
+  search,
+  withoutSearch,
+}: Readonly<{
+  onSearch: (next: Partial<AddSearch>) => void
+  search: AddSearch
+  withoutSearch?: boolean
+}>) {
+  const term = search.query ?? ''
+  const query = useQuery({
+    ...metadataSearchQuery({ kind: search.kind, query: term }),
+    enabled: term.length > 0,
+  })
+  const [chosen, setChosen] = useState<MetadataCandidate | null>(null)
+  const [outcomes, setOutcomes] = useState<Readonly<Record<string, AddOutcome>>>({})
+  const [focusTarget, setFocusTarget] = useState<{ key: string; question: string } | null>(null)
+  const settle = (candidate: MetadataCandidate, outcome: AddOutcome) =>
+    setOutcomes((known) => ({ ...known, [candidateKey(candidate)]: outcome }))
+  const searchAdded = useSearchAdded()
+  const add = useAddTarget()
+  const [named, setNamed] = useState(chosen)
+  if (chosen !== null && chosen !== named) setNamed(chosen)
+
+  const question = `${term}\0${search.kind ?? ''}`
+  const [seenQuestion, setSeenQuestion] = useState(question)
+  if (question !== seenQuestion) {
+    setSeenQuestion(question)
+    setChosen(null)
+    setOutcomes({})
+    setFocusTarget(null)
+  }
+
+  return (
+    <div className="grid gap-4">
+      <AddSearchForm
+        kind={search.kind}
+        onKind={(kind) => onSearch({ kind })}
+        onSearch={(next) => onSearch({ query: next })}
+        value={search.query}
+      />
+      {term.length === 0 ? null : (
+        <ReadState
+          data={query.data}
+          error={query.error}
+          isPending={query.isPending}
+          onRetry={() => void query.refetch()}
+          subject="search results"
+        >
+          {(answer) => (
+            <AddResults
+              answer={answer}
+              filtered={search.kind !== undefined}
+              focusKey={focusTarget?.question === question ? focusTarget.key : null}
+              onChoose={(candidate) => {
+                add.reset()
+                setChosen(candidate)
+              }}
+              onFocused={() => setFocusTarget(null)}
+              outcomes={outcomes}
+              term={term}
+            />
+          )}
+        </ReadState>
+      )}
+      <ModalDialog
+        isOpen={chosen !== null}
+        onOpenChange={(open) => {
+          if (!open && !add.isPending) setChosen(null)
+        }}
+        title={named === null ? '' : `Add ${titleWithYear(named.title, named.year)}`}
+      >
+        {chosen === null ? null : (
+          <AddForm
+            add={add}
+            candidate={chosen}
+            onAdded={(added, shouldSearch) => {
+              setChosen((current) => (current === chosen ? null : current))
+              setFocusTarget({ key: candidateKey(chosen), question })
+              if (!added.created || !shouldSearch) {
+                settle(chosen, { kind: added.created ? 'added' : 'already' })
+                return
+              }
+              settle(chosen, { kind: 'starting' })
+              void searchAdded(added).then((outcome) => settle(chosen, outcome))
+            }}
+            onCancel={() => setChosen(null)}
+            {...(withoutSearch === undefined ? {} : { withoutSearch })}
+          />
+        )}
+      </ModalDialog>
+    </div>
+  )
 }
 
 const search: AddSearch = { kind: undefined, query: 'b' }
@@ -116,91 +225,45 @@ async function choose(name: string): Promise<void> {
 test('one search answers with both media kinds', async () => {
   const { requests } = stubHost({ '/api/v1/metadata/search': json(candidates) })
 
-  const { container } = renderApp(<AddPage onSearch={vi.fn()} search={search} />, {
-    initialPath: '/add',
+  const { container } = renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, {
+    initialPath: '/import',
   })
 
   expect(await screen.findByText('Blade Runner (1982)')).toBeInTheDocument()
-  // Films and series in one list: the client asked once and never assembled a
-  // movie search beside a series search.
   const list = screen.getByTestId('add-candidates')
   expect(list.children).toHaveLength(2)
   expect(list).toHaveTextContent('Breaking Bad (2008)')
   expect(list).toHaveTextContent('Movie')
   expect(list).toHaveTextContent('Series')
-  // An identifier tells nobody anything the year does not.
   expect(list).not.toHaveTextContent('tmdb:78')
   expect(screen.getByText('2 results')).toBeInTheDocument()
-  // Cover art comes from this host's own poster route, addressed by the
-  // identifier the search answered with. The provider's URL is never on the
-  // document the browser reads, so there is nothing to leak (ADR-0038).
   expect(screen.getByAltText('Blade Runner').getAttribute('src')).toBe(
     `${globalThis.location.origin}/api/v1/metadata/tmdb/78/poster`,
   )
-  // The series candidate reported no artwork, so it draws the placeholder.
   expect(screen.queryByAltText('Breaking Bad')).toBeNull()
   for (const image of list.querySelectorAll('img')) {
     expect(new URL(image.src).origin).toBe(globalThis.location.origin)
   }
   const searched = requests.map((request) => new URL(request.url).search)
   expect(searched.some((value) => value.includes('query=b'))).toBe(true)
-  // Kind is not sent when the reader did not narrow: unified is the default.
   expect(searched.some((value) => value.includes('kind='))).toBe(false)
   await expectNoAccessibilityViolations(container)
 })
 
-test('with no enabled metadata provider, Add says what is missing before anyone searches', async () => {
-  stubHost({
-    '/api/v1/metadata-providers': json([
-      {
-        config_schema_version: 1,
-        configuration: {},
-        enabled: false,
-        id: 1,
-        key: 'tmdb',
-        message: 'disabled',
-        name: 'TMDB',
-        plugin_id: 'tmdb',
-        provenance: null,
-        status: 'disabled',
-      },
-    ]),
-  })
-
-  const { container } = renderApp(
-    <AddPage onSearch={vi.fn()} search={{ kind: undefined, query: 'arrival' }} />,
-    { initialPath: '/add' },
-  )
-
-  expect(await screen.findByText('Add a metadata provider to search')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Set up a metadata provider' })).toHaveAttribute(
-    'href',
-    '/settings/metadata-sources',
-  )
-  // Not a failure after the fact: no search form, no error box.
-  expect(screen.queryByLabelText('Title')).toBeNull()
-  expect(screen.queryByRole('alert')).toBeNull()
-  await expectNoAccessibilityViolations(container)
-})
-
-test('the search form commits on submit and narrows by kind through the URL', async () => {
+test('the search form commits on submit and narrows by kind', async () => {
   const { requests } = stubHost({ '/api/v1/metadata/search': json(candidates) })
   const onSearch = vi.fn()
 
   const { container } = renderApp(
-    <AddPage onSearch={onSearch} search={{ kind: undefined, query: undefined }} />,
-    {
-      initialPath: '/add',
-    },
+    <AddFormHarness onSearch={onSearch} search={{ kind: undefined, query: undefined }} />,
+    { initialPath: '/import' },
   )
 
-  expect(await screen.findByText('Search for a title')).toBeInTheDocument()
   const metadataSearches = () =>
     requests.filter((request) => new URL(request.url).pathname === '/api/v1/metadata/search')
   expect(metadataSearches()).toHaveLength(0)
   const field = await screen.findByLabelText('Title')
   await userEvent.type(field, 'blade')
-  // Typing alone asks nothing: a metadata search leaves this host.
   expect(onSearch).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: 'Search' }))
   expect(onSearch).toHaveBeenCalledWith({ query: 'blade' })
@@ -222,17 +285,14 @@ test('a kind with no configured provider is named rather than read as no matches
     }),
   })
 
-  const { container } = renderApp(<AddPage onSearch={vi.fn()} search={search} />, {
-    initialPath: '/add',
+  const { container } = renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, {
+    initialPath: '/import',
   })
 
   expect(await screen.findByText('Series could not be searched')).toBeInTheDocument()
   expect(
     screen.getByText('no enabled metadata provider is configured for series search'),
   ).toBeInTheDocument()
-  // Nothing could be asked, so nothing could match: reporting a search miss
-  // beside a configuration failure puts the wrong one in front of a person,
-  // and the wrong one is the one they act on.
   expect(screen.queryByText('Nothing matched “b”')).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Configure metadata providers' })).toBeInTheDocument()
   await expectNoAccessibilityViolations(container)
@@ -250,7 +310,7 @@ test('one configuration failure is reported once, however many kinds it stopped'
     }),
   })
 
-  renderApp(<AddPage onSearch={vi.fn()} search={search} />, { initialPath: '/add' })
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, { initialPath: '/import' })
 
   expect(await screen.findAllByText('no enabled metadata provider is configured')).toHaveLength(1)
   expect(screen.getByText('Movie, Series could not be searched')).toBeInTheDocument()
@@ -264,7 +324,7 @@ test('a kind that answered still shows its results beside the one that did not',
     }),
   })
 
-  renderApp(<AddPage onSearch={vi.fn()} search={search} />, { initialPath: '/add' })
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, { initialPath: '/import' })
 
   expect(await screen.findByText('the series provider timed out')).toBeInTheDocument()
   expect(screen.getByTestId('add-candidates')).toBeInTheDocument()
@@ -281,8 +341,8 @@ test('a failed search is announced with the host reason and can be retried', asy
     },
   })
 
-  const { container } = renderApp(<AddPage onSearch={vi.fn()} search={search} />, {
-    initialPath: '/add',
+  const { container } = renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, {
+    initialPath: '/import',
   })
 
   const alert = await screen.findByRole('alert')
@@ -316,27 +376,23 @@ test('the add sends exactly what the form states and refetches only the reads it
     '/api/v1/tags': json([]),
   })
 
-  // The library home is mounted alongside the add so the invalidation is
-  // observed as a real refetch rather than as a call on the query client.
   const { container } = renderApp(
     <>
       <LibraryPage onSearch={vi.fn()} search={resolveLibrary(librarySearchDefaults)} />
-      <AddPage onSearch={vi.fn()} search={search} />
+      <AddFormHarness onSearch={vi.fn()} search={search} />
     </>,
-    { initialPath: '/add' },
+    { initialPath: '/import' },
   )
 
   await screen.findByTestId('add-candidates')
 
   await choose('Add Breaking Bad (2008)')
   expect(await screen.findByRole('button', { name: 'Add to library' })).toBeInTheDocument()
-  // The picker names a folder by its label and its path.
   expect(await screen.findByRole('button', { name: /Root folder/ })).toHaveTextContent(
     'Library — /library',
   )
   expect(screen.getByRole('button', { name: /Quality profile/ })).toHaveTextContent('Web')
   expect(screen.getByRole('button', { name: /Monitor/ })).toHaveTextContent('All episodes')
-  // A series has no release stage to wait for (ADR-0060).
   expect(screen.queryByRole('button', { name: /Minimum availability/ })).not.toBeInTheDocument()
   const libraryReads = () =>
     requests.filter(
@@ -345,7 +401,6 @@ test('the add sends exactly what the form states and refetches only the reads it
   const before = libraryReads()
   await userEvent.click(screen.getByRole('button', { name: /Monitor/ }))
   await userEvent.click(await screen.findByRole('option', { name: 'Nothing' }))
-  // Nothing monitored is nothing to search for.
   expect(screen.queryByRole('checkbox', { name: /Search now/ })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Add to library' }))
 
@@ -359,7 +414,6 @@ test('the add sends exactly what the form states and refetches only the reads it
     root_folder: '/library',
   })
   expect(requests.filter((request) => request.method === 'POST')).toHaveLength(1)
-  // Said on the title's own row, which is now a title to open.
   const row = (await screen.findByText('Breaking Bad (2008)')).closest('li')!
   expect(row).toHaveTextContent('In your library')
   expect(within(row).getByRole('link', { name: 'Open Breaking Bad (2008)' })).toHaveAttribute(
@@ -367,12 +421,9 @@ test('the add sends exactly what the form states and refetches only the reads it
     expect.stringContaining('/library/tv/series%3Av1%3Axyz'),
   )
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  // The library is refetched because an add changes its rows...
   await waitFor(() => {
     expect(libraryReads().length).toBeGreaterThan(before.length)
   })
-  // ...and the calendar, queue and history are not, because an add changes none
-  // of them. A blanket invalidation would have refetched all three.
   const paths = requests.map((request) => new URL(request.url).pathname)
   expect(paths).not.toContain('/api/v1/calendar')
   expect(paths).not.toContain('/api/v1/queue')
@@ -399,8 +450,8 @@ test("a movie's add states its minimum availability, Radarr's released by defaul
     },
     '/api/v1/metadata/search': json(candidates),
   })
-  const { container } = renderApp(<AddPage onSearch={vi.fn()} search={search} />, {
-    initialPath: '/add',
+  const { container } = renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, {
+    initialPath: '/import',
   })
 
   await choose('Add Blade Runner (1982)')
@@ -425,6 +476,20 @@ test("a movie's add states its minimum availability, Radarr's released by defaul
   await expectNoAccessibilityViolations(container)
 })
 
+test('withoutSearch omits the Search now checkbox', async () => {
+  stubHost({
+    ...destinations,
+    '/api/v1/metadata/search': json(candidates),
+  })
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={search} withoutSearch />, {
+    initialPath: '/import',
+  })
+
+  await choose('Add Blade Runner (1982)')
+  expect(await screen.findByRole('button', { name: 'Add to library' })).toBeInTheDocument()
+  expect(screen.queryByRole('checkbox', { name: /Search/ })).not.toBeInTheDocument()
+})
+
 test('an add still out keeps its form, and says what became of it after the reader moved on', async () => {
   let answer: (response: Response) => void = () => undefined
   stubHost({
@@ -441,16 +506,15 @@ test('an add still out keeps its form, and says what became of it after the read
   function Moving() {
     const [query, setQuery] = useState('b')
     leave = setQuery
-    return <AddPage onSearch={vi.fn()} search={{ kind: undefined, query }} />
+    return <AddFormHarness onSearch={vi.fn()} search={{ kind: undefined, query }} />
   }
-  renderApp(<Moving />, { initialPath: '/add' })
+  renderApp(<Moving />, { initialPath: '/import' })
 
   await choose('Add Blade Runner (1982)')
   await userEvent.click(await screen.findByRole('button', { name: 'Add to library' }))
   await userEvent.keyboard('{Escape}')
   expect(screen.getByRole('dialog', { name: 'Add Blade Runner (1982)' })).toBeInTheDocument()
 
-  // Back or the address bar asks another question and takes the form away.
   act(() => leave('bl'))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   act(() =>
@@ -478,13 +542,12 @@ test('a repeated add reads as the success it is rather than a failure', async ()
     '/api/v1/metadata/search': json(candidates),
   })
 
-  renderApp(<AddPage onSearch={vi.fn()} search={search} />, { initialPath: '/add' })
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, { initialPath: '/import' })
 
   await choose('Add Blade Runner (1982)')
   await screen.findByRole('button', { name: 'Add to library' })
   await userEvent.click(screen.getByRole('button', { name: 'Add to library' }))
 
-  // The host's add is idempotent, so "already there" is the request succeeding.
   expect(
     await screen.findByText('It was already in your library, so nothing changed.'),
   ).toBeInTheDocument()
@@ -498,8 +561,8 @@ test('a failed add keeps the form, announces the host reason, and can be dismiss
     '/api/v1/metadata/search': json(candidates),
   })
 
-  const { container } = renderApp(<AddPage onSearch={vi.fn()} search={search} />, {
-    initialPath: '/add',
+  const { container } = renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, {
+    initialPath: '/import',
   })
 
   await choose('Add Blade Runner (1982)')
@@ -508,7 +571,6 @@ test('a failed add keeps the form, announces the host reason, and can be dismiss
 
   const alert = await screen.findByRole('alert', {}, { timeout: 5000 })
   expect(alert).toHaveTextContent('The title was not added')
-  // The form is still there to correct and resubmit, not replaced by the error.
   expect(screen.getByRole('button', { name: 'Add to library' })).toBeEnabled()
   await expectNoAccessibilityViolations(container)
   await userEvent.click(within(alert).getByRole('button', { name: 'Dismiss' }))
@@ -528,18 +590,16 @@ test('the add is fully operable and cancellable from the keyboard', async () => 
     '/api/v1/metadata/search': json(candidates),
   })
 
-  renderApp(<AddPage onSearch={vi.fn()} search={search} />, { initialPath: '/add' })
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, { initialPath: '/import' })
 
   const first = await screen.findByRole('button', { name: 'Add Blade Runner (1982)' })
   first.focus()
   await userEvent.keyboard('{Enter}')
 
-  // Focus lands in the form, so choosing and confirming is one tab sequence.
   await screen.findByRole('button', { name: 'Add to library' })
   expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement)
 
   await userEvent.keyboard('{Escape}')
-  // Escape abandons the add without writing anything.
   expect(screen.queryByRole('button', { name: 'Add to library' })).not.toBeInTheDocument()
   await waitFor(() => expect(first).toHaveFocus())
 
@@ -560,8 +620,8 @@ test('a title already in the library is opened, not added again', async () => {
       candidates: [movie, { ...series, held: { key: 'breaking-bad', owner: 'tv' } }],
     }),
   })
-  const { container } = renderApp(<AddPage onSearch={vi.fn()} search={search} />, {
-    initialPath: '/add',
+  const { container } = renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, {
+    initialPath: '/import',
   })
 
   const owned = (await screen.findByText('Breaking Bad (2008)')).closest('li')!
@@ -598,7 +658,7 @@ test('a first add is filed where the last title of that kind is', async () => {
     }),
     '/api/v1/metadata/search': json(candidates),
   })
-  renderApp(<AddPage onSearch={vi.fn()} search={search} />, { initialPath: '/add' })
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, { initialPath: '/import' })
 
   await choose('Add Breaking Bad (2008)')
 
@@ -630,8 +690,8 @@ test('the last choices for a kind are offered again, and saved with the next add
     rootFolder: '/data/tv',
     search: false,
   }
-  renderApp(<AddPage onSearch={vi.fn()} search={search} />, {
-    initialPath: '/add',
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, {
+    initialPath: '/import',
     session: {
       ...sessionFor('admin'),
       preferences: {
@@ -677,7 +737,9 @@ test('a series is numbered as its metadata suggests unless the add says how', as
       return Response.json({ detail: 'not asked for' }, { status: 422 })
     },
   })
-  const first = renderApp(<AddPage onSearch={vi.fn()} search={search} />, { initialPath: '/add' })
+  const first = renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, {
+    initialPath: '/import',
+  })
 
   await choose('Add Breaking Bad (2008)')
   expect(await screen.findByRole('button', { name: /Numbering/ })).toHaveTextContent(
@@ -685,12 +747,11 @@ test('a series is numbered as its metadata suggests unless the add says how', as
   )
   await userEvent.click(screen.getByRole('button', { name: 'Add to library' }))
   await waitFor(() => expect(bodies).toHaveLength(1))
-  // Left out, so that the host decides.
   expect(bodies[0]).not.toHaveProperty('numbering')
   first.unmount()
 
-  renderApp(<AddPage onSearch={vi.fn()} search={search} />, {
-    initialPath: '/add',
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, {
+    initialPath: '/import',
     session: {
       ...sessionFor('admin'),
       preferences: { libraryLayout: null, pages: noPageViews },
@@ -702,7 +763,6 @@ test('a series is numbered as its metadata suggests unless the add says how', as
   await userEvent.click(screen.getByRole('button', { name: 'Add to library' }))
   await waitFor(() => expect(bodies).toHaveLength(2))
   expect(bodies[1]).toMatchObject({ kind: 'series', numbering: 'anime' })
-  // About this one title, so the next add does not start from it.
   await waitFor(() => expect(patches).toHaveLength(2))
   expect(JSON.stringify(patches)).not.toContain('numbering')
 })
@@ -767,8 +827,8 @@ test('searching on add asks for each season’s missing episodes that are out', 
       return Response.json({ id: `search-${searches.length}`, state: 'queued', target: 'tv/bb' })
     },
   })
-  const { container } = renderApp(<AddPage onSearch={vi.fn()} search={search} />, {
-    initialPath: '/add',
+  const { container } = renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, {
+    initialPath: '/import',
   })
 
   await choose('Add Breaking Bad (2008)')
@@ -792,12 +852,11 @@ test('an add is refused up front when nowhere is configured to file it', async (
     '/api/v1/root-folders': json([]),
   })
 
-  const { container } = renderApp(<AddPage onSearch={vi.fn()} search={search} />, {
-    initialPath: '/add',
+  const { container } = renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, {
+    initialPath: '/import',
   })
 
   await choose('Add Blade Runner (1982)')
-
   expect(await screen.findByText('It cannot be added yet')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Add to library' })).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Add a root folder' })).toHaveAttribute(
@@ -811,15 +870,20 @@ test('an add is refused up front when nowhere is configured to file it', async (
   await expectNoAccessibilityViolations(container)
 })
 
-test('an editor without settings access is told a provider is missing, not linked to settings', async () => {
-  stubHost({ '/api/v1/metadata-providers': json([]) })
-  renderApp(<AddPage onSearch={vi.fn()} search={{ kind: undefined, query: 'arrival' }} />, {
-    initialPath: '/add',
-    session: sessionFor('editor'),
-  })
-
-  expect(await screen.findByText('Add a metadata provider to search')).toBeInTheDocument()
-  expect(screen.queryByRole('link', { name: 'Set up a metadata provider' })).toBeNull()
+test('Outcome reports search failures and CandidateCredits renders credits', async () => {
+  renderApp(
+    <>
+      <CandidateCredits
+        candidate={{ abridged: true, authors: ['Frank Herbert'], narrators: ['Scott Brick'] }}
+      />
+      <Outcome outcome={{ error: new Error('timeout'), kind: 'searchFailed' }} />
+    </>,
+    { initialPath: '/import' },
+  )
+  expect(await screen.findByText('Frank Herbert')).toBeInTheDocument()
+  expect(screen.getByText('Read by Scott Brick')).toBeInTheDocument()
+  expect(screen.getByText('Abridged')).toBeInTheDocument()
+  expect(screen.getByText(/timeout/)).toBeInTheDocument()
 })
 
 test('lookup candidates link to their external catalogue page when the namespace is known', async () => {
@@ -846,7 +910,7 @@ test('lookup candidates link to their external catalogue page when the namespace
   expect(candidateExternalLink({ id: '1', kind: 'movie', namespace: 'unknown' })).toBeNull()
 
   stubHost({ '/api/v1/metadata/search': json(candidates) })
-  renderApp(<AddPage onSearch={vi.fn()} search={search} />, { initialPath: '/add' })
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, { initialPath: '/import' })
 
   const tmdb = await screen.findByRole('link', { name: 'TMDB' })
   expect(tmdb).toHaveAttribute('href', 'https://www.themoviedb.org/movie/78')
@@ -884,9 +948,9 @@ test('changing query or kind does not steal focus back to a previously added tit
       { kind: undefined, query: 'blade' },
     )
     setSearch = setCurrent
-    return <AddPage onSearch={vi.fn()} search={current} />
+    return <AddFormHarness onSearch={vi.fn()} search={current} />
   }
-  renderApp(<Journey />, { initialPath: '/add' })
+  renderApp(<Journey />, { initialPath: '/import' })
 
   await choose('Add Blade Runner (1982)')
   added = true
@@ -930,8 +994,8 @@ test('an audiobook is told apart by who wrote and read it, and links to Audible'
     '/api/v1/metadata/search': json({ candidates: [dune], term: 'dune', unavailable: [] }),
   })
 
-  renderApp(<AddPage onSearch={vi.fn()} search={{ kind: undefined, query: 'dune' }} />, {
-    initialPath: '/add',
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={{ kind: undefined, query: 'dune' }} />, {
+    initialPath: '/import',
   })
 
   const list = await screen.findByTestId('add-candidates')
@@ -967,8 +1031,8 @@ test('an audiobook add offers only audiobook profiles and no search where none i
     '/api/v1/quality-profiles': json([webProfile, audiobookProfile]),
   })
 
-  renderApp(<AddPage onSearch={vi.fn()} search={{ kind: undefined, query: 'dune' }} />, {
-    initialPath: '/add',
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={{ kind: undefined, query: 'dune' }} />, {
+    initialPath: '/import',
   })
   await choose('Add Dune (2007)')
 
@@ -979,7 +1043,6 @@ test('an audiobook add offers only audiobook profiles and no search where none i
     'Spoken',
   ])
   await userEvent.keyboard('{Escape}')
-  // This host searches for no audiobook, so no search is offered or started.
   expect(screen.queryByRole('checkbox', { name: /Search/ })).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Add to library' }))
   expect(await screen.findByText('Added to your library.')).toBeInTheDocument()
@@ -1046,8 +1109,8 @@ test('an audiobook add offers to search for the book and starts that search', as
     },
   })
 
-  renderApp(<AddPage onSearch={vi.fn()} search={{ kind: undefined, query: 'dune' }} />, {
-    initialPath: '/add',
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={{ kind: undefined, query: 'dune' }} />, {
+    initialPath: '/import',
   })
   await choose('Add Dune (2007)')
   await userEvent.click(await screen.findByRole('checkbox', { name: 'Search for it now' }))
@@ -1067,8 +1130,8 @@ test('an audiobook add says which quality profile is missing and links to add on
     '/api/v1/metadata/search': json({ candidates: [dune], term: 'dune', unavailable: [] }),
   })
 
-  renderApp(<AddPage onSearch={vi.fn()} search={{ kind: undefined, query: 'dune' }} />, {
-    initialPath: '/add',
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={{ kind: undefined, query: 'dune' }} />, {
+    initialPath: '/import',
   })
   await choose('Add Dune (2007)')
 
@@ -1095,8 +1158,8 @@ test('filtering on audiobooks with no source for them says so and links to the s
     }),
   })
 
-  renderApp(<AddPage onSearch={vi.fn()} search={{ kind: 'audiobook', query: 'dune' }} />, {
-    initialPath: '/add',
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={{ kind: 'audiobook', query: 'dune' }} />, {
+    initialPath: '/import',
   })
 
   expect(await screen.findByText('Audiobook could not be searched')).toBeInTheDocument()
@@ -1111,8 +1174,8 @@ test('the kinds that can be narrowed to are the ones the host lists', async () =
   stubHost({ '/api/v1/media-kinds': json(mediaKinds) })
   const onSearch = vi.fn()
 
-  renderApp(<AddPage onSearch={onSearch} search={{ kind: undefined, query: undefined }} />, {
-    initialPath: '/add',
+  renderApp(<AddFormHarness onSearch={onSearch} search={{ kind: undefined, query: undefined }} />, {
+    initialPath: '/import',
   })
 
   await userEvent.click(await screen.findByRole('button', { name: /Media type/ }))
@@ -1137,8 +1200,8 @@ test('a kind with no source is one quiet line when the others could be searched'
     '/api/v1/metadata/search': json({ candidates: [], term: 'b', unavailable: [unsourced] }),
   })
 
-  const { container } = renderApp(<AddPage onSearch={vi.fn()} search={search} />, {
-    initialPath: '/add',
+  const { container } = renderApp(<AddFormHarness onSearch={vi.fn()} search={search} />, {
+    initialPath: '/import',
   })
 
   expect(await screen.findByText(/No source for audiobooks\./)).toBeInTheDocument()
@@ -1156,8 +1219,8 @@ test('a kind that was asked for by name keeps its whole refusal', async () => {
     '/api/v1/metadata/search': json({ candidates: [], term: 'b', unavailable: [unsourced] }),
   })
 
-  renderApp(<AddPage onSearch={vi.fn()} search={{ ...search, kind: 'audiobook' }} />, {
-    initialPath: '/add',
+  renderApp(<AddFormHarness onSearch={vi.fn()} search={{ ...search, kind: 'audiobook' }} />, {
+    initialPath: '/import',
   })
 
   expect(await screen.findByText('Audiobook could not be searched')).toBeInTheDocument()

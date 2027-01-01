@@ -26,7 +26,6 @@ const itemClass = (tone: keyof typeof tones, collapsed: boolean) =>
 
 export const sectionIcons: Record<string, IconName> = {
   activity: 'queue',
-  add: 'add',
   calendar: 'calendar',
   cleanup: 'cleanup',
   'component-states': 'settings',

@@ -21,7 +21,6 @@ const destinations = [
   },
   { label: 'Library', route: '/library' },
   { label: 'Wanted', route: '/wanted' },
-  { label: 'Add', route: '/add' },
   { label: 'Calendar', route: '/calendar' },
   {
     keywords: ['activity', 'queue', 'downloads'],

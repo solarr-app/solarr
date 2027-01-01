@@ -1630,11 +1630,6 @@ msgstr "Activity sections"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.operator.add.other"
-msgstr "Add"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "nav.add"
 msgstr "Add"
 
@@ -1650,6 +1645,11 @@ msgstr "Add"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "requests.operator.add.other"
+msgstr "Add"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "requests.operator.addPart"
 msgstr "Add {part}"
 
@@ -1660,17 +1660,17 @@ msgstr "Add {plugin}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.operator.modal.title"
-msgstr "Add {title}"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "add.choose.label"
 msgstr "Add {title}"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "add.confirm"
+msgstr "Add {title}"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.modal.title"
 msgstr "Add {title}"
 
 #. js-lingui-explicit-id
@@ -1855,12 +1855,12 @@ msgstr "Added"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.operator.added.whole"
+msgid "shell.palette.added"
 msgstr "Added {title}."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "shell.palette.added"
+msgid "requests.operator.added.whole"
 msgstr "Added {title}."
 
 #. js-lingui-explicit-id
@@ -6420,17 +6420,17 @@ msgstr "Monitor this title"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.operator.status.monitored"
-msgstr "Monitored"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "library.monitored"
 msgstr "Monitored"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "filter.monitored.yes"
+msgstr "Monitored"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.status.monitored"
 msgstr "Monitored"
 
 #. js-lingui-explicit-id
@@ -7240,17 +7240,17 @@ msgstr "Not found yet"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
-msgid "requests.operator.status.unmonitored"
-msgstr "Not monitored"
-
-#. js-lingui-explicit-id
-#: src/i18n/message-manifest.ts
 msgid "library.notMonitored"
 msgstr "Not monitored"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "filter.monitored.no"
+msgstr "Not monitored"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "requests.operator.status.unmonitored"
 msgstr "Not monitored"
 
 #. js-lingui-explicit-id
@@ -9991,7 +9991,7 @@ msgstr "Sections"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "shell.palette.seeAllAdd"
-msgstr "See all results on Add for “{term}”"
+msgstr "See all results in Discover for “{term}”"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
