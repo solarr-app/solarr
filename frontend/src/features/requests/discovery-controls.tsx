@@ -122,7 +122,8 @@ export function KindTabs({
 
   return (
     <AriaTabs
-      className={stackClass}
+      // The tab or control in focus has a ring of its own.
+      className={`${stackClass} outline-none`}
       keyboardActivation="manual"
       onSelectionChange={(id) => view.selectKind(String(id))}
       selectedKey={view.kind}
