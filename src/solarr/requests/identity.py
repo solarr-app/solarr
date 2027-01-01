@@ -60,6 +60,15 @@ class HeldTitleFinder:
 
         self._metadata.summaries()
 
+    def targets_by_identifier(self, owner: str) -> dict[tuple[str, str], frozenset[LibraryTarget]]:
+        """Map each canonical external id of ``owner`` to every held target claiming it."""
+
+        found: dict[tuple[str, str], set[LibraryTarget]] = {}
+        for one in self._held(owner):
+            for identifier in one.ids:
+                found.setdefault(identifier, set()).add(one.target)
+        return {identifier: frozenset(targets) for identifier, targets in found.items()}
+
     def find(self, owner: str, metadata: MetadataResult) -> LibraryTarget | None:
         """The owner's title the metadata describes, or None for one it does not hold.
 

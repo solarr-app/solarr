@@ -62,6 +62,7 @@ __all__ = [
     "BridgeIdentifierCache",
     "RefusalCode",
     "Remaining",
+    "RequestOverrides",
     "RequestRefused",
     "RequestService",
     "ResolvedRequestable",
@@ -221,6 +222,28 @@ def resolve_requestable(
     return ResolvedRequestable(None, None, None, bridge_summary=bridge)
 
 
+@dataclass(frozen=True, slots=True)
+class RequestOverrides:
+    """Operator-only placement and add-time options for a new requested title."""
+
+    root_folder: str | None = None
+    profile: str | None = None
+    minimum_availability: str | None = None
+    numbering: str | None = None
+
+    @property
+    def any_set(self) -> bool:
+        return any(
+            value is not None
+            for value in (
+                self.root_folder,
+                self.profile,
+                self.minimum_availability,
+                self.numbering,
+            )
+        )
+
+
 class RequestRefused(Exception):
     """Nothing was changed. ``reason`` is for the log and may name what a
     requester must not learn; only ``code`` and ``left`` may be answered."""
@@ -311,27 +334,39 @@ class RequestService:
         kind: str,
         identifier: MetadataIdentifier,
         parts: Sequence[str] = (),
+        *,
+        overrides: RequestOverrides | None = None,
     ) -> tuple[TitleRequest, ...]:
         """Record what the session's account asks for, add and monitor it, and search.
 
         ``parts`` are ``ItemGroup`` keys, none for a title that is not divided.
-        Parts the account already requested cost and change nothing. Raises
-        :class:`RequestRefused`.
+        Parts the account already requested cost and change nothing. ``overrides``
+        may only be supplied by non-requester operators. Raises :class:`RequestRefused`.
         """
 
         asked = tuple(dict.fromkeys(parts))
+        effective_overrides = overrides or RequestOverrides()
         who = "an unknown session"
         try:
             principal = self._actor(token)
             assert principal.account is not None
             account = principal.account
             who = account.username
-            if principal.allows("requests.own") and not self._enabled():
-                raise RequestRefused("requests_off", "requests are switched off")
-            title = self._resolve(account, kind, identifier)
+            if principal.allows("requests.own"):
+                if not self._enabled():
+                    raise RequestRefused("requests_off", "requests are switched off")
+                if effective_overrides.any_set:
+                    raise PermissionError("requesters may not override placement options")
+            elif effective_overrides.any_set:
+                effective_overrides = self._validate_overrides(kind, effective_overrides)
+            title = self._resolve(
+                account, kind, identifier, numbering=effective_overrides.numbering
+            )
             # Decoded now, not under the write lock.
             self._held.warm()
-            outcome = self._writes.run(lambda: self._record(token, identifier, title, asked))
+            outcome = self._writes.run(
+                lambda: self._record(token, identifier, title, asked, effective_overrides)
+            )
         except RequestRefused as refusal:
             logger.info(
                 "request by %s for %s %s:%r %s refused as %s: %s",
@@ -496,8 +531,42 @@ class RequestService:
         counted = self._store.counted_since(user_id, allowance.kind, self._clock() - LIMIT_WINDOW)
         return max(0, allowance.weekly_limit - counted)
 
+    def _validate_overrides(self, kind: str, overrides: RequestOverrides) -> RequestOverrides:
+        """Validate placement and add-time overrides before any provider lookup."""
+
+        descriptor = self.media_type(kind)
+        if overrides.minimum_availability is not None:
+            stages = descriptor.discovery.availability_adds or {}
+            if not stages:
+                raise ValueError(f"a {kind} has no minimum availability")
+            if overrides.minimum_availability not in stages:
+                raise ValueError(f"minimum availability must be one of: {', '.join(stages)}")
+        if overrides.numbering is not None:
+            choices = descriptor.discovery.numbering_prepares or {}
+            if not choices:
+                raise ValueError(f"a {kind} has no choice of numbering")
+            if overrides.numbering not in choices:
+                raise ValueError(f"numbering must be one of: {', '.join(choices)}")
+        try:
+            root_folder, profile = self.defaults.validate_override(
+                kind, root_folder_key=overrides.root_folder, profile_key=overrides.profile
+            )
+        except LookupError as error:
+            raise ValueError(str(error)) from None
+        return RequestOverrides(
+            root_folder=root_folder,
+            profile=profile,
+            minimum_availability=overrides.minimum_availability,
+            numbering=overrides.numbering,
+        )
+
     def _resolve(
-        self, account: Account, kind: str, identifier: MetadataIdentifier
+        self,
+        account: Account,
+        kind: str,
+        identifier: MetadataIdentifier,
+        *,
+        numbering: str | None = None,
     ) -> ResolvedTitle:
         """Ask the source, for a media type the account could get an answer about."""
 
@@ -526,8 +595,16 @@ class RequestService:
                         "not_requestable", "no native catalog entry exists for this identifier"
                     )
                 resolved_id = resolved.native_identifier
+            if numbering is None:
+                return self._discovery.resolve(
+                    kind, resolved_id, answers=self._answers, defer_prepare=True
+                )
             return self._discovery.resolve(
-                kind, resolved_id, answers=self._answers, defer_prepare=True
+                kind,
+                resolved_id,
+                answers=self._answers,
+                numbering=numbering,
+                defer_prepare=True,
             )
         except RequestRefused:
             raise
@@ -555,13 +632,17 @@ class RequestService:
         identifier: MetadataIdentifier,
         title: ResolvedTitle,
         asked: tuple[str, ...],
+        overrides: RequestOverrides,
     ) -> _Outcome:
         # Read again: the source may have taken long enough for the admin to act.
         principal = self._actor(token)
         assert principal.account is not None
         account = principal.account
-        if principal.allows("requests.own") and not self._enabled():
+        is_requester = principal.allows("requests.own")
+        if is_requester and not self._enabled():
             raise RequestRefused("requests_off", "requests are switched off")
+        if is_requester and overrides.any_set:
+            raise PermissionError("requesters may not override placement options")
         kind = title.kind
         self.media_type(kind)
         metadata = title.metadata
@@ -581,11 +662,18 @@ class RequestService:
         if allowance is None:
             raise RequestRefused("kind_not_allowed", f"{kind} is not allowed to this account")
         defaults = self.defaults.get(kind)
-        if defaults is None:
-            raise RequestRefused(
-                "not_set_up", f"the defaults for requested {kind} titles are unset"
-            )
-        target, doubt = self.find_held(title.owner, metadata)
+        if is_requester:
+            if defaults is None:
+                raise RequestRefused(
+                    "not_set_up", f"the defaults for requested {kind} titles are unset"
+                )
+            target, doubt = self.find_held(title.owner, metadata)
+        else:
+            target, doubt = self.find_held(title.owner, metadata)
+            if target is None and defaults is None:
+                raise RequestRefused(
+                    "not_set_up", f"the defaults for requested {kind} titles are unset"
+                )
         for request in previous.values():
             linked = request.target
             if doubt is None and linked is not None and linked != target:
@@ -619,11 +707,22 @@ class RequestService:
 
         folder = None
         if target is None:
+            assert defaults is not None
+            if overrides.any_set:
+                overrides = self._validate_overrides(kind, overrides)
             # A variant's pair decides only where a new title goes.
             variant = self._requestable(title.owner).request_variant(metadata)
-            placed = self.defaults.get(kind, variant) or defaults
+            base = self.defaults.get(kind, variant) or defaults
+            placed = RequestDefaults(
+                overrides.root_folder
+                if overrides.root_folder is not None
+                else base.root_folder_key,
+                overrides.profile if overrides.profile is not None else base.profile_key,
+            )
             folder = placed.root_folder_key
-            target, items = self._add(title, placed, new)
+            target, items = self._add(
+                title, placed, new, minimum_availability=overrides.minimum_availability
+            )
         else:
             items = self._monitor(target, new)
         now = self._clock()
@@ -692,10 +791,21 @@ class RequestService:
         )
 
     def _add(
-        self, title: ResolvedTitle, defaults: RequestDefaults, parts: tuple[str | None, ...]
+        self,
+        title: ResolvedTitle,
+        defaults: RequestDefaults,
+        parts: tuple[str | None, ...],
+        *,
+        minimum_availability: str | None = None,
     ) -> tuple[LibraryTarget, Mapping[str | None, tuple[str, ...]]]:
         """Add the title, monitoring only what was asked for."""
 
+        if minimum_availability is not None:
+            stages = self._media_types.of_kind(title.kind).discovery.availability_adds or {}
+            add = stages.get(minimum_availability)
+            if add is None:
+                raise ValueError(f"minimum availability must be one of: {', '.join(stages)}")
+            title = replace(title, add=add)
         try:
             added = self._discovery.place(
                 title,

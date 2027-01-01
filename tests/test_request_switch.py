@@ -131,7 +131,7 @@ def test_every_request_route_refuses_while_off_after_permission_check(
         ("GET", "/api/v1/requests/remaining"): "requests.own|discover.browse",
         ("GET", "/api/v1/requests/calendar"): "requests.own",
         ("GET", "/api/v1/requests"): "requests.view",
-        ("GET", "/api/v1/requests/defaults"): "settings.manage",
+        ("GET", "/api/v1/requests/defaults"): "library.manage",
         ("PUT", "/api/v1/requests/defaults"): "settings.manage",
     }
 
@@ -284,6 +284,10 @@ def test_every_request_route_refuses_while_off_after_permission_check(
         editor_req_id = editor_created.json()[0]["id"]
         assert (
             host.client.get("/api/v1/requests/mine", headers=_as(editor_token)).status_code == 200
+        )
+        assert (
+            host.client.get("/api/v1/requests/defaults", headers=_as(editor_token)).status_code
+            == 200
         )
         assert (
             host.client.delete(

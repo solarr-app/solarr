@@ -31,8 +31,13 @@ from solarr.api.library.models import (
     ItemDescriptionResponse,
     ItemMediaResponse,
     LibraryFieldResponse,
+    LibraryResolveBatchBody,
+    LibraryResolveBatchMatchResponse,
+    LibraryResolveBatchResponse,
+    LibraryResolveResponse,
     LibraryRowResponse,
     MediaKindResponse,
+    MetadataIdentifierResponse,
     MonitoringResponse,
     RefreshResponse,
     RemovedTargetResponse,
@@ -54,6 +59,8 @@ from solarr.library.target_removal import TargetRemovalOutcome
 from solarr.media import DescribingModule, ItemDescription, LibraryTarget
 from solarr.media_kinds import MediaKindRequired
 from solarr.plugins.registry import ActivationError
+from solarr.requests.resolve import BatchResolveItem
+from solarr.requests.service import SourceUnavailable
 from solarr_plugin_api import MetadataIdentifier
 
 logger = logging.getLogger(__name__)
@@ -264,6 +271,83 @@ def build_router() -> APIRouter:
         """
 
         return [library_field_payload(field) for field in LIBRARY_FIELDS]
+
+    @router.get(
+        "/api/v1/library/resolve",
+        operation_id="resolveLibraryTitle",
+        response_model=LibraryResolveResponse,
+        dependencies=[LibraryRead],
+    )
+    def resolve_library_title(
+        host: RuntimeDep,
+        kind: Annotated[str, Query(max_length=32)],
+        namespace: Annotated[str, Query(max_length=64)],
+        value: Annotated[str, Query(max_length=256)],
+    ) -> LibraryResolveResponse:
+        """Resolve one external identifier to native identity, held target, and refusals."""
+
+        try:
+            identifier = MetadataIdentifier(namespace, value)
+        except ValueError as error:
+            raise problem(error) from None
+        try:
+            resolved = host.operator_resolve.resolve(kind, identifier)
+        except LookupError as error:
+            raise problem(error) from None
+        except SourceUnavailable:
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE, {"code": "source_unavailable"}
+            ) from None
+        return LibraryResolveResponse(
+            target=None
+            if resolved.target is None
+            else f"{resolved.target.owner}/{resolved.target.key}",
+            native=(
+                None
+                if resolved.native is None
+                else MetadataIdentifierResponse(
+                    namespace=resolved.native.namespace, value=resolved.native.value
+                )
+            ),
+            addable=resolved.addable,
+            unavailable_reason=resolved.unavailable_reason,
+            refused_parts=list(resolved.refused_parts),
+        )
+
+    @router.post(
+        "/api/v1/library/resolve/batch",
+        operation_id="resolveLibraryBatch",
+        response_model=LibraryResolveBatchResponse,
+        dependencies=[LibraryRead],
+    )
+    def resolve_library_batch(
+        body: LibraryResolveBatchBody, host: RuntimeDep
+    ) -> LibraryResolveBatchResponse:
+        """Match up to 50 external identifiers locally with zero outbound provider calls."""
+
+        try:
+            items = [
+                BatchResolveItem(item.kind, MetadataIdentifier(item.namespace, item.value))
+                for item in body.items
+            ]
+        except ValueError as error:
+            raise problem(error) from None
+        matches = host.operator_resolve.resolve_batch(items)
+        return LibraryResolveBatchResponse(
+            matches=[
+                LibraryResolveBatchMatchResponse(
+                    kind=match.kind,
+                    namespace=match.identifier.namespace,
+                    value=match.identifier.value,
+                    target=f"{match.target.owner}/{match.target.key}",
+                    status=match.state.status,
+                    so_far=match.state.so_far,
+                    files=match.state.files,
+                    items=match.state.items,
+                )
+                for match in matches
+            ]
+        )
 
     @router.get(
         "/api/v1/media-kinds",

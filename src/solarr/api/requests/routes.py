@@ -22,7 +22,9 @@ from starlette.responses import Response
 
 from solarr.accounts.service import Principal
 from solarr.api.kernel import (
+    MAX_NAME_LENGTH,
     DiscoverBrowse,
+    LibraryManage,
     RequestsOwn,
     RequestsRemove,
     RequestsSelf,
@@ -61,7 +63,7 @@ from solarr.api.requests.payloads import (
     title_fields,
 )
 from solarr.requests.browsing import SourceUnavailable
-from solarr.requests.service import RefusalCode, RequestRefused
+from solarr.requests.service import RefusalCode, RequestOverrides, RequestRefused
 from solarr_plugin_api import DiscoveryFeed, MetadataIdentifier
 
 #: Bounds on what a requester sends: all of it can reach a source or the log.
@@ -128,7 +130,11 @@ _PERSON_IMAGE_RESPONSES: dict[int | str, dict[str, Any]] = {
 
 
 class TitleRequestBody(BaseModel):
-    """One title to ask for, by a source's id; ``parts`` for a divided one."""
+    """One title to ask for, by a source's id; ``parts`` for a divided one.
+
+    Placement and add-time override fields are accepted from operators only
+    and refused with 403 for requesters.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -138,6 +144,10 @@ class TitleRequestBody(BaseModel):
     parts: list[Annotated[str, StringConstraints(max_length=MAX_PART_LENGTH)]] = Field(
         default_factory=list[str], max_length=MAX_PARTS
     )
+    root_folder: str | None = Field(default=None, max_length=MAX_NAME_LENGTH)
+    profile: str | None = Field(default=None, max_length=MAX_VALUE_LENGTH)
+    minimum_availability: str | None = Field(default=None, max_length=MAX_PART_LENGTH)
+    numbering: str | None = Field(default=None, max_length=MAX_PART_LENGTH)
 
 
 class RequestDefaultsBody(BaseModel):
@@ -527,7 +537,22 @@ def build_router() -> APIRouter:
         # A request comes from a signed-in browser only.
         assert principal.token is not None
         try:
-            rows = host.title_requests.request(principal.token, body.kind, identifier, body.parts)
+            rows = host.title_requests.request(
+                principal.token,
+                body.kind,
+                identifier,
+                body.parts,
+                overrides=RequestOverrides(
+                    root_folder=body.root_folder,
+                    profile=body.profile,
+                    minimum_availability=body.minimum_availability,
+                    numbering=body.numbering,
+                ),
+            )
+        except PermissionError as error:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, str(error)) from None
+        except ValueError as error:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from None
         except RequestRefused as refusal:
             raise _refusal(host, body.kind, refusal) from None
         return own_requests_payload(host, rows)
@@ -619,7 +644,7 @@ def build_router() -> APIRouter:
 
     @router.get("/api/v1/requests/defaults", operation_id="readRequestDefaults")
     def read_request_defaults(
-        _auth: SettingsManage, host: RuntimeDep
+        _auth: LibraryManage, host: RuntimeDep
     ) -> list[RequestDefaultsResponse]:
         return defaults_payload(host)
 

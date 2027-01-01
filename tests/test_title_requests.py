@@ -33,7 +33,7 @@ from solarr.media import (
 from solarr.plugins.registry import ActivationError
 from solarr.queue import AcquisitionRecord, AcquisitionState
 from solarr.requests.identity import HeldTitleFinder
-from solarr.requests.service import Remaining, RequestRefused
+from solarr.requests.service import Remaining, RequestOverrides, RequestRefused
 from solarr.storage.acquisitions import AcquisitionStore
 from solarr.storage.database import LibraryStore
 from solarr.storage.details import TargetDetailStore
@@ -1199,4 +1199,212 @@ def test_tv_request_does_not_block_on_scene_numbering(
         # Request returned before TheXEM finished; enrichment runs in the background.
         assert started.wait(timeout=2.0)
     finally:
+        release.set()
+
+
+def _operator(host: Host, username: str, role: str) -> tuple[int, str]:
+    account = host.runtime.accounts.create(username, PASSWORD, role)
+    return account.id, host.runtime.accounts.open_session(account.id)
+
+
+@pytest.mark.parametrize("role", ["admin", "editor"])
+def test_operator_overrides_apply_to_new_movie_and_series_and_record_rows(
+    host: Host, role: str
+) -> None:
+    alt_folder = host.client.post("/api/v1/root-folders", headers=HEADERS, json={"path": "/alt"})
+    assert alt_folder.status_code in (200, 201), alt_folder.text
+    alt_profile = host.client.post(
+        "/api/v1/quality-profiles",
+        headers=HEADERS,
+        json={"key": "hd", "name": "HD", "groups": [["webdl-1080p"]]},
+    )
+    assert alt_profile.status_code in (200, 201), alt_profile.text
+    user_id, token = _operator(host, f"op-{role}", role)
+    film = a_film(701)
+    show = a_show()
+    season = host.seasons(show)
+
+    (movie_row,) = host.runtime.title_requests.request(
+        token,
+        "movie",
+        known(film),
+        overrides=RequestOverrides(
+            root_folder="/alt",
+            profile="hd",
+            minimum_availability="in_cinemas",
+        ),
+    )
+    (series_row,) = host.runtime.title_requests.request(
+        token,
+        "series",
+        known(show),
+        [season[1]],
+        overrides=RequestOverrides(
+            root_folder="/alt",
+            profile="hd",
+            numbering="anime",
+        ),
+    )
+
+    assert movie_row.target is not None and series_row.target is not None
+    assert _placed(host, movie_row.target) == ("/alt", "hd")
+    assert host.runtime.library.movie_record(movie_row.target).minimum_availability == (
+        MinimumAvailability.IN_CINEMAS
+    )
+    assert _placed(host, series_row.target) == ("/alt", "hd")
+    presence = host.runtime.reads.presence(series_row.target)
+    assert presence.numbering is not None and presence.numbering.current == "anime"
+    assert {row.id for row in host.store.of_user(user_id)} == {movie_row.id, series_row.id}
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        RequestOverrides(root_folder="/alt"),
+        RequestOverrides(profile="web"),
+        RequestOverrides(minimum_availability="in_cinemas"),
+        RequestOverrides(numbering="anime"),
+    ],
+)
+def test_requester_sending_any_override_is_refused_before_discovery_or_library(
+    host: Host, monkeypatch: pytest.MonkeyPatch, overrides: RequestOverrides
+) -> None:
+    _, token = host.person()
+    film = a_film(702)
+    SOURCE.lookups.clear()
+    _forbid_the_library(monkeypatch, host)
+
+    with pytest.raises(PermissionError):
+        host.runtime.title_requests.request(token, "movie", known(film), overrides=overrides)
+
+    assert SOURCE.lookups == []
+
+
+@pytest.mark.parametrize(
+    ("kind", "overrides"),
+    [
+        ("movie", RequestOverrides(root_folder="/missing")),
+        ("movie", RequestOverrides(profile="missing")),
+        ("movie", RequestOverrides(minimum_availability="bogus")),
+        ("movie", RequestOverrides(numbering="anime")),
+        ("series", RequestOverrides(minimum_availability="released")),
+        ("series", RequestOverrides(numbering="bogus")),
+    ],
+)
+def test_invalid_operator_override_raises_value_error_before_provider_lookup(
+    host: Host, kind: str, overrides: RequestOverrides
+) -> None:
+    _, token = _operator(host, "ed-bad", "editor")
+    result = a_film(703) if kind == "movie" else a_show()
+    identifier = known(result)
+    SOURCE.lookups.clear()
+
+    with pytest.raises(ValueError):
+        host.runtime.title_requests.request(token, kind, identifier, overrides=overrides)
+
+    assert SOURCE.lookups == []
+
+
+def test_wrong_domain_profile_override_raises_value_error_before_provider_lookup(
+    host: Host,
+) -> None:
+    _, token = _operator(host, "ed-domain", "editor")
+    audio_profile = host.profile(MetadataKind.AUDIOBOOK)
+    identifier = known(a_film(704))
+    SOURCE.lookups.clear()
+
+    with pytest.raises(ValueError):
+        host.runtime.title_requests.request(
+            token, "movie", identifier, overrides=RequestOverrides(profile=audio_profile)
+        )
+
+    assert SOURCE.lookups == []
+
+
+def test_held_title_without_defaults_allows_operators_but_not_requesters_or_unheld_titles(
+    host: Host, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    film = a_film(705)
+    target = host.add(film, monitored=False)
+    unheld = a_film(706)
+    host.runtime.title_requests.defaults.set("movie", root_folder_key=None, profile_key=None)
+    _, admin_token = _operator(host, "boss-nd", "admin")
+    _, editor_token = _operator(host, "ed-nd", "editor")
+    _, requester_token = host.person("req-nd")
+
+    # Unheld title still requires saved defaults even when overrides are provided.
+    for token in (admin_token, editor_token):
+        with pytest.raises(RequestRefused) as refusal:
+            host.runtime.title_requests.request(
+                token,
+                "movie",
+                known(unheld),
+                overrides=RequestOverrides(root_folder="/library", profile="web"),
+            )
+        assert refusal.value.code == "not_set_up"
+
+    # Held title succeeds for Editor/Admin without defaults.
+    (ed_row,) = host.runtime.title_requests.request(editor_token, "movie", known(film))
+    (ad_row,) = host.runtime.title_requests.request(admin_token, "movie", known(film))
+    assert ed_row.target == target and ad_row.target == target
+
+    # Requester still checks defaults BEFORE find_held().
+    def forbid_find(*args: object, **kwargs: object) -> object:
+        del args, kwargs
+        raise AssertionError("find_held must not run for requester without defaults")
+
+    monkeypatch.setattr(HeldTitleFinder, "find", forbid_find)
+    with pytest.raises(RequestRefused) as req_refusal:
+        host.runtime.title_requests.request(requester_token, "movie", known(film))
+    assert req_refusal.value.code == "not_set_up"
+
+
+def test_mid_resolution_target_removal_without_defaults_refuses_operator(host: Host) -> None:
+    film = a_film(707)
+    target = host.add(film, monitored=False)
+    host.runtime.title_requests.defaults.set("movie", root_folder_key=None, profile_key=None)
+    _, editor_token = _operator(host, "ed-race-rm", "editor")
+    release = Event()
+    SOURCE.waiting.clear()
+    SOURCE.release = release
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(
+                host.runtime.title_requests.request, editor_token, "movie", known(film)
+            )
+            assert SOURCE.waiting.wait(timeout=5)
+            host.runtime.removals.remove_owned(target)
+            release.set()
+            with pytest.raises(RequestRefused) as refusal:
+                future.result(timeout=5)
+        assert refusal.value.code == "not_set_up"
+    finally:
+        SOURCE.release = None
+        release.set()
+
+
+def test_mid_resolution_role_change_to_requester_refuses_override(host: Host) -> None:
+    film = a_film(708)
+    user_id, editor_token = _operator(host, "ed-race-role", "editor")
+    release = Event()
+    SOURCE.waiting.clear()
+    SOURCE.release = release
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(
+                host.runtime.title_requests.request,
+                editor_token,
+                "movie",
+                known(film),
+                overrides=RequestOverrides(root_folder="/library"),
+            )
+            assert SOURCE.waiting.wait(timeout=5)
+            host.runtime.accounts.update(user_id, role="requester")
+            release.set()
+            with pytest.raises(RequestRefused) as refusal:
+                future.result(timeout=5)
+        assert refusal.value.code == "kind_not_allowed"
+        assert host.held_titles() == []
+    finally:
+        SOURCE.release = None
         release.set()

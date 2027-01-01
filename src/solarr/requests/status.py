@@ -35,6 +35,8 @@ from solarr_plugin_api import MetadataResult
 
 __all__ = [
     "Holding",
+    "OperatorTargetState",
+    "OperatorTargetStatus",
     "RequestCalendarEntry",
     "RequestState",
     "RequestStatus",
@@ -68,6 +70,30 @@ class RequestState:
     expected: date | None
     #: Transfer progress (0..1) while ``downloading``, when observed.
     progress: float | None = None
+
+
+OperatorTargetStatus = Literal[
+    "removing",
+    "downloading",
+    "searching",
+    "partly_available",
+    "available",
+    "monitored",
+    "unmonitored",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class OperatorTargetState:
+    """One held title's operator-facing status derived from a single snapshot."""
+
+    status: OperatorTargetStatus
+    #: Available, and listed items are still to come.
+    so_far: bool
+    #: Items with a whole file.
+    files: int
+    #: All listed items of the title.
+    items: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -249,6 +275,46 @@ class RequestStatusService:
                 self._report(target, reading)
         return answer
 
+    def operator_states(
+        self,
+        targets: Collection[LibraryTarget],
+        *,
+        removing: Collection[LibraryTarget] = (),
+    ) -> Mapping[LibraryTarget, OperatorTargetState]:
+        """Operator-facing status of each held target from one shared snapshot.
+
+        Handles missing ``TargetDetails`` and 0-file targets independently of
+        :meth:`holdings`. Precedence: ``removing > downloading > searching >
+        partly_available > available (preserving so_far) > monitored > unmonitored``.
+        """
+
+        if not targets:
+            return {}
+        reading = self._reading()
+        removing_set = set(removing)
+        downloading_targets = {target for target, _ in reading.downloading}
+        searching_targets = {target for target, _ in reading.searching}
+        answer: dict[LibraryTarget, OperatorTargetState] = {}
+        for target in dict.fromkeys(targets):
+            if target in removing_set:
+                answer[target] = OperatorTargetState("removing", False, 0, 0)
+                continue
+            try:
+                found = self._all_items(target, None, reading)
+                if found is None:
+                    continue
+                title, items = found
+                answer[target] = self._operator_state(
+                    target, title, items, reading, downloading_targets, searching_targets
+                )
+            except _Unreadable:
+                continue
+            except SQLAlchemyError:
+                raise
+            except Exception:  # noqa: BLE001 -- one title must not fail the others
+                self._report(target, reading)
+        return answer
+
     # -- reading -------------------------------------------------------------
 
     def _reading(self) -> _Reading:
@@ -329,9 +395,9 @@ class RequestStatusService:
             self._reported.add(target)
             logger.exception("%s/%s cannot be read", target.owner, target.key)
 
-    def _holding(
+    def _all_items(
         self, target: LibraryTarget, part: str | None, reading: _Reading
-    ) -> Holding | None:
+    ) -> tuple[_Title, tuple[str, ...]] | None:
         if (found := self._part(target, part, reading)) is None:
             return None
         title, items = found
@@ -344,12 +410,49 @@ class RequestStatusService:
                 key for group in groups for key in title.module.requested_items(target, group)
             )
             items = tuple(dict.fromkeys((*items, *of_groups)))
+        return title, items
+
+    def _holding(
+        self, target: LibraryTarget, part: str | None, reading: _Reading
+    ) -> Holding | None:
+        if (found := self._all_items(target, part, reading)) is None:
+            return None
+        title, items = found
         count = _count(title, items, reading.whole(target))
         if not count.files:
             return None
         if not count.available:
             return Holding("partly_available", False, count.files, len(items))
         return Holding("available", count.files < len(items), count.files, len(items))
+
+    def _operator_state(
+        self,
+        target: LibraryTarget,
+        title: _Title,
+        items: tuple[str, ...],
+        reading: _Reading,
+        downloading_targets: set[LibraryTarget],
+        searching_targets: set[LibraryTarget],
+    ) -> OperatorTargetState:
+        count = _count(title, items, reading.whole(target))
+        total = len(items)
+        if target in downloading_targets:
+            return OperatorTargetState("downloading", False, count.files, total)
+        if target in searching_targets:
+            return OperatorTargetState("searching", False, count.files, total)
+        if count.files and not count.available:
+            return OperatorTargetState("partly_available", False, count.files, total)
+        if count.available:
+            return OperatorTargetState("available", count.files < total, count.files, total)
+        details = reading.details.get(target)
+        flags = reading.monitored_items.get(target, {})
+        target_monitored = details is None or details.monitored
+        is_monitored = (
+            target_monitored and any(flags.get(key, True) for key in items)
+            if items
+            else target_monitored
+        )
+        return OperatorTargetState("monitored" if is_monitored else "unmonitored", False, 0, total)
 
     # -- the status ----------------------------------------------------------
 

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from solarr.api.acquisitions.models import QueueRowResponse
 from solarr.api.item_files.models import FileRemovalOutcomeResponse, ItemFileResponse
 from solarr.api.manual_import.models import ItemGroupResponse
 from solarr.library.media_types import CoverAspect
+from solarr.requests.resolve import UnavailableReason
+from solarr.requests.status import OperatorTargetStatus
 
 
 class TargetDetailsResponse(BaseModel):
@@ -446,3 +448,50 @@ class BulkRemovalBody(BaseModel):
 
     targets: list[str]
     delete_files: bool = False
+
+
+class LibraryResolveResponse(BaseModel):
+    """Operator identity resolution for one external identifier."""
+
+    target: str | None
+    native: MetadataIdentifierResponse | None
+    addable: bool
+    unavailable_reason: UnavailableReason | None
+    refused_parts: list[str]
+
+
+class LibraryResolveBatchItem(BaseModel):
+    """One external identifier to match locally against the library."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: str = Field(max_length=32)
+    namespace: str = Field(max_length=64)
+    value: str = Field(max_length=256)
+
+
+class LibraryResolveBatchBody(BaseModel):
+    """Bounded local-only batch lookup of external identifiers."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[LibraryResolveBatchItem] = Field(max_length=50)
+
+
+class LibraryResolveBatchMatchResponse(BaseModel):
+    """One unambiguous local library match and its operator status."""
+
+    kind: str
+    namespace: str
+    value: str
+    target: str
+    status: OperatorTargetStatus
+    so_far: bool
+    files: int
+    items: int
+
+
+class LibraryResolveBatchResponse(BaseModel):
+    """Matches found locally with zero outbound provider calls."""
+
+    matches: list[LibraryResolveBatchMatchResponse]
