@@ -728,3 +728,102 @@ def _check_quick_connect(client: TestClient, state: FakeServerState) -> None:
         )
         is None
     )
+
+
+def test_external_roles_when_requests_are_switched_off(tmp_path: Path) -> None:
+    state = FakeServerState(
+        users=[
+            MediaServerUser("jf-req", "Rae"),
+            MediaServerUser("jf-view", "Vee"),
+            MediaServerUser("jf-edit", "Ed"),
+            MediaServerUser("jf-new", "Newcomer"),
+        ],
+        passwords={
+            "Rae": "rae-pw",
+            "Vee": "vee-pw",
+            "Ed": "ed-pw",
+            "Newcomer": "new-pw",
+        },
+    )
+    with _setup(tmp_path, state, bootstrap=True, requests_on=True) as (client, _):
+        # Auto-create Rae as an external Requester while requests are on.
+        rae_on = client.post(
+            "/api/v1/session",
+            json={"server_key": "jf", "username": "Rae", "password": "rae-pw"},
+        )
+        assert rae_on.status_code == 200, rae_on.text
+        rae_token = _sign_in_token(rae_on)
+        assert rae_on.json()["user"]["role"] == "requester"
+
+        # Import Vee (viewer) and Ed (editor) as linked external users.
+        imported_viewer = client.post(
+            "/api/v1/users/import",
+            headers={"X-Api-Key": KEY},
+            json={"server_key": "jf", "external_user_ids": ["jf-view"], "role": "viewer"},
+        )
+        assert imported_viewer.status_code == 201, imported_viewer.text
+        imported_editor = client.post(
+            "/api/v1/users/import",
+            headers={"X-Api-Key": KEY},
+            json={"server_key": "jf", "external_user_ids": ["jf-edit"], "role": "editor"},
+        )
+        assert imported_editor.status_code == 201, imported_editor.text
+
+        # Turn requests off.
+        off = client.put(
+            "/api/v1/requests/enabled",
+            headers={"X-Api-Key": KEY},
+            json={"enabled": False},
+        )
+        assert off.status_code == 200, off.text
+
+        # Auto-creation of new external Requesters is blocked while off.
+        client.cookies.clear()
+        assert (
+            client.post(
+                "/api/v1/session",
+                json={"server_key": "jf", "username": "Newcomer", "password": "new-pw"},
+            ).status_code
+            == 401
+        )
+
+        # Linked server remains listed because existing external accounts are linked.
+        assert client.get("/api/v1/session").json()["external_sign_in"] != []
+
+        # Existing linked Requester keeps session and can sign in, but hits requests_off.
+        rae_session = client.get("/api/v1/session", headers=_as(rae_token))
+        assert rae_session.status_code == 200
+        assert rae_session.json()["authenticated"] is True
+        assert rae_session.json()["requests_enabled"] is False
+        rae_again = client.post(
+            "/api/v1/session",
+            json={"server_key": "jf", "username": "Rae", "password": "rae-pw"},
+        )
+        assert rae_again.status_code == 200, rae_again.text
+        client.cookies.clear()
+        for path in ("/api/v1/requests/mine", "/api/v1/requests/remaining"):
+            blocked = client.get(path, headers=_as(rae_token))
+            assert blocked.status_code == 403, (path, blocked.text)
+            assert blocked.json()["detail"]["code"] == "requests_off", (path, blocked.json())
+
+        # Already-linked external Viewer and Editor sign in normally and bypass requests_off.
+        vee_login = client.post(
+            "/api/v1/session",
+            json={"server_key": "jf", "username": "Vee", "password": "vee-pw"},
+        )
+        assert vee_login.status_code == 200, vee_login.text
+        vee_token = _sign_in_token(vee_login)
+        client.cookies.clear()
+        assert vee_login.json()["user"]["role"] == "viewer"
+        assert client.get("/api/v1/requests/remaining", headers=_as(vee_token)).status_code == 200
+
+        ed_login = client.post(
+            "/api/v1/session",
+            json={"server_key": "jf", "username": "Ed", "password": "ed-pw"},
+        )
+        assert ed_login.status_code == 200, ed_login.text
+        ed_token = _sign_in_token(ed_login)
+        client.cookies.clear()
+        assert ed_login.json()["user"]["role"] == "editor"
+        assert client.get("/api/v1/requests/remaining", headers=_as(ed_token)).status_code == 200
+        assert client.get("/api/v1/requests/mine", headers=_as(ed_token)).status_code == 200

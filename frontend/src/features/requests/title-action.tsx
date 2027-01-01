@@ -39,7 +39,7 @@ export function TitleAction({
   title,
 }: Readonly<TitleActionProps>) {
   const t = useTranslate()
-  const { activeRequests, blocked, isPending, left } = request
+  const { activeRequests, blocked, canRemove, canSubmit, isPending, left } = request
   const [active] = activeRequests
   const isDivided = title.parts !== null
   const hasAnyAvailable =
@@ -70,6 +70,13 @@ export function TitleAction({
         </Said>
       )
     }
+    if (!canRemove) {
+      return !isDivided && title.holding !== null ? (
+        <Said>
+          <HoldingMark holding={title.holding} />
+        </Said>
+      ) : null
+    }
     if (!title.requestable && !isCompleteHolding(title.holding)) {
       return <Said>{t('requests.inspect.notRequestable')}</Said>
     }
@@ -79,6 +86,13 @@ export function TitleAction({
       ) : null
     }
     if (blocked !== null) return <Said>{blocked}</Said>
+    if (!canSubmit) {
+      return !isDivided && title.holding !== null ? (
+        <Said>
+          <HoldingMark holding={title.holding} />
+        </Said>
+      ) : null
+    }
     if (!isDivided) {
       const isAtLimit = left !== null && left < 1
       return (

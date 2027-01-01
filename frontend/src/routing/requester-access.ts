@@ -19,8 +19,48 @@ export function isRequesterBlockedOff(session: Session, matches: Matched): boole
   return page?.routeId !== '/preferences' && page?.routeId !== '/login'
 }
 
+/** Whether this signed-in reader may browse `/discover` and its detail pages. */
+export function canBrowseDiscover(session: Session): boolean {
+  if (!isSignedIn(session)) return false
+  if (isRequester(session)) return session.requestsEnabled
+  return session.permissions.includes('discover.browse')
+}
+
+/** Whether this signed-in reader may open the `/requests` list page itself. */
+export function canOpenRequestsList(session: Session): boolean {
+  if (!isSignedIn(session)) return false
+  if (isRequester(session)) return session.requestsEnabled
+  return (
+    session.permissions.includes('requests.view') || session.permissions.includes('library.manage')
+  )
+}
+
+function hasText(value: unknown): boolean {
+  return typeof value === 'string' && value.length > 0
+}
+
+/**
+ * Whether `/requests` search params represent a legacy Discover link that should
+ * redirect to `/discover` before list-role closure runs. Explicit `tab=requests`
+ * always wins over any stale Discover params.
+ */
+export function isLegacyDiscoverRedirect(search: Record<string, unknown> | undefined): boolean {
+  if (search === undefined || search.tab === 'requests') return false
+  return (
+    search.tab === 'discover' ||
+    hasText(search.kind) ||
+    hasText(search.query) ||
+    search.feed !== undefined ||
+    search.hideAvailable !== undefined
+  )
+}
+
 /** Whether the page these matches end on is not this reader's to see. */
-export function isClosedTo(session: Session, matches: Matched): boolean {
+export function isClosedTo(
+  session: Session,
+  matches: Matched,
+  search?: Record<string, unknown>,
+): boolean {
   const page = matches.at(-1)
   // An unknown address is not found anyway; signing in is its own gate.
   if (
@@ -36,7 +76,16 @@ export function isClosedTo(session: Session, matches: Matched): boolean {
     return page.staticData.requester !== true
   }
   if (page.staticData.requesterOnly === true) return true
-  if (!session.requestsEnabled && page.staticData.permission === 'requests.view') return true
+  if (page.routeId === '/requests/') {
+    if (canOpenRequestsList(session)) return false
+    // Admit discover.browse long enough for `/requests/` beforeLoad to redirect
+    // legacy Discover links to `/discover` (including for Viewers and while off).
+    if (isLegacyDiscoverRedirect(search) && canBrowseDiscover(session)) return false
+    return true
+  }
+  if (page.staticData.permission === 'discover.browse') {
+    return !canBrowseDiscover(session)
+  }
   return (
     page.staticData.permission !== undefined &&
     !session.permissions.includes(page.staticData.permission)
@@ -54,7 +103,7 @@ export function landingFor(router: AnyRouter, session: Session, target: string):
 }
 
 /** What the check reads of a `beforeLoad`'s argument. */
-type Loading = { matches: Matched; context: RouterContext }
+type Loading = { matches: Matched; context: RouterContext; search?: unknown }
 
 const closed = new WeakSet<object>()
 
@@ -73,8 +122,12 @@ export function closeToRequesters(router: AnyRouter): void {
     const own = route.options.beforeLoad as ((args: Loading) => unknown) | undefined
     route.options.beforeLoad = (args: Loading) => {
       const admit = (session: Session) => {
+        const search =
+          typeof args.search === 'object' && args.search !== null
+            ? (args.search as Record<string, unknown>)
+            : undefined
         // The root's not-found, so that the shell stands around it.
-        if (isClosedTo(session, args.matches)) throw notFound({ routeId: rootRouteId })
+        if (isClosedTo(session, args.matches, search)) throw notFound({ routeId: rootRouteId })
         return own?.(args)
       }
       const { queryClient } = args.context

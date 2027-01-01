@@ -86,7 +86,7 @@ __all__ = [
 #: The document's shape version. Adding an optional key keeps it; changing
 #: what an existing key means bumps it, with the upgrade from the older
 #: version written here.
-PREFERENCES_VERSION: Literal[1] = 1
+PREFERENCES_VERSION: Literal[2] = 2
 
 LibraryLayout = Literal["poster", "list", "table"]
 LIBRARY_LAYOUTS: tuple[LibraryLayout, ...] = get_args(LibraryLayout)
@@ -169,7 +169,7 @@ SortDirection = Literal["asc", "desc"]
 #: Rows per page a paged list offers; the host's reads cap at 200.
 PageSize = Literal[10, 25, 50, 100, 200]
 #: Where `/`, the brand link and signing in land.
-StartPage = Literal["library", "wanted", "calendar", "queue", "requests"]
+StartPage = Literal["discover", "library", "wanted", "calendar", "queue"]
 #: How many days the calendar's agenda shows from its first.
 AgendaDays = Literal[7, 14, 30]
 #: The day a week opens on, 1 (Monday) through 7 (Sunday), as `Intl.Locale`
@@ -531,14 +531,43 @@ def _library_views_by_kind(stored: object) -> dict[HostWord, LibraryViewOptions]
     }
 
 
+def _upgrade_document(raw: object) -> dict[str, object] | None:
+    """Upgrade a stored preferences JSON object to ``PREFERENCES_VERSION``.
+
+    Returns ``None`` when ``raw`` is not an object of a known version, so
+    callers fall back to built-in defaults without blocking sign-in.
+    """
+
+    if not isinstance(raw, dict):
+        return None
+    document = cast("dict[str, object]", raw)
+    version = document.get("version")
+    if type(version) is not int:
+        return None
+    if version == PREFERENCES_VERSION:
+        return document
+    if version != 1:
+        return None
+    upgraded = dict(document)
+    upgraded["version"] = PREFERENCES_VERSION
+    raw_shell = upgraded.get("shell")
+    if isinstance(raw_shell, dict):
+        shell = dict(cast("dict[str, object]", raw_shell))
+        if shell.get("start_page") == "requests":
+            shell["start_page"] = "discover"
+        upgraded["shell"] = shell
+    return upgraded
+
+
 def _parsed(text: str | None) -> InterfacePreferences:
     if text is None:
         return InterfacePreferences()
     try:
-        document: object = json.loads(text)
+        raw: object = json.loads(text)
     except ValueError:
         return InterfacePreferences()
-    if _field(document, "version") != PREFERENCES_VERSION:
+    document = _upgrade_document(raw)
+    if document is None:
         return InterfacePreferences()
     library = _field(document, "library")
     return InterfacePreferences(

@@ -14,7 +14,7 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 import { hostBaseUrl } from './deployment'
 import { codedRefusal, installHostErrors, retryTransient } from './host-error'
 import { changeQueryKeys } from './live'
-import { requestsEnabledKey } from './queries'
+import { requestsEnabledKey, sessionKey } from './queries'
 
 import { recordSubmittedSearch } from './submitted-searches'
 import { providerOperations, type ProviderKind } from './providers'
@@ -1132,7 +1132,10 @@ export function useAddRootFolder(): UseMutationResult<RootFolderRow, Error, Root
   return useMutation({
     mutationFn: async (input: RootFolderInput): Promise<RootFolderRow> =>
       toRootFolder((await addRootFolder({ ...writing(), body: input })).data),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['root-folders'] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['root-folders'] })
+      void queryClient.invalidateQueries({ queryKey: sessionKey })
+    },
     retry: false,
   })
 }
@@ -1197,6 +1200,7 @@ export function useRemoveRootFolder(): UseMutationResult<string, Error, string> 
       // A target's stored path is read against the folder list on its detail
       // page, so the rows that named this root now describe an unknown one.
       void queryClient.invalidateQueries({ queryKey: ['target'] })
+      void queryClient.invalidateQueries({ queryKey: sessionKey })
     },
     retry: false,
   })
@@ -1283,6 +1287,7 @@ export function useRemoveQualityProfile(): UseMutationResult<string, Error, stri
 function invalidateProfiles(queryClient: ReturnType<typeof useQueryClient>): void {
   void queryClient.invalidateQueries({ queryKey: ['quality-profiles'] })
   void queryClient.invalidateQueries({ queryKey: ['target'] })
+  void queryClient.invalidateQueries({ queryKey: sessionKey })
 }
 
 export type CustomFormatInput = {
@@ -1767,6 +1772,7 @@ function invalidateProviders(
   // Another set of sources, or another credential, may answer a search differently.
   if (kind === 'metadata-provider')
     void queryClient.invalidateQueries({ queryKey: ['metadata-search'] })
+  void queryClient.invalidateQueries({ queryKey: sessionKey })
 }
 
 export type BulkEditInput = {
@@ -1981,6 +1987,7 @@ export function useSwitchMediaKind(): UseMutationResult<MediaKindRow, Error, Med
       const notice = { key: null, owner: null, scope: 'media-kinds', seq: 0 }
       for (const queryKey of changeQueryKeys(notice))
         void queryClient.invalidateQueries({ queryKey })
+      void queryClient.invalidateQueries({ queryKey: sessionKey })
     },
     retry: false,
   })
@@ -1999,11 +2006,6 @@ export function useSwitchRequests(): UseMutationResult<boolean, Error, boolean> 
       (await updateRequestsEnabled({ ...writing(), body: { enabled } })).data.enabled,
     onSuccess: (saved) => {
       queryClient.setQueryData<boolean>(requestsEnabledKey, saved)
-      if (!saved) {
-        queryClient.removeQueries({
-          predicate: (query) => query.queryKey[0] === 'requests' && query.queryKey[1] !== 'enabled',
-        })
-      }
       const notice = { key: null, owner: null, scope: 'requests', seq: 0 }
       for (const queryKey of changeQueryKeys(notice))
         void queryClient.invalidateQueries({ queryKey })

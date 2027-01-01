@@ -70,6 +70,7 @@ Permission = Literal[
     "library.manage",
     "settings.manage",
     "users.manage",
+    "discover.browse",
     "requests.own",
     "requests.view",
 ]
@@ -83,8 +84,8 @@ ADMIN_PERMISSIONS: frozenset[Permission] = frozenset(get_args(Permission)) - {"r
 
 #: The one place a role becomes permissions.
 ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
-    "viewer": frozenset({"library.read"}),
-    "editor": frozenset({"library.read", "library.manage"}),
+    "viewer": frozenset({"library.read", "discover.browse"}),
+    "editor": frozenset({"library.read", "library.manage", "discover.browse"}),
     "admin": ADMIN_PERMISSIONS,
     "requester": frozenset({"requests.own"}),
 }

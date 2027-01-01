@@ -160,9 +160,8 @@ export const discoveryFeeds = [
 export const requestsTabs = ['discover', 'requests'] as const
 export type RequestsTab = (typeof requestsTabs)[number]
 
-export type RequestsSearch = {
-  /** Which top-level tab is open on /requests (`discover` default). */
-  tab?: RequestsTab | undefined
+/** Canonical URL state for `/discover`. */
+export type DiscoverSearch = {
   /** Active media type (legacy `all` or comma-separated values resolve to one allowed kind). */
   kind?: string | undefined
   query?: string | undefined
@@ -170,14 +169,103 @@ export type RequestsSearch = {
   hideAvailable?: boolean | undefined
 }
 
+export const requestStatusFilters = ['all', 'active', 'waiting', 'available'] as const
+export type RequestStatusFilter = (typeof requestStatusFilters)[number]
+
+/** Canonical URL state for `/requests` (uses `media` so it never collides with legacy `?kind=`). */
+export type RequestsListSearch = {
+  status?: RequestStatusFilter | undefined
+  media?: string | undefined
+  q?: string | undefined
+}
+
+/** Incoming URL shape for `/requests`, including legacy Discover params redirected in `beforeLoad`. */
+export type RequestsRouteSearch = RequestsListSearch &
+  DiscoverSearch & {
+    tab?: RequestsTab | undefined
+  }
+
+export type RequestsSearch = DiscoverSearch
+
+export type SurfaceOrigin =
+  | { to: '/discover'; search?: DiscoverSearch | undefined }
+  | { to: '/requests'; search?: RequestsListSearch | undefined }
+
+export type DetailParent =
+  | { kind: 'title'; target: TitleOrigin }
+  | { kind: 'person'; target: PersonOrigin }
+
+type DetailHistoryState = {
+  origin?: SurfaceOrigin | undefined
+  requests?: DiscoverSearch | undefined
+  fromTitle?: TitleOrigin | undefined
+  fromPerson?: PersonOrigin | undefined
+  parentChain?: readonly DetailParent[] | undefined
+}
+
+const maxParentChainLength = 20
+
+function resolvedOrigin(state: DetailHistoryState): SurfaceOrigin | undefined {
+  return (
+    state.origin ??
+    (state.requests === undefined
+      ? undefined
+      : { search: state.requests, to: '/discover' as const })
+  )
+}
+
+/** Push the current page's parent onto `parentChain` while preserving root `origin`. */
+export function pushDetailState(
+  current: DetailHistoryState,
+  parent: DetailParent,
+): DetailHistoryState {
+  const origin = resolvedOrigin(current)
+  const existingParent: DetailParent | undefined =
+    current.fromPerson !== undefined
+      ? { kind: 'person', target: current.fromPerson }
+      : current.fromTitle !== undefined
+        ? { kind: 'title', target: current.fromTitle }
+        : undefined
+  const nextChain =
+    existingParent === undefined
+      ? (current.parentChain ?? [])
+      : [...(current.parentChain ?? []), existingParent].slice(-maxParentChainLength)
+  return {
+    ...(origin === undefined ? {} : { origin }),
+    ...(parent.kind === 'title' ? { fromTitle: parent.target } : { fromPerson: parent.target }),
+    ...(nextChain.length === 0 ? {} : { parentChain: nextChain }),
+  }
+}
+
+/** Pop one step off `parentChain` while preserving root `origin` for Back navigation. */
+export function popDetailState(current: DetailHistoryState): DetailHistoryState | undefined {
+  const origin = resolvedOrigin(current)
+  const chain = current.parentChain ?? []
+  const previousParent = chain.at(-1)
+  const remainingChain = chain.slice(0, -1)
+  if (origin === undefined && previousParent === undefined && remainingChain.length === 0) {
+    return undefined
+  }
+  return {
+    ...(origin === undefined ? {} : { origin }),
+    ...(previousParent?.kind === 'title' ? { fromTitle: previousParent.target } : {}),
+    ...(previousParent?.kind === 'person' ? { fromPerson: previousParent.target } : {}),
+    ...(remainingChain.length === 0 ? {} : { parentChain: remainingChain }),
+  }
+}
+
 declare module '@tanstack/react-router' {
   interface HistoryState {
-    /** The search a title was opened from, for its way back. */
-    requests?: RequestsSearch
+    /** Root surface a detail navigation chain started from, preserved across hops. */
+    origin?: SurfaceOrigin | undefined
+    /** The Discover search a title was opened from (kept for compatibility). */
+    requests?: DiscoverSearch | undefined
     /** The title a person or related title was opened from, for its way back. */
-    fromTitle?: TitleOrigin
+    fromTitle?: TitleOrigin | undefined
     /** The person a title was opened from, for its way back. */
-    fromPerson?: PersonOrigin
+    fromPerson?: PersonOrigin | undefined
+    /** Intermediate parents above the immediate `fromTitle` / `fromPerson` step. */
+    parentChain?: readonly DetailParent[] | undefined
   }
 }
 

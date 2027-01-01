@@ -13,6 +13,7 @@ import { ShellCommandPalette } from './command-palette'
 import { Nav, SidebarListsSubpages } from './nav'
 import { defaultNavigationSections, type NavigationSection } from './navigation'
 import { PageHeader } from './page-title'
+import { usePermission } from './permissions'
 import { readSidebarCollapsed, writeSidebarCollapsed } from './sidebar-preference'
 import { StartLink } from './start-link'
 
@@ -60,7 +61,7 @@ function Brand({ linked = true, mark = false, onNavigate }: Readonly<BrandProps>
     // image that names it, as an <img alt> would inside a link.
     return (
       <Tooltip label={home} trigger="element">
-        <StartLink className={linkClass} onClick={onNavigate}>
+        <StartLink className={linkClass} onClick={onNavigate} operatorOnly>
           <SolarrMark className="size-9" label={home} />
         </StartLink>
       </Tooltip>
@@ -76,7 +77,7 @@ function Brand({ linked = true, mark = false, onNavigate }: Readonly<BrandProps>
   // No aria-label: the link's name is its visible text, so a reader who says
   // what they see still reaches it (WCAG 2.5.3 label in name).
   return (
-    <StartLink className={linkClass} onClick={onNavigate}>
+    <StartLink className={linkClass} onClick={onNavigate} operatorOnly>
       {identity}
     </StartLink>
   )
@@ -174,6 +175,8 @@ export function AppShell({
 }: AppShellProps) {
   const t = useTranslate()
   const isWide = useMediaQuery(wideLayoutQuery)
+  const canDiscover = usePermission('discover.browse')
+  const discoverLabel = t('requests.discover.title')
   const model = sections ?? defaultNavigationSections()
   const [collapsed, setCollapsed] = useState(readSidebarCollapsed)
   const header = useRef<HTMLElement>(null)
@@ -266,6 +269,29 @@ export function AppShell({
               <Nav collapsed={collapsed} sections={model} />
             </div>
           </div>
+          {canDiscover ? (
+            <div
+              className={
+                collapsed
+                  ? 'mt-auto grid w-full justify-items-center border-t border-border/75 pt-3'
+                  : 'mt-auto min-w-[calc(var(--spacing-nav)-2rem)] border-t border-border/75 pt-3'
+              }
+            >
+              <Tooltip isDisabled={!collapsed} label={discoverLabel} trigger="element">
+                <Link
+                  className={
+                    collapsed
+                      ? 'flex w-full min-w-0 items-center justify-center rounded-md px-0 py-row text-body text-fg-secondary transition-colors ease-standard duration-[var(--solarr-duration-fast)] hover:bg-surface-sunken hover:text-fg'
+                      : 'flex min-w-0 items-center gap-3 rounded-md px-3 py-row text-body text-fg-secondary transition-colors ease-standard duration-[var(--solarr-duration-fast)] hover:bg-surface-sunken hover:text-fg'
+                  }
+                  to="/discover"
+                >
+                  <Icon className="size-5 shrink-0" name="compass" />
+                  <span className={collapsed ? 'sr-only' : undefined}>{discoverLabel}</span>
+                </Link>
+              </Tooltip>
+            </div>
+          ) : null}
         </aside>
       ) : null}
 
@@ -302,6 +328,18 @@ export function AppShell({
                     <div className="grid gap-6 p-4">
                       <Brand onNavigate={close} />
                       <Nav onNavigate={close} sections={model} />
+                      {canDiscover ? (
+                        <div className="border-t border-border/75 pt-3">
+                          <Link
+                            className="flex min-w-0 items-center gap-3 rounded-md px-3 py-row text-body text-fg-secondary transition-colors ease-standard duration-[var(--solarr-duration-fast)] hover:bg-surface-sunken hover:text-fg"
+                            onClick={close}
+                            to="/discover"
+                          >
+                            <Icon className="size-5 shrink-0" name="compass" />
+                            <span>{discoverLabel}</span>
+                          </Link>
+                        </div>
+                      ) : null}
                     </div>
                   )}
                 </Drawer>

@@ -48,7 +48,8 @@ library.
   `GET`/`PUT /api/v1/requests/enabled` refuses with 403 (`requests_off`) after
   its permission check, no account can be made a Requester, and existing
   Requesters keep their data and session while seeing only that requests are
-  switched off.
+  switched off. *(Amended 2027-01-01: `requests_off` now applies to Requesters
+  only.)*
 
 ## Alternatives considered
 
@@ -124,3 +125,32 @@ three routes under `/api/v1/requests`, behind the same `requests.own` /
   cast/crew entries omit `namespace`, `value` and `has_image`.
 - Answers use the requester-isolated 10-minute `AnswerCache`, and portraits
   share the 256 MB requester artwork cache ([ADR-0038](0038-host-owned-artwork.md)).
+
+## Amendment (2027-01-01): Requester-only `requests_off` gate and split Frontend surface
+
+The host switch `requests.enabled` (**Household requests**) now gates Requester
+accounts, automatic external Requester sign-in, and weekly limits without
+locking operators out of **Discover** or `/requests`:
+
+- **Requester-only `requests_off`.** `_RequestsRoute` /
+  `_when_requests_enabled` runs each route's auth dependency first and refuses
+  with `403` (`requests_off`) only when `principal.allows("requests.own")` and
+  `requests.enabled` is off. `RequestService` repeats that same check inside
+  its submit and remove write transactions so a concurrent switch-off cannot
+  race past the route guard.
+- **Operators browse without defaults.** `admin`, `editor`, and `viewer`
+  (`discover.browse`, see [ADR-0054](0054-user-accounts-and-built-in-roles.md))
+  may browse all enabled media types on `/discover` even when Household
+  requests is off or default add destinations are unset. `GET
+  /api/v1/requests/remaining` returns `can_request: false` for Viewers and
+  `true` for Admins, Editors, and Requesters.
+- **Always-visible defaults.** **Default add destinations** stays visible in
+  Settings → General regardless of the Household requests toggle, so operators
+  can configure destinations for Discover adds and future Requester accounts.
+- **Separate `/discover` and `/requests` routes.** `/discover` hosts the
+  discovery home, search, title pages (`/discover/{kind}/{namespace}/{value}`),
+  and person pages (`/discover/people/{namespace}/{value}`). Bare `/requests`
+  opens the requests list (**My requests** for Requesters and Editors,
+  **Requests** for Admins). Clicking a row in Admin's `/requests` list opens
+  its Discover page inside the Frontend shell, with a secondary **Library**
+  link for held titles.

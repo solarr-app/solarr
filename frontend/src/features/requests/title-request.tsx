@@ -6,6 +6,7 @@ import { useRequestTitle } from '../../api/mutations'
 import type { OwnRequest, RemainingRequests, RequestableTitle } from '../../api/reads'
 import { startRequestJob, updateRequestJob } from '../../api/request-jobs'
 import { type Translate, useTranslate } from '../../i18n/i18n-context'
+import { usePermission } from '../../shell/permissions'
 import { ErrorState } from '../../ui'
 import { kindNotAllowedMessage, notSetUpMessage, refusalMessage } from './request-status'
 
@@ -16,6 +17,10 @@ export type TitleRequest = {
   announcement: string | null
   /** Why nothing of this title can be requested, or null. */
   blocked: string | null
+  /** Whether this reader may remove recorded requests for this title. */
+  canRemove: boolean
+  /** Whether this reader may submit new requests for this title's media type. */
+  canSubmit: boolean
   /** Why the last request was refused, where that is a failure. */
   refusal: string | null
   clearAnnouncement: () => void
@@ -34,23 +39,30 @@ export function useTitleRequest(
   remaining: readonly RemainingRequests[] | undefined,
 ): TitleRequest {
   const t = useTranslate()
+  const isRequester = usePermission('requests.own')
+  const canManageLibrary = usePermission('library.manage')
+  const canViewRequests = usePermission('requests.view')
+  const canRemove = isRequester || canManageLibrary || canViewRequests
   const queryClient = useQueryClient()
   const requestMutation = useRequestTitle()
   const [requested, setRequested] = useState<string | null>(null)
   const statusRef = useRef<HTMLDivElement>(null)
 
   const kindRemaining = remaining?.find((entry) => entry.kind === title.kind)
+  const canSubmit = canRemove && (kindRemaining?.canRequest ?? false)
   const anyAllowed = remaining !== undefined && remaining.length > 0
   const kindAllowed = remaining === undefined || kindRemaining !== undefined
   // Why nothing of this title can be requested; what is already asked for or
-  // complete is said instead.
-  const blocked = !kindAllowed
-    ? anyAllowed
-      ? kindNotAllowedMessage(t, title.kind)
-      : t('requests.noneAllowed')
-    : !(kindRemaining?.setUp ?? true)
-      ? notSetUpMessage(t, title.kind)
-      : null
+  // complete is said instead. Viewers are read-only rather than blocked.
+  const blocked = !canRemove
+    ? null
+    : !kindAllowed
+      ? anyAllowed
+        ? kindNotAllowedMessage(t, title.kind)
+        : t('requests.noneAllowed')
+      : !(kindRemaining?.setUp ?? true)
+        ? notSetUpMessage(t, title.kind)
+        : null
 
   const { error } = requestMutation
   // Asked from a page gone stale: good news, so it is told as such.
@@ -70,6 +82,8 @@ export function useTitleRequest(
           )
         : null),
     blocked,
+    canRemove,
+    canSubmit,
     clearAnnouncement: () => setRequested(null),
     isPending: requestMutation.isPending,
     kindRemaining,

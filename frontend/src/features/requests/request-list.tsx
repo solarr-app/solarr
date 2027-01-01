@@ -17,6 +17,8 @@ export type RequestListProps<TRow extends OwnRequest> = {
   posterUrl: (row: TRow) => string
   /** The link that opens a title. Its area is the whole row's, by `className`. */
   renderLink: (row: TRow, className: string, title: string) => ReactNode
+  /** Optional secondary link rendered above the stretched row link. */
+  renderSecondaryLink?: ((row: TRow) => ReactNode) | undefined
   rows: readonly TRow[]
   testId?: string | undefined
 }
@@ -30,6 +32,7 @@ export function RequestList<TRow extends OwnRequest>({
   personOf,
   posterUrl,
   renderLink,
+  renderSecondaryLink,
   rows,
   testId,
 }: Readonly<RequestListProps<TRow>>) {
@@ -92,7 +95,7 @@ export function RequestList<TRow extends OwnRequest>({
                   <div className="flex shrink-0 items-center gap-1">
                     <RequestStatusLabel request={row} />
                     {isNarrow ? null : (
-                      <div className="relative z-[2] -my-1.5 -me-1.5">
+                      <div className="relative z-[2] -my-1.5 -me-1.5 empty:hidden">
                         <RemoveRequestAction
                           onError={setRemoveError}
                           onRemoved={() => {
@@ -107,19 +110,26 @@ export function RequestList<TRow extends OwnRequest>({
                     )}
                   </div>
                 </div>
-                <FactLine className="text-body-sm text-fg-muted">
-                  <Fact>{kindLabel(t, row.kind)}</Fact>
-                  {person === undefined ? null : (
-                    <Fact>{t('requests.list.by', { name: person })}</Fact>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <FactLine className="text-body-sm text-fg-muted">
+                    <Fact>{kindLabel(t, row.kind)}</Fact>
+                    {person === undefined ? null : (
+                      <Fact>{t('requests.list.by', { name: person })}</Fact>
+                    )}
+                    <Fact>
+                      <span className="sr-only">{t('requests.list.column.requested')} </span>
+                      {formatDateTime(new Date(row.requestedAt), {
+                        dateStyle: 'medium',
+                        relative: true,
+                      })}
+                    </Fact>
+                  </FactLine>
+                  {renderSecondaryLink === undefined ? null : (
+                    <span className="relative z-[2] inline-flex empty:hidden">
+                      {renderSecondaryLink(row)}
+                    </span>
                   )}
-                  <Fact>
-                    <span className="sr-only">{t('requests.list.column.requested')} </span>
-                    {formatDateTime(new Date(row.requestedAt), {
-                      dateStyle: 'medium',
-                      relative: true,
-                    })}
-                  </Fact>
-                </FactLine>
+                </div>
                 {row.overview === '' ? null : (
                   <p className="line-clamp-2 max-w-prose text-body-sm text-pretty text-fg-secondary">
                     {row.overview}
@@ -127,7 +137,7 @@ export function RequestList<TRow extends OwnRequest>({
                 )}
               </div>
               {isNarrow ? (
-                <div className="relative z-[2] -mt-1 -me-1.5 shrink-0">
+                <div className="relative z-[2] -mt-1 -me-1.5 shrink-0 empty:hidden">
                   <RemoveRequestAction
                     asMenu
                     onError={setRemoveError}

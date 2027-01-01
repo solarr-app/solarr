@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 
 import {
   isRequester,
+  isSignedIn,
   resolvedStartPage,
   sessionKey,
   sessionQuery,
@@ -15,12 +16,12 @@ import { librarySearchDefaults } from '../routing/state'
 
 /** Where each start page a reader may choose lives. */
 const startPaths: Readonly<
-  Record<StartPage, '/library' | '/wanted' | '/calendar' | '/queue' | '/requests'>
+  Record<StartPage, '/library' | '/wanted' | '/calendar' | '/queue' | '/discover'>
 > = {
   calendar: '/calendar',
+  discover: '/discover',
   library: '/library',
   queue: '/queue',
-  requests: '/requests',
   wanted: '/wanted',
 }
 
@@ -28,10 +29,9 @@ const localeQuery = (locale: LocaleTag | undefined) =>
   locale === undefined ? '' : `?locale=${locale}`
 
 /**
- * The root address opens the reader's start page: the library unless they
- * chose another on Preferences, as Sonarr and Radarr open their
- * series and movie indexes. The route stays so old bookmarks, the brand link
- * and signing in resolve. A Requester's is their requests. A shared
+ * The root address opens the reader's start page: Automatic opens Discover once
+ * local setup is complete and Library before then. The route stays so old
+ * bookmarks and signing in resolve. A Requester lands on Discover. A shared
  * pseudo-locale link (`/?locale=en-XA`) keeps its locale on the way.
  */
 export const Route = createFileRoute('/')({
@@ -40,13 +40,26 @@ export const Route = createFileRoute('/')({
     return isLocaleTag(locale) ? { locale } : {}
   },
   staticData: { requester: true },
-  beforeLoad: ({ context, search }) => {
-    // The root gate has already read the session, unless the host was silent.
-    // Whose start page this is cannot be told then, so nobody is sent anywhere.
-    const session = context.queryClient.getQueryData<Session>(sessionKey)
-    if (session === undefined) return
+  beforeLoad: async ({ context, search }) => {
+    const cached = context.queryClient.getQueryData<Session>(sessionKey)
+    // Refresh the session when resolving Automatic landing (or before any
+    // session is cached) so setup completion and account switches take effect.
+    const needsFresh =
+      cached === undefined ||
+      (!isRequester(cached) && (cached.preferences?.startPage ?? null) === null)
+    let session = cached
+    if (needsFresh) {
+      try {
+        session = await context.queryClient.fetchQuery({ ...sessionQuery(), staleTime: 0 })
+      } catch {
+        // Without a cached session, stay on `/` so the root shell renders
+        // UnreachableHost; with one, fall back rather than looping on Waiting.
+        if (cached === undefined) return
+      }
+    }
+    if (session === undefined || !isSignedIn(session)) return
     if (isRequester(session)) {
-      throw redirect({ href: `/requests${localeQuery(search.locale)}`, replace: true })
+      throw redirect({ href: `/discover${localeQuery(search.locale)}`, replace: true })
     }
     const start = resolvedStartPage(session)
     if (start === 'library') {
@@ -62,12 +75,13 @@ export const Route = createFileRoute('/')({
   component: Waiting,
 })
 
-/** Stands while the session is unknown, and runs the route again once it answers. */
+/** Stands while the session is unknown, and runs the route again once accepted. */
 function Waiting() {
-  const known = useQuery(sessionQuery()).data !== undefined
+  const session = useQuery(sessionQuery())
+  const accepted = session.data !== undefined && isSignedIn(session.data) && !session.isError
   const router = useRouter()
   useEffect(() => {
-    if (known) void router.invalidate()
-  }, [known, router])
+    if (accepted) void router.invalidate()
+  }, [accepted, router])
   return null
 }

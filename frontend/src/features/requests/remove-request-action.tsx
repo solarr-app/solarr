@@ -5,6 +5,7 @@ import { useRemoveRequest } from '../../api/mutations'
 import type { OwnRequest } from '../../api/reads'
 import { notifyRequestRemoved } from '../../api/request-jobs'
 import { useTranslate } from '../../i18n/i18n-context'
+import { usePermission } from '../../shell/permissions'
 import { ConfirmAction, Icon, MenuButton, type ButtonVariant } from '../../ui'
 import { loadFailure } from './request-status'
 
@@ -40,9 +41,15 @@ export function RemoveRequestAction({
   variant = 'ghost',
 }: Readonly<RemoveRequestActionProps>) {
   const t = useTranslate()
+  const isRequester = usePermission('requests.own')
+  const canManageLibrary = usePermission('library.manage')
+  const canViewRequests = usePermission('requests.view')
+  const canRemove = isRequester || canManageLibrary || canViewRequests
   const queryClient = useQueryClient()
   const remove = useRemoveRequest()
   const [menuConfirmOpen, setMenuConfirmOpen] = useState(false)
+
+  if (!canRemove) return null
 
   const subject =
     request.partLabel === null ? request.title : `${request.title} (${request.partLabel})`

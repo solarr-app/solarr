@@ -194,7 +194,7 @@ export function WeeklyQuota({
   entry: RemainingRequests | undefined
 }>) {
   const t = useTranslate()
-  if (entry === undefined || !entry.setUp) return null
+  if (entry === undefined || !entry.setUp || !entry.canRequest) return null
   const textClass = `text-body-sm tabular-nums text-fg-muted ${className ?? ''}`.trimEnd()
   return (
     <p className={textClass} data-testid="requests-quota">

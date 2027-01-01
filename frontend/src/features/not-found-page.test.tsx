@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react'
 import { expect, test } from 'vite-plus/test'
 
 import { expectNoAccessibilityViolations } from '../test/axe'
-import { renderApp } from '../test/render'
+import { renderApp, sessionFor } from '../test/render'
 import { NotFoundPage } from './not-found-page'
 
 /**
@@ -23,4 +23,14 @@ test('a wrong address is answered in the shell, with a way home', async () => {
     expect.stringMatching(/^\/library(\?|$)/),
   )
   await expectNoAccessibilityViolations(container)
+})
+
+test('a requester on a wrong address is sent home to Discover', async () => {
+  renderApp(<NotFoundPage />, { session: sessionFor('requester') })
+
+  expect(await screen.findByRole('heading', { level: 1, name: 'Not found' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute(
+    'href',
+    '/discover',
+  )
 })

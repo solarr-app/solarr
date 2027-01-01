@@ -21,7 +21,7 @@ export function NotFoundPage() {
     <EmptyState
       action={
         requester ? (
-          <Link className={linkClass} to="/requests">
+          <Link className={linkClass} to="/discover">
             {t('notFound.home')}
           </Link>
         ) : (

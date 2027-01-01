@@ -42,7 +42,7 @@ class InterfacePreferencesPatch:
             notices (None | NoticePreferencesPatch | Unset):
             pages (None | PageViewsModel | Unset):
             shell (None | ShellPreferencesModel | Unset):
-            version (Literal[1] | None | Unset):
+            version (Literal[2] | None | Unset):
     """
 
     display: DisplayPreferencesModel | None | Unset = UNSET
@@ -50,7 +50,7 @@ class InterfacePreferencesPatch:
     notices: None | NoticePreferencesPatch | Unset = UNSET
     pages: None | PageViewsModel | Unset = UNSET
     shell: None | ShellPreferencesModel | Unset = UNSET
-    version: Literal[1] | None | Unset = UNSET
+    version: Literal[2] | None | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         from ..models.display_preferences_model import DisplayPreferencesModel  # noqa: PLC0415
@@ -99,7 +99,7 @@ class InterfacePreferencesPatch:
         else:
             shell = self.shell
 
-        version: Literal[1] | None | Unset
+        version: Literal[2] | None | Unset
         if isinstance(self.version, Unset):
             version = UNSET
         else:
@@ -218,18 +218,18 @@ class InterfacePreferencesPatch:
 
         shell = _parse_shell(d.pop("shell", UNSET))
 
-        def _parse_version(data: object) -> Literal[1] | None | Unset:
+        def _parse_version(data: object) -> Literal[2] | None | Unset:
             if data is None:
                 return data
             if isinstance(data, Unset):
                 return data
-            version_type_0 = cast(Literal[1], data)
-            if version_type_0 != 1:
+            version_type_0 = cast(Literal[2], data)
+            if version_type_0 != 2:
                 raise ValueError(
-                    f"version_type_0 must match const 1, got '{version_type_0}'"
+                    f"version_type_0 must match const 2, got '{version_type_0}'"
                 )
             return version_type_0
-            return cast(Literal[1] | None | Unset, data)
+            return cast(Literal[2] | None | Unset, data)
 
         version = _parse_version(d.pop("version", UNSET))
 

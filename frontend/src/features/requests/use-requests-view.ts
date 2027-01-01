@@ -2,11 +2,12 @@ import { useNavigate, useSearch } from '@tanstack/react-router'
 
 import type { DiscoveryFeed, RemainingRequests } from '../../api/reads'
 import { usePageViews, useRememberPage } from '../../routing/remembered'
-import type { RequestsSearch, RequestsTab } from '../../routing/state'
+import type { DiscoverSearch } from '../../routing/state'
+import { usePermission } from '../../shell/permissions'
 
 export type RequestsView = {
   /** The address as it stands, for the way back from a title. */
-  asked: RequestsSearch
+  asked: DiscoverSearch
   feed: DiscoveryFeed
   hideAvailable: boolean
   /** Single active allowed media type currently shown on Discover. */
@@ -17,11 +18,9 @@ export type RequestsView = {
   scopeKey: string
   /** The submitted search, or empty. */
   query: string
-  /** Active top-level tab (`discover` or `requests`). */
-  tab: RequestsTab
   /** Changes part of the view and keeps the rest of it. */
   show: (
-    change: Partial<RequestsSearch>,
+    change: Partial<DiscoverSearch>,
     options?: { replace?: boolean; resetScroll?: boolean },
   ) => void
   /** Switches to one allowed media type and saves the preference. */
@@ -63,23 +62,24 @@ export function resolveActiveKind(
  * the account's remembered selection applies (ADR-0068).
  */
 export function useRequestsView(allowed: readonly RemainingRequests[]): RequestsView {
-  const asked: RequestsSearch = useSearch({ strict: false })
+  const asked: DiscoverSearch = useSearch({ strict: false })
   const navigate = useNavigate()
   const savedKinds = usePageViews().requests.kinds
   const remember = useRememberPage('requests')
+  const isBrowseOperator = usePermission('discover.browse')
 
   const allowedKinds = allowed.map((entry) => entry.kind)
   const kind = resolveActiveKind(asked.kind, savedKinds, allowed)
   const activeEntry = allowed.find((entry) => entry.kind === kind)
   const apiKinds: readonly string[] = kind.length > 0 ? [kind] : []
-  const scopeKey = activeEntry?.setUp === true ? kind : ''
+  const scopeKey = isBrowseOperator || activeEntry?.setUp === true ? kind : ''
 
   const show: RequestsView['show'] = (change, { replace = true, resetScroll = true } = {}) =>
     void navigate({
       replace,
       resetScroll,
       search: (current) => ({ ...current, ...change }),
-      to: '/requests',
+      to: '/discover',
     })
 
   const selectKind = (next: string) => {
@@ -98,6 +98,5 @@ export function useRequestsView(allowed: readonly RemainingRequests[]): Requests
     scopeKey,
     selectKind,
     show,
-    tab: asked.tab ?? 'discover',
   }
 }

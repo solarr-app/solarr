@@ -16,16 +16,16 @@ export type RequestsShellProps = {
   title: string
   children?: ReactNode
   account?: SessionUser | null | undefined
-  /** Request submission/removal toasts, for an accepted session. */
+  /** Request submission/removal toasts, for roles permitted to submit or manage requests. */
   activity?: ReactNode
   /** The page draws its own `h1` (e.g. title detail or visually hidden on Discover). */
   headingInPage?: boolean | undefined
-  /** True for the Requester role; false for admins/viewers visiting `/requests`. */
+  /** True for the Requester role; false for operators visiting `/discover` or `/requests`. */
   isRequester: boolean
-  /** Whether to fetch live request counts for the nav badge (only on matched request routes). */
+  /** Whether to fetch live request counts for the nav badge (on `/discover` and `/requests`). */
   readCounts?: boolean | undefined
   requestsEnabled?: boolean | undefined
-  /** False when requests are switched off or the route is closed/resolving. */
+  /** False when requests are switched off for a Requester or the route is closed/resolving. */
   showNav?: boolean | undefined
 }
 
@@ -35,47 +35,45 @@ const navItemActive =
   'bg-surface-selected font-semibold text-accent ring-1 ring-inset ring-accent/20'
 const navItemInactive = 'text-fg-secondary hover:bg-surface-sunken hover:text-fg'
 
-function RequestsBrand({ onNavigate }: Readonly<{ onNavigate?: (() => void) | undefined }>) {
+function FrontendBrand({ onNavigate }: Readonly<{ onNavigate?: (() => void) | undefined }>) {
   const t = useTranslate()
   return (
     <Link
       className="-m-1 inline-flex min-w-0 items-center gap-2.5 rounded-md p-1 transition-colors ease-standard duration-[var(--solarr-duration-fast)] hover:bg-surface-sunken"
       onClick={onNavigate}
       search={{}}
-      to="/requests"
+      to="/discover"
     >
       <SolarrMark className="size-8" />
       <span className="min-w-0 text-title text-fg">{t('brand.name')}</span>
-      <span className="rounded-full bg-accent-surface px-2 py-0.5 text-label text-accent">
-        {t('shell.requests.tag')}
-      </span>
     </Link>
   )
 }
 
 type RequestsNavProps = {
+  canShowRequestsTab: boolean
   isRequester: boolean
+  useOwnRequests: boolean
   requestsCount: number | undefined
   stacked?: boolean
   onNavigate?: (() => void) | undefined
 }
 
 function RequestsNav({
+  canShowRequestsTab,
   isRequester,
   onNavigate,
   requestsCount,
   stacked = false,
+  useOwnRequests,
 }: Readonly<RequestsNavProps>) {
   const t = useTranslate()
-  const { pathname, searchStr } = useLocation({
-    select: (location) => ({ pathname: location.pathname, searchStr: location.searchStr }),
-  })
-  const onRequestsIndex = pathname === '/requests'
-  const isRequestsTab = onRequestsIndex && new URLSearchParams(searchStr).get('tab') === 'requests'
-  const isDiscoverActive = onRequestsIndex && !isRequestsTab
+  const pathname = useLocation({ select: (location) => location.pathname })
+  const isDiscoverActive = pathname === '/discover' || pathname.startsWith('/discover/')
+  const isRequestsActive = pathname === '/requests'
   const onCalendar = pathname === '/calendar'
 
-  const requestsLabel = isRequester ? t('requests.list.title') : t('requests.all.title')
+  const requestsLabel = useOwnRequests ? t('requests.list.title') : t('requests.all.title')
   const itemClass = (active: boolean) =>
     `${navItemBase} ${stacked ? 'w-full justify-start py-row' : ''} ${
       active ? navItemActive : navItemInactive
@@ -90,39 +88,39 @@ function RequestsNav({
       >
         <li>
           <Link
-            activeOptions={{ exact: true, includeSearch: true }}
             aria-current={isDiscoverActive ? 'page' : undefined}
             className={itemClass(isDiscoverActive)}
             onClick={onNavigate}
             search={{}}
-            to="/requests"
+            to="/discover"
           >
             {t('requests.discover.title')}
           </Link>
         </li>
-        <li>
-          <Link
-            activeOptions={{ exact: true, includeSearch: true }}
-            aria-current={isRequestsTab ? 'page' : undefined}
-            className={itemClass(isRequestsTab)}
-            onClick={onNavigate}
-            search={{ tab: 'requests' }}
-            to="/requests"
-          >
-            <span>{requestsLabel}</span>
-            {requestsCount === undefined || requestsCount === 0 ? null : (
-              <span
-                className={
-                  isRequestsTab
-                    ? 'rounded-full bg-surface-raised px-1.5 py-0.5 text-label tabular-nums text-accent'
-                    : 'rounded-full bg-surface-sunken px-1.5 py-0.5 text-label tabular-nums text-fg-secondary'
-                }
-              >
-                {requestsCount}
-              </span>
-            )}
-          </Link>
-        </li>
+        {canShowRequestsTab ? (
+          <li>
+            <Link
+              aria-current={isRequestsActive ? 'page' : undefined}
+              className={itemClass(isRequestsActive)}
+              onClick={onNavigate}
+              search={{}}
+              to="/requests"
+            >
+              <span>{requestsLabel}</span>
+              {requestsCount === undefined || requestsCount === 0 ? null : (
+                <span
+                  className={
+                    isRequestsActive
+                      ? 'rounded-full bg-surface-raised px-1.5 py-0.5 text-label tabular-nums text-accent'
+                      : 'rounded-full bg-surface-sunken px-1.5 py-0.5 text-label tabular-nums text-fg-secondary'
+                  }
+                >
+                  {requestsCount}
+                </span>
+              )}
+            </Link>
+          </li>
+        ) : null}
         {isRequester ? (
           <li>
             <Link
@@ -142,10 +140,9 @@ function RequestsNav({
 }
 
 /**
- * Standalone top-bar shell for the requesting app: no operator sidebar, no
- * command palette, no activity monitor, and no live indicator. Used for
- * `/requests` (and title detail pages) for every role, and for all pages a
- * Requester can open.
+ * Standalone top-bar shell for the Frontend (`/discover`, `/discover/*`,
+ * `/requests`, and all Requester pages): no operator sidebar, no command
+ * palette, no activity monitor, and no live indicator.
  */
 export function RequestsShell({
   account,
@@ -161,19 +158,25 @@ export function RequestsShell({
   const t = useTranslate()
   const isWide = useMediaQuery(wideLayoutQuery)
   const canViewAll = usePermission('requests.view')
+  const canManageLibrary = usePermission('library.manage')
+  const canReadLibrary = usePermission('library.read')
+  const hasDiscoverBrowse = usePermission('discover.browse')
   const header = useRef<HTMLElement>(null)
   const frame = useRef<HTMLDivElement>(null)
 
-  const canShowNav = showNav && requestsEnabled
+  const canShowNav = showNav && (isRequester ? requestsEnabled : hasDiscoverBrowse)
+  const canShowRequestsTab = isRequester ? requestsEnabled : canViewAll || canManageLibrary
+  const useOwnRequests = isRequester || (!canViewAll && canManageLibrary)
+
   const mine = useQuery({
     ...myRequestsQuery(),
-    enabled: canShowNav && readCounts && isRequester,
+    enabled: canShowNav && readCounts && canShowRequestsTab && useOwnRequests,
   })
   const everyone = useQuery({
     ...allRequestsQuery(),
     enabled: canShowNav && readCounts && !isRequester && canViewAll,
   })
-  const requestsCount = isRequester ? mine.data?.length : everyone.data?.length
+  const requestsCount = useOwnRequests ? mine.data?.length : everyone.data?.length
 
   // Publish the sticky header height so mobile's PhoneFilterBar sticks cleanly beneath it.
   useEffect(() => {
@@ -187,7 +190,7 @@ export function RequestsShell({
     return () => observer.disconnect()
   }, [])
 
-  const showDrawer = !isWide && (canShowNav || !isRequester)
+  const showDrawer = !isWide && (canShowNav || canReadLibrary)
 
   return (
     <div
@@ -213,16 +216,18 @@ export function RequestsShell({
           >
             {(close) => (
               <div className="grid gap-5 p-4">
-                <RequestsBrand onNavigate={close} />
+                <FrontendBrand onNavigate={close} />
                 {canShowNav ? (
                   <RequestsNav
+                    canShowRequestsTab={canShowRequestsTab}
                     isRequester={isRequester}
                     onNavigate={close}
                     requestsCount={requestsCount}
                     stacked
+                    useOwnRequests={useOwnRequests}
                   />
                 ) : null}
-                {isRequester ? null : (
+                {canReadLibrary ? (
                   <div className="border-t border-border/75 pt-3">
                     <StartLink
                       className={`${navItemBase} ${navItemInactive} w-full justify-start py-row`}
@@ -230,33 +235,38 @@ export function RequestsShell({
                       operatorOnly
                     >
                       <Icon className="size-4 shrink-0 rotate-180 rtl:rotate-0" name="chevron" />
-                      <span>{t('shell.requests.backToAdmin')}</span>
+                      <span>{t('shell.manage')}</span>
                     </StartLink>
                   </div>
-                )}
+                ) : null}
               </div>
             )}
           </Drawer>
         ) : null}
 
-        <RequestsBrand />
+        <FrontendBrand />
 
         {isWide && canShowNav ? (
           <>
             <div aria-hidden="true" className="h-5 w-px bg-border-strong" />
-            <RequestsNav isRequester={isRequester} requestsCount={requestsCount} />
+            <RequestsNav
+              canShowRequestsTab={canShowRequestsTab}
+              isRequester={isRequester}
+              requestsCount={requestsCount}
+              useOwnRequests={useOwnRequests}
+            />
           </>
         ) : null}
 
         <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
-          {isWide && !isRequester ? (
+          {isWide && canReadLibrary ? (
             <StartLink
               className="inline-flex h-control items-center gap-1.5 rounded-sm border border-border-strong bg-surface-raised px-3 text-body-sm font-medium text-fg-secondary shadow-raised transition-colors ease-standard duration-[var(--solarr-duration-fast)] hover:border-border-control hover:bg-surface-sunken hover:text-fg"
               onClick={undefined}
               operatorOnly
             >
               <Icon className="size-4 shrink-0 rotate-180 rtl:rotate-0" name="chevron" />
-              <span>{t('shell.requests.admin')}</span>
+              <span>{t('shell.manage')}</span>
             </StartLink>
           ) : null}
           <div className="flex items-center empty:hidden" data-shell-slot="activity">

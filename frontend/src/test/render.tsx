@@ -44,9 +44,16 @@ export type RenderOptions = {
 }
 
 const rolePermissions: Readonly<Record<Role, readonly Permission[]>> = {
-  admin: ['library.manage', 'library.read', 'requests.view', 'settings.manage', 'users.manage'],
-  editor: ['library.manage', 'library.read'],
-  viewer: ['library.read'],
+  admin: [
+    'library.manage',
+    'library.read',
+    'discover.browse',
+    'requests.view',
+    'settings.manage',
+    'users.manage',
+  ],
+  editor: ['library.manage', 'library.read', 'discover.browse'],
+  viewer: ['library.read', 'discover.browse'],
   requester: ['requests.own'],
 }
 
@@ -57,6 +64,7 @@ export function sessionFor(role: Role, username = role === 'admin' ? 'admin' : r
     externalSignIn: [],
     permissions: rolePermissions[role],
     principal: 'user',
+    setupComplete: false,
     setupRequired: false,
     user: {
       authServerName: null,
@@ -127,6 +135,9 @@ export function renderApp(ui: ReactNode, options: RenderOptions = {}): RenderRes
     '/calendar',
     '/cleanup',
     '/component-states',
+    '/discover',
+    '/discover/$kind/$namespace/$value',
+    '/discover/people/$namespace/$value',
     '/history',
     '/import',
     '/library',
@@ -136,6 +147,7 @@ export function renderApp(ui: ReactNode, options: RenderOptions = {}): RenderRes
     '/queue',
     '/requests',
     '/requests/$kind/$namespace/$value',
+    '/requests/people/$namespace/$value',
     '/settings',
     '/settings/connect',
     '/settings/download-clients',

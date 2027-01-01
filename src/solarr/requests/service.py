@@ -24,7 +24,13 @@ from typing import Literal, Protocol
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from solarr.accounts.service import Account, AccountService, RequestAllowance
+from solarr.accounts.service import (
+    ROLE_PERMISSIONS,
+    Account,
+    AccountService,
+    Principal,
+    RequestAllowance,
+)
 from solarr.acquisition.availability import AvailabilityGate
 from solarr.acquisition.search_operations import SearchBusyError
 from solarr.acquisition.upgrades import ItemFileService
@@ -229,13 +235,14 @@ class RequestRefused(Exception):
 
 @dataclass(frozen=True, slots=True)
 class Remaining:
-    """What one person may still ask for of one media type."""
+    """What one person may still browse or ask for of one media type."""
 
     kind: str
     set_up: bool
     weekly_limit: int | None
     #: None: no limit.
     left: int | None
+    can_request: bool = True
 
 
 class _Searches(Protocol):
@@ -315,9 +322,11 @@ class RequestService:
         asked = tuple(dict.fromkeys(parts))
         who = "an unknown session"
         try:
-            account = self._requester(token)
+            principal = self._actor(token)
+            assert principal.account is not None
+            account = principal.account
             who = account.username
-            if not self._enabled():
+            if principal.allows("requests.own") and not self._enabled():
                 raise RequestRefused("requests_off", "requests are switched off")
             title = self._resolve(account, kind, identifier)
             # Decoded now, not under the write lock.
@@ -363,21 +372,24 @@ class RequestService:
         """Soft-delete one active request without changing the library or weekly limit.
 
         Admins (``requests.view``, or API key with ``allow_any=True``) may remove
-        any active request; requesters (``requests.own``) may remove only their
-        own. Raises :class:`LookupError` when no matching active row exists, and
-        :class:`RequestRefused` when requests are off or the session lost access.
+        any active request; requesters (``requests.own``) and editors
+        (``library.manage``) may remove only their own. Raises :class:`LookupError`
+        when no matching active row exists, and :class:`RequestRefused` when
+        requests are off for a requester or the session lost access.
         """
 
         def _remove() -> tuple[TitleRequest, str]:
-            if not self._enabled():
-                raise RequestRefused("requests_off", "requests are switched off")
             if token is not None:
                 principal = self._accounts.principal(token)
                 if principal is None:
                     raise RequestRefused("kind_not_allowed", "the session may not remove requests")
+                if principal.allows("requests.own") and not self._enabled():
+                    raise RequestRefused("requests_off", "requests are switched off")
                 if principal.allows("requests.view"):
                     user_id: int | None = None
-                elif principal.account is not None and principal.allows("requests.own"):
+                elif principal.account is not None and (
+                    principal.allows("requests.own") or principal.allows("library.manage")
+                ):
                     user_id = principal.account.id
                 else:
                     raise RequestRefused("kind_not_allowed", "the session may not remove requests")
@@ -404,15 +416,30 @@ class RequestService:
         return removed
 
     def remaining(self, user_id: int) -> tuple[Remaining, ...]:
-        """What the account may ask for: one entry per allowed media type that is on."""
+        """What the account may browse or ask for: one entry per enabled media type."""
 
         account = self._accounts.get(user_id)
+        permissions = ROLE_PERMISSIONS[account.role]
+        if "discover.browse" in permissions:
+            can_request = "requests.view" in permissions or "library.manage" in permissions
+            return tuple(
+                Remaining(
+                    descriptor.metadata_kind.value,
+                    self.defaults.get(descriptor.metadata_kind.value) is not None,
+                    None,
+                    None,
+                    can_request=can_request,
+                )
+                for descriptor in self._media_types.descriptors
+                if self._media_types.enabled(descriptor.owner)
+            )
         return tuple(
             Remaining(
                 allowance.kind,
                 self.defaults.get(allowance.kind) is not None,
                 allowance.weekly_limit,
                 self._left(user_id, allowance),
+                can_request=True,
             )
             for allowance in self._allowances(account)
             if allowance.allowed
@@ -420,15 +447,19 @@ class RequestService:
 
     # -- the rules -----------------------------------------------------------
 
-    def _requester(self, token: str) -> Account:
+    def _actor(self, token: str) -> Principal:
         principal = self._accounts.principal(token)
         if (
             principal is None
             or principal.account is None
-            or not (principal.allows("requests.own") or principal.allows("requests.view"))
+            or not (
+                principal.allows("requests.own")
+                or principal.allows("library.manage")
+                or principal.allows("requests.view")
+            )
         ):
             raise RequestRefused("kind_not_allowed", "the session may not request")
-        return principal.account
+        return principal
 
     def media_type(self, kind: str) -> MediaTypeDescriptor:
         """The descriptor of a media type that is on; else :class:`RequestRefused`."""
@@ -442,7 +473,8 @@ class RequestService:
         return descriptor
 
     def _allowances(self, account: Account) -> tuple[RequestAllowance, ...]:
-        if account.role == "admin":
+        permissions = ROLE_PERMISSIONS[account.role]
+        if "requests.view" in permissions or "library.manage" in permissions:
             return tuple(
                 RequestAllowance(descriptor.metadata_kind.value, True, None)
                 for descriptor in self._media_types.descriptors
@@ -525,8 +557,10 @@ class RequestService:
         asked: tuple[str, ...],
     ) -> _Outcome:
         # Read again: the source may have taken long enough for the admin to act.
-        account = self._requester(token)
-        if not self._enabled():
+        principal = self._actor(token)
+        assert principal.account is not None
+        account = principal.account
+        if principal.allows("requests.own") and not self._enabled():
             raise RequestRefused("requests_off", "requests are switched off")
         kind = title.kind
         self.media_type(kind)

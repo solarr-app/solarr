@@ -12,9 +12,8 @@ import { useTranslate } from '../../i18n/i18n-context'
 import { discoveryFeeds } from '../../routing/state'
 import { useStatePageTitle } from '../../shell/page-title'
 import { usePermission } from '../../shell/permissions'
-import { Button, EmptyState, ErrorState, Panel, PendingSkeleton, RadioGroup } from '../../ui'
+import { Button, EmptyState, ErrorState, PendingSkeleton, RadioGroup } from '../../ui'
 import { ReadState } from '../read-state'
-import { AllRequests } from './all-requests-page'
 import { CandidateGrid, type CandidateChoice, isAvailable, posterGridClass } from './candidate-grid'
 import {
   DiscoveryBar,
@@ -25,7 +24,6 @@ import {
 } from './discovery-controls'
 import { DiscoveryFeedList, feedLabelKeys } from './discovery-feed'
 import { DiscoverySpotlight } from './discovery-spotlight'
-import { MyRequests } from './my-requests-panel'
 import { belowBarsClass } from './phone-filter-bar'
 import { QuickInspect } from './quick-inspect'
 import { loadFailure, notSetUpMessage } from './request-status'
@@ -43,11 +41,10 @@ export function MyRequestsPage() {
   useStatePageTitle(null, { inPage: true })
   const remaining = useQuery(remainingRequestsQuery())
   const allowed = remaining.data
-  const isDiscovering = allowed === undefined ? remaining.isPending : allowed.length > 0
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <h1 className="sr-only">{t('page.requests.title')}</h1>
+      <h1 className="sr-only">{t('requests.discover.title')}</h1>
       <ReadState
         data={allowed}
         describe={(error) => loadFailure(t, error)}
@@ -67,29 +64,13 @@ export function MyRequestsPage() {
           )
         }
       </ReadState>
-      {/* With nothing to browse, the reader's own requests are the page. */}
-      {isDiscovering ? null : <WholeList />}
     </div>
-  )
-}
-
-function WholeList() {
-  const t = useTranslate()
-  const isAdminView = usePermission('requests.view')
-  return isAdminView ? (
-    <Panel title={t('requests.all.title')}>
-      <AllRequests />
-    </Panel>
-  ) : (
-    <Panel title={t('requests.list.title')}>
-      <MyRequests />
-    </Panel>
   )
 }
 
 function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[] }>) {
   const t = useTranslate()
-  const isAdminView = usePermission('requests.view')
+  const isBrowseOperator = usePermission('discover.browse')
   const view = useRequestsView(allowed)
   const isNarrow = useMediaQuery(narrowDataQuery)
   const isWide = useMediaQuery(wideLayoutQuery)
@@ -114,14 +95,13 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
   const [trailer, setTrailer] = useState<string | null>(null)
 
   const activeEntry = allowed.find((entry) => entry.kind === view.kind)
-  const canBrowse = activeEntry?.setUp === true
+  const canBrowse = isBrowseOperator || activeEntry?.setUp === true
   const isSearching = view.query !== ''
-  const onDiscoverTab = view.tab === 'discover'
 
   // Shares cache with DiscoveryFeedList so search-only kinds hide feed pills without extra requests.
   const firstPage = useQuery({
     ...discoverRequestableQuery(view.apiKinds, view.feed, 1, kindsKey),
-    enabled: onDiscoverTab && canBrowse && !isSearching,
+    enabled: canBrowse && !isSearching,
   }).data
   const isSearchOnly =
     firstPage !== undefined &&
@@ -209,12 +189,9 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
       )}
     </div>
   ) : (
-    <>
-      <p className="text-body text-fg-secondary" role="status">
-        {notSetUpMessage(t, view.kind)}
-      </p>
-      <WholeList />
-    </>
+    <p className="text-body text-fg-secondary" role="status">
+      {notSetUpMessage(t, view.kind)}
+    </p>
   )
 
   const discoverContent = isNarrow ? (
@@ -248,11 +225,9 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
     </KindTabs>
   )
 
-  const requestsContent = isAdminView ? <AllRequests /> : <MyRequests />
-
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4" ref={page}>
-      {onDiscoverTab ? discoverContent : requestsContent}
+      {discoverContent}
       <TrailerModal
         isOpen={trailer !== null}
         onClose={() => setTrailer(null)}

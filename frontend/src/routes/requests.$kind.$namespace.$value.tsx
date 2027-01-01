@@ -1,6 +1,13 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-/** One title on the requests side, reached by the metadata source's own id. */
+/** Legacy redirect to the canonical Discover title page. */
 export const Route = createFileRoute('/requests/$kind/$namespace/$value')({
-  staticData: { permission: 'requests.view', requester: true, titleKey: 'page.request.title' },
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      params,
+      replace: true,
+      to: '/discover/$kind/$namespace/$value',
+    })
+  },
+  staticData: { permission: 'discover.browse', requester: true, titleKey: 'page.request.title' },
 })

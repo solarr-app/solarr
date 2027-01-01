@@ -12,7 +12,7 @@ import type { RequestablePart, RequestCandidate, RequestableTitle } from '../../
 import type { MessageKey } from '../../i18n/catalog'
 import { kindLabel } from '../../i18n/host-words'
 import { useTranslate } from '../../i18n/i18n-context'
-import type { RequestsSearch } from '../../routing/state'
+import type { DiscoverSearch } from '../../routing/state'
 import { BottomSheet, Button, Fact, FactLine, Icon } from '../../ui'
 import { CandidateCredits } from '../add-page'
 import { ReadState } from '../read-state'
@@ -47,7 +47,7 @@ export type QuickInspectProps = {
   /** Called with the trailer's video key. */
   onWatchTrailer: (trailerId: string) => void
   /** The feed or search the full page leads back to. */
-  from: RequestsSearch
+  from: DiscoverSearch
 }
 
 /** A look at one title without leaving the feed, and the request for it. */
@@ -384,14 +384,14 @@ function InspectRequest({
   onRequested,
   title,
 }: Readonly<{
-  from: RequestsSearch
+  from: DiscoverSearch
   onRequested?: (() => void) | undefined
   title: RequestableTitle
 }>) {
   const t = useTranslate()
   const remaining = useQuery(remainingRequestsQuery())
   const request = useTitleRequest(title, remaining.data)
-  const { activeRequests, blocked, kindRemaining, left } = request
+  const { activeRequests, blocked, canRemove, canSubmit, kindRemaining, left } = request
 
   const openParts = (title.parts ?? []).filter(
     (part) =>
@@ -404,15 +404,17 @@ function InspectRequest({
   const [onlyPart] = openParts
 
   // Why there is no button, where neither a badge nor a request says it.
-  const reason =
-    title.requestable === false && !isCompleteHolding(title.holding)
+  // Viewers are read-only rather than blocked.
+  const reason = !canRemove
+    ? null
+    : title.requestable === false && !isCompleteHolding(title.holding)
       ? t('requests.inspect.notRequestable')
       : settled
         ? title.parts?.length === 0 && title.holding === null
           ? t('requests.inspect.noParts')
           : null
         : blocked
-  const canRequest = !settled && title.requestable !== false && reason === null
+  const canRequest = canSubmit && !settled && title.requestable !== false && reason === null
   const atLimit = left !== null && left < 1
 
   return (

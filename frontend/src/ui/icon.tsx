@@ -25,6 +25,7 @@ export type IconName =
   | 'retry'
   | 'remove'
   | 'cleanup'
+  | 'compass'
   | 'server'
   | 'edit'
   | 'copy'
@@ -78,6 +79,7 @@ const paths: Record<IconName, string> = {
   remove: 'M4.5 7h15M10 4h4M6.5 7l.9 13h9.2l.9-13M10 11v5.5m4-5.5v5.5',
   // A brush: its handle, then its head.
   cleanup: 'm20 4-7 7m-3.5-3 6.5 6.5M9.5 8 4 16.5 7.5 20 16 14.5M7 13.5l3.5 3.5',
+  compass: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm3.5-12.5-2 5-5 2 2-5 5-2Z',
   server: 'M4 4.5h16v6H4v-6Zm0 9h16v6H4v-6ZM7.5 7.5h.01M7.5 16.5h.01',
   edit: 'M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4',
   copy: 'M9 9h11v11H9V9Zm-5 6V4h11',

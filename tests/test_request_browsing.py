@@ -477,6 +477,27 @@ def test_a_type_switched_off_hides_its_requested_titles(host: Host) -> None:
         _title(host, user, book)
 
 
+def test_requester_needs_defaults_consistently_while_keeping_old_requests(host: Host) -> None:
+    user, token = host.person()
+    film = a_film(images=(POSTER,))
+    (row,) = host.request(token, film)
+    other = a_film(5)
+    known(other)
+    host.runtime.title_requests.defaults.set("movie", root_folder_key=None, profile_key=None)
+
+    assert _title(host, user, film).requests == (row,)
+    assert _poster(host, user, "movie", FILM).body == IMAGE
+    with pytest.raises(LookupError):
+        _browser(host).search(user, "movie", "film")
+    with pytest.raises(LookupError):
+        _browser(host).search(user, ["movie", "series"], "film")
+    with pytest.raises(LookupError):
+        _title(host, user, other)
+
+    viewer = host.runtime.accounts.create("viewer", "s3cret-password", "viewer")
+    assert _title(host, viewer.id, other).metadata.title == other.title
+
+
 def test_a_failing_source_says_nothing_of_why(host: Host, caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, "solarr.requests.browsing")
     user, _ = host.person()

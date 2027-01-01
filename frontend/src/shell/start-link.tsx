@@ -16,28 +16,27 @@ type StartLinkProps = Omit<DOMAttributes<HTMLAnchorElement>, 'onClick'> & {
   className: string
   onClick: (() => void) | undefined
   /**
-   * Always land inside the operator shell (falling back to Library when the
-   * reader's start page is Requests), so the Admin return link in RequestsShell
-   * always leaves Requests.
+   * Always land inside the Manage shell (falling back to Library when the
+   * resolved start page is Discover), so the Manage switch in the Frontend
+   * shell and the AppShell brand always stay in Manage.
    */
   operatorOnly?: boolean | undefined
   ref?: Ref<HTMLAnchorElement>
 }
 
 /**
- * A link to the reader's start page: the Library unless they chose
- * another on Preferences; a Requester's is their requests. Linked directly rather than through `/`, which would
- * only redirect, and asking no question so each page opens as remembered.
+ * A link to the reader's start page: Automatic opens Discover once setup is
+ * complete and Library before then; a Requester lands on Discover.
  */
 export function StartLink({ onClick, operatorOnly = false, ...passed }: StartLinkProps) {
   // React Aria's handlers are typed for any element; the link is an anchor.
   const anchor = passed as object
   const session = useQuery(sessionQuery()).data
   if (usePermission('requests.own')) {
-    return <Link {...anchor} onClick={onClick} to="/requests" />
+    return <Link {...anchor} onClick={onClick} to="/discover" />
   }
   const chosen = session === undefined ? 'library' : resolvedStartPage(session)
-  const start = operatorOnly && chosen === 'requests' ? 'library' : chosen
+  const start = operatorOnly && chosen === 'discover' ? 'library' : chosen
   switch (start) {
     case 'wanted':
       return <Link {...anchor} onClick={onClick} search={wantedSearchDefaults} to="/wanted" />
@@ -52,8 +51,8 @@ export function StartLink({ onClick, operatorOnly = false, ...passed }: StartLin
       )
     case 'queue':
       return <Link {...anchor} onClick={onClick} search={acquisitionSearchDefaults} to="/queue" />
-    case 'requests':
-      return <Link {...anchor} onClick={onClick} to="/requests" />
+    case 'discover':
+      return <Link {...anchor} onClick={onClick} to="/discover" />
     case 'library':
       return <Link {...anchor} onClick={onClick} search={librarySearchDefaults} to="/library" />
   }

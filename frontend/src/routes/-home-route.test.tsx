@@ -19,6 +19,8 @@ import { Route as LibraryRoute } from './library.index'
 import { Route as LibraryLazyRoute } from './library.index.lazy'
 import { Route as LoginRoute } from './login'
 import { Route as RootRoute } from './__root'
+import { sessionKey, type Permission } from '../api/queries'
+import { getRouter } from '../router'
 import { sessionFor } from '../test/render'
 
 /** The host's own session answer for a signed-in administrator (ADR-0054). */
@@ -63,13 +65,106 @@ async function thrownBy(run: () => unknown): Promise<unknown> {
   return undefined
 }
 
-test('the root address, old bookmarks included, is answered by the library', async () => {
+function sessionPayload(
+  overrides: Partial<{
+    authenticated: boolean
+    permissions: readonly Permission[]
+    role: 'admin' | 'editor' | 'viewer' | 'requester'
+    setupComplete: boolean
+    startPage: 'discover' | 'library' | 'wanted' | 'calendar' | 'queue' | null
+    requestsEnabled: boolean
+    id: number
+  }> = {},
+) {
+  const role = overrides.role ?? 'viewer'
+  const permissions = overrides.permissions ?? sessionFor(role).permissions
+  return {
+    authenticated: overrides.authenticated ?? true,
+    permissions,
+    preferences: {
+      library: {
+        default_layout: null,
+        views: {
+          list: { facts: null },
+          poster: { facts: null, size: null },
+          table: { columns: null },
+        },
+      },
+      notices: { muted: [] },
+      shell: { start_page: overrides.startPage ?? null },
+      version: 2,
+    },
+    principal: 'user',
+    requests_enabled: overrides.requestsEnabled ?? true,
+    setup_complete: overrides.setupComplete ?? false,
+    setup_required: false,
+    shows_requests: false,
+    user: { id: overrides.id ?? 3, role, username: role },
+  }
+}
+
+test('Automatic / awaits a fresh session: setupComplete false lands on /library, true lands on /discover', async () => {
   const beforeLoad = IndexRoute.options.beforeLoad
   if (beforeLoad === undefined) throw new Error('the root route redirects nowhere')
-  const context = { queryClient: { getQueryData: () => sessionFor('viewer') } }
-  const thrown = await thrownBy(() => beforeLoad({ context, search: {} } as never))
+
+  const freshClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  freshClient.setQueryData(sessionKey, {
+    ...sessionFor('admin'),
+    preferences: { libraryLayout: null, startPage: null },
+    setupComplete: false,
+  })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() =>
+      Promise.resolve(Response.json(sessionPayload({ role: 'admin', setupComplete: true }))),
+    ),
+  )
+  const toDiscover = await thrownBy(() =>
+    beforeLoad({
+      context: { queryClient: freshClient },
+      matches: [],
+      search: { locale: 'en-XA' },
+    } as never),
+  )
+  expect(isRedirect(toDiscover)).toBe(true)
+  expect(toDiscover).toMatchObject({ options: { href: '/discover?locale=en-XA', replace: true } })
+
+  const staleTrueClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  staleTrueClient.setQueryData(sessionKey, {
+    ...sessionFor('admin'),
+    preferences: { libraryLayout: null, startPage: null },
+    setupComplete: true,
+  })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() =>
+      Promise.resolve(Response.json(sessionPayload({ role: 'admin', setupComplete: false }))),
+    ),
+  )
+  const toLibrary = await thrownBy(() =>
+    beforeLoad({
+      context: { queryClient: staleTrueClient },
+      matches: [],
+      search: {},
+    } as never),
+  )
+  expect(isRedirect(toLibrary)).toBe(true)
+  expect(toLibrary).toMatchObject({ options: { replace: true, to: '/library' } })
+})
+
+test('explicit startPage library stays on /library even when setupComplete is true', async () => {
+  const beforeLoad = IndexRoute.options.beforeLoad
+  if (beforeLoad === undefined) throw new Error('the root route redirects nowhere')
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData(sessionKey, {
+    ...sessionFor('admin'),
+    preferences: { libraryLayout: null, startPage: 'library' as const },
+    setupComplete: true,
+  })
+  const thrown = await thrownBy(() =>
+    beforeLoad({ context: { queryClient }, matches: [], search: {} } as never),
+  )
   expect(isRedirect(thrown)).toBe(true)
-  // Replace, so Back from the library does not bounce through the redirect.
   expect(thrown).toMatchObject({ options: { replace: true, to: '/library' } })
 })
 
@@ -78,49 +173,114 @@ test('the root opens the start page the reader chose, keeping a shared locale', 
   if (beforeLoad === undefined) throw new Error('the root route redirects nowhere')
   const session = {
     ...sessionFor('viewer'),
-    preferences: { libraryLayout: null, startPage: 'calendar' },
+    preferences: { libraryLayout: null, startPage: 'calendar' as const },
   }
-  const context = { queryClient: { getQueryData: () => session } }
-  const thrown = await thrownBy(() => beforeLoad({ context, search: { locale: 'en-XA' } } as never))
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData(sessionKey, session)
+  const thrown = await thrownBy(() =>
+    beforeLoad({ context: { queryClient }, matches: [], search: { locale: 'en-XA' } } as never),
+  )
   expect(isRedirect(thrown)).toBe(true)
   expect(thrown).toMatchObject({ options: { href: '/calendar?locale=en-XA', replace: true } })
 })
 
-test('the root opens Requests when chosen by an admin with requests enabled, else falls back to Library', async () => {
+test('the root opens Discover when chosen by a discover.browse role even with requests off, else falls back to Library', async () => {
   const beforeLoad = IndexRoute.options.beforeLoad
   if (beforeLoad === undefined) throw new Error('the root route redirects nowhere')
 
-  const enabledAdmin = {
-    ...sessionFor('admin'),
-    preferences: { libraryLayout: null, startPage: 'requests' as const },
-    requestsEnabled: true,
-  }
-  const toRequests = await thrownBy(() =>
-    beforeLoad({
-      context: { queryClient: { getQueryData: () => enabledAdmin } },
-      search: { locale: 'en-XA' },
-    } as never),
-  )
-  expect(isRedirect(toRequests)).toBe(true)
-  expect(toRequests).toMatchObject({ options: { href: '/requests?locale=en-XA', replace: true } })
-
-  for (const fallbackSession of [
-    { ...enabledAdmin, requestsEnabled: false },
+  for (const session of [
+    {
+      ...sessionFor('admin'),
+      preferences: { libraryLayout: null, startPage: 'discover' as const },
+      requestsEnabled: false,
+    },
     {
       ...sessionFor('viewer'),
-      preferences: { libraryLayout: null, startPage: 'requests' as const },
-      requestsEnabled: true,
+      preferences: { libraryLayout: null, startPage: 'discover' as const },
+      requestsEnabled: false,
     },
   ]) {
-    const toLibrary = await thrownBy(() =>
-      beforeLoad({
-        context: { queryClient: { getQueryData: () => fallbackSession } },
-        search: {},
-      } as never),
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    queryClient.setQueryData(sessionKey, session)
+    const toDiscover = await thrownBy(() =>
+      beforeLoad({ context: { queryClient }, matches: [], search: { locale: 'en-XA' } } as never),
     )
-    expect(isRedirect(toLibrary)).toBe(true)
-    expect(toLibrary).toMatchObject({ options: { replace: true, to: '/library' } })
+    expect(isRedirect(toDiscover)).toBe(true)
+    expect(toDiscover).toMatchObject({ options: { href: '/discover?locale=en-XA', replace: true } })
   }
+
+  const noDiscover = {
+    ...sessionFor('viewer'),
+    permissions: ['library.read'] as const,
+    preferences: { libraryLayout: null, startPage: 'discover' as const },
+    requestsEnabled: true,
+  }
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData(sessionKey, noDiscover)
+  const toLibrary = await thrownBy(() =>
+    beforeLoad({ context: { queryClient }, matches: [], search: {} } as never),
+  )
+  expect(isRedirect(toLibrary)).toBe(true)
+  expect(toLibrary).toMatchObject({ options: { replace: true, to: '/library' } })
+})
+
+test('unreachable host on / preserves the unreachable-host error UI without redirecting', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.resolve(Response.json({ detail: 'down' }, { status: 503 }))),
+  )
+  window.history.replaceState({}, '', '/')
+  const router = getRouter()
+  render(<RouterProvider router={router} />)
+
+  expect(await screen.findByText('Cannot reach this host')).toBeInTheDocument()
+  expect(router.state.location.pathname).toBe('/')
+})
+
+test('account switch during fresh / session read lands on the new account start page', async () => {
+  const beforeLoad = IndexRoute.options.beforeLoad
+  if (beforeLoad === undefined) throw new Error('the root route redirects nowhere')
+
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData(sessionKey, {
+    ...sessionFor('admin'),
+    preferences: { libraryLayout: null, startPage: null },
+    setupComplete: false,
+  })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() =>
+      Promise.resolve(
+        Response.json(
+          sessionPayload({ id: 9, role: 'viewer', setupComplete: false, startPage: 'wanted' }),
+        ),
+      ),
+    ),
+  )
+  const toWanted = await thrownBy(() =>
+    beforeLoad({ context: { queryClient }, matches: [], search: {} } as never),
+  )
+  expect(isRedirect(toWanted)).toBe(true)
+  expect(toWanted).toMatchObject({ options: { href: '/wanted', replace: true } })
+
+  queryClient.setQueryData(sessionKey, {
+    ...sessionFor('admin'),
+    preferences: { libraryLayout: null, startPage: null },
+    setupComplete: false,
+  })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() =>
+      Promise.resolve(
+        Response.json(sessionPayload({ id: 10, role: 'requester', setupComplete: false })),
+      ),
+    ),
+  )
+  const toDiscover = await thrownBy(() =>
+    beforeLoad({ context: { queryClient }, matches: [], search: {} } as never),
+  )
+  expect(isRedirect(toDiscover)).toBe(true)
+  expect(toDiscover).toMatchObject({ options: { href: '/discover', replace: true } })
 })
 
 test('a shared pseudo-locale link to the root keeps its locale in the library', async () => {
@@ -129,8 +289,14 @@ test('a shared pseudo-locale link to the root keeps its locale in the library', 
     throw new Error('the root route neither validates nor redirects')
   }
   const search = validateSearch({ locale: 'en-XA' })
-  const context = { queryClient: { getQueryData: () => sessionFor('viewer') } }
-  const thrown = await thrownBy(() => beforeLoad({ context, search } as never))
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData(sessionKey, {
+    ...sessionFor('viewer'),
+    preferences: { libraryLayout: null, startPage: 'library' as const },
+  })
+  const thrown = await thrownBy(() =>
+    beforeLoad({ context: { queryClient }, matches: [], search } as never),
+  )
   expect(thrown).toMatchObject({ options: { search: { locale: 'en-XA' }, to: '/library' } })
   // An unknown locale is not carried along.
   expect(validateSearch({ locale: 'xx-YY' })).toEqual({})
@@ -157,10 +323,13 @@ test.each([
   const context = {
     // A viewer is led where the address says; `landingFor` owns the other case.
     landing: (_session: unknown, address: string) => address,
-    queryClient: { ensureQueryData: () => Promise.resolve(sessionFor('viewer')) },
+    queryClient: {
+      ensureQueryData: () => Promise.resolve(sessionFor('viewer')),
+      getQueryData: () => undefined,
+    },
   }
   const thrown = await thrownBy(() =>
-    beforeLoad({ context, search: { redirect: target } } as never),
+    beforeLoad({ context, matches: [], search: { redirect: target } } as never),
   )
   expect(isRedirect(thrown)).toBe(true)
   expect(thrown).toMatchObject({ options: { href: landing } })
@@ -173,12 +342,18 @@ test('a host with no account sends every page to sign-in, which keeps it for the
     authenticated: false,
     permissions: [],
     principal: null,
+    setupComplete: false,
     setupRequired: true,
     showsRequests: false,
     requestsEnabled: false,
     user: null,
   }
-  const context = { queryClient: { ensureQueryData: () => Promise.resolve(setup) } }
+  const context = {
+    queryClient: {
+      ensureQueryData: () => Promise.resolve(setup),
+      getQueryData: () => undefined,
+    },
+  }
   const gate = RootRoute.options.beforeLoad
   const login = LoginRoute.options.beforeLoad
   if (gate === undefined || login === undefined) throw new Error('a gate is missing')
@@ -188,7 +363,7 @@ test('a host with no account sends every page to sign-in, which keeps it for the
   )
   expect(isRedirect(thrown)).toBe(true)
   expect(thrown).toMatchObject({ options: { search: { redirect: '/queue' }, to: '/login' } })
-  expect(await thrownBy(() => login({ context, search: {} } as never))).toBeUndefined()
+  expect(await thrownBy(() => login({ context, matches: [], search: {} } as never))).toBeUndefined()
 })
 
 test('the library route states unfinished setup above the library', async () => {

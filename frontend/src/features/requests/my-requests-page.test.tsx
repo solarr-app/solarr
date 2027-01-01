@@ -12,7 +12,9 @@ import { RequestsShell } from '../../shell/requests-shell'
 import { expectNoAccessibilityViolations } from '../../test/axe'
 import { setMedia } from '../../test/media'
 import { renderApp, sessionFor } from '../../test/render'
+import { AllRequests } from './all-requests-page'
 import { MyRequestsPage } from './my-requests-page'
+import { MyRequests } from './my-requests-panel'
 import { RequestTitlePage } from './request-title-page'
 
 type Wire = Readonly<Record<string, unknown>>
@@ -168,17 +170,31 @@ function Address() {
 }
 const address = () => decodeURIComponent(screen.getByTestId('address').textContent ?? '')
 
-function open(initialPath = '/requests', role: 'admin' | 'requester' = 'requester') {
+function open(
+  initialPath = '/requests',
+  role: 'admin' | 'editor' | 'viewer' | 'requester' = 'requester',
+  overrides: Partial<ReturnType<typeof sessionFor>> = {},
+) {
   return renderApp(
     <>
       <MyRequestsPage />
+      <Address />
+    </>,
+    { initialPath, session: { ...sessionFor(role), ...overrides } },
+  )
+}
+
+function openList(initialPath = '/requests', role: 'admin' | 'requester' = 'requester') {
+  return renderApp(
+    <>
+      {role === 'admin' ? <AllRequests /> : <MyRequests />}
       <Address />
     </>,
     { initialPath, session: sessionFor(role) },
   )
 }
 
-function openInShell(initialPath = '/requests', role: 'admin' | 'requester' = 'requester') {
+function openInShell(initialPath = '/discover', role: 'admin' | 'requester' = 'requester') {
   const session = sessionFor(role)
   return renderApp(
     <>
@@ -189,11 +205,24 @@ function openInShell(initialPath = '/requests', role: 'admin' | 'requester' = 'r
         requestsEnabled
         title="Requests"
       >
-        <MyRequestsPage />
+        <ShellOutlet role={role} />
       </RequestsShell>
       <Address />
     </>,
     { initialPath, session },
+  )
+}
+
+function ShellOutlet({ role }: Readonly<{ role: 'admin' | 'requester' }>) {
+  const pathname = useLocation().pathname
+  return pathname === '/requests' ? (
+    role === 'admin' ? (
+      <AllRequests />
+    ) : (
+      <MyRequests />
+    )
+  ) : (
+    <MyRequestsPage />
   )
 }
 
@@ -277,18 +306,12 @@ test('my requests open from their button, with every status, and close again', a
     ],
   })
   setMedia({ [wideLayoutQuery]: true })
-  openInShell()
-
-  const requestsLink = await screen.findByRole('link', { name: /My requests.*2/i })
-  expect(screen.queryByRole('tablist', { name: 'Requests views' })).not.toBeInTheDocument()
-  expect(screen.queryByText('Dune: Part Two (2024)')).not.toBeInTheDocument()
-  await userEvent.click(requestsLink)
-  await waitFor(() => expect(address()).toBe('?tab=requests'))
+  openList('/requests')
 
   const table = await screen.findByTestId('my-requests-list')
   expect(within(table).getByRole('link', { name: 'Dune: Part Two (2024)' })).toHaveAttribute(
     'href',
-    '/requests/movie/tmdb/693134',
+    '/discover/movie/tmdb/693134',
   )
   // What is under way comes first.
   expect(within(table).getAllByRole('link')[0]).toHaveTextContent('Severance (2022)')
@@ -297,34 +320,33 @@ test('my requests open from their button, with every status, and close again', a
   expect(within(table).getByText('Downloading')).toBeInTheDocument()
   expect(within(table).getByText('6 of 10 episodes')).toBeInTheDocument()
 
-  // Filter by status inside the Requests tab.
+  // Filter by status inside /requests, persisting ?status=active in the URL.
   await userEvent.click(screen.getByRole('radio', { name: 'In progress' }))
+  await waitFor(() => expect(address()).toBe('?status=active'))
   expect(
     within(screen.getByTestId('my-requests-list')).getByText('Severance (2022)'),
   ).toBeInTheDocument()
   expect(
     within(screen.getByTestId('my-requests-list')).queryByText('Dune: Part Two (2024)'),
   ).not.toBeInTheDocument()
-
-  await userEvent.click(screen.getByRole('link', { name: 'Discover' }))
-  await waitFor(() => expect(address()).toBe(''))
-  expect(screen.queryByTestId('my-requests-list')).not.toBeInTheDocument()
 })
 
-test('a failure reading remaining requests shows an error state with retry and keeps the list usable', async () => {
+test('a failure reading remaining requests shows an error state with retry without loading /mine or /all', async () => {
   let failing = true
-  stubHost({
+  const host = stubHost({
     mine: () => [ownRequestWire({ title: 'Still Usable' })],
     remaining: () =>
       failing
         ? Response.json({ detail: 'internal stack trace' }, { status: 500 })
         : [{ ...movies, left: 4 }],
   })
-  open()
+  open('/discover')
 
   const alert = await screen.findByRole('alert')
   expect(screen.queryByText(/internal stack trace/i)).not.toBeInTheDocument()
-  expect(await screen.findByRole('link', { name: 'Still Usable (2024)' })).toBeInTheDocument()
+  expect(
+    host.calls.filter((call) => call.includes('/requests/mine') || call === '/api/v1/requests'),
+  ).toEqual([])
 
   failing = false
   await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
@@ -337,15 +359,14 @@ test('a media type not set up shows the fixed message in place of its search and
     mine: () => [ownRequestWire()],
     remaining: () => [{ ...movies, set_up: false }, series],
   })
-  const first = open('/requests?kind=movie')
+  const first = open('/discover?kind=movie')
 
   expect(
     await screen.findByText('Movie requests are not set up yet. Ask your admin.'),
   ).toBeInTheDocument()
   expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
   expect(screen.queryByRole('radio', { name: 'Trending' })).not.toBeInTheDocument()
-  // The list is still shown.
-  expect(await screen.findByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
+  expect(host.calls.filter((call) => call.includes('/requests/mine'))).toEqual([])
   expect(host.discovers()).toEqual([])
 
   await userEvent.click(screen.getByRole('tab', { name: 'TV' }))
@@ -354,7 +375,7 @@ test('a media type not set up shows the fixed message in place of its search and
   first.unmount()
 
   // Without a URL or saved preference, landing defaults to the first set-up kind.
-  open('/requests')
+  open('/discover')
   const tablist = await screen.findByRole('tablist', { name: 'Media type' })
   expect(within(tablist).getByRole('tab', { name: 'TV' })).toHaveAttribute('aria-selected', 'true')
 })
@@ -366,7 +387,7 @@ test('with nothing set up, the first allowed kind says so and asks for no feed',
       { ...series, set_up: false },
     ],
   })
-  open()
+  open('/discover')
 
   expect(
     await screen.findByText('Movie requests are not set up yet. Ask your admin.'),
@@ -375,16 +396,18 @@ test('with nothing set up, the first allowed kind says so and asks for no feed',
   expect(host.discovers()).toEqual([])
 })
 
-test('no allowed media types shows the list only with the notice', async () => {
+test('no allowed media types shows the notice without loading /mine or /all', async () => {
   const host = stubHost({ mine: () => [ownRequestWire()], remaining: () => [] })
-  open()
+  open('/discover')
 
   expect(
     await screen.findByText('Your admin has not switched on any requests for you.'),
   ).toBeInTheDocument()
   expect(screen.queryByRole('radio')).not.toBeInTheDocument()
   expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
-  expect(await screen.findByRole('link', { name: 'Dune: Part Two (2024)' })).toBeInTheDocument()
+  expect(
+    host.calls.filter((call) => call.includes('/requests/mine') || call === '/api/v1/requests'),
+  ).toEqual([])
   expect(host.discovers()).toEqual([])
 })
 
@@ -566,10 +589,10 @@ test('the spotlight links directly to the title page without opening QuickInspec
     return <RequestTitlePage kind={kind} namespace={namespace} value={value} />
   }
   renderApp(<ReadLocation />, {
-    initialPath: '/requests?kind=movie&feed=popular&hideAvailable=true',
+    initialPath: '/discover?kind=movie&feed=popular&hideAvailable=true',
     pages: {
-      '/requests': () => <MyRequestsPage />,
-      '/requests/$kind/$namespace/$value': () => <TitleRoute />,
+      '/discover': () => <MyRequestsPage />,
+      '/discover/$kind/$namespace/$value': () => <TitleRoute />,
     },
     session: sessionFor('requester'),
   })
@@ -577,15 +600,15 @@ test('the spotlight links directly to the title page without opening QuickInspec
   const spotlight = await screen.findByRole('region', { name: 'Spotlight' })
   const link = within(spotlight).getByRole('link', { name: 'View details' })
   expect(link).toBeVisible()
-  expect(link).toHaveAttribute('href', '/requests/movie/tmdb/202')
+  expect(link).toHaveAttribute('href', '/discover/movie/tmdb/202')
 
   await userEvent.click(link)
-  await waitFor(() => expect(latestPathname).toBe('/requests/movie/tmdb/202'))
+  await waitFor(() => expect(latestPathname).toBe('/discover/movie/tmdb/202'))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(await screen.findByRole('heading', { name: 'NextUp (2021)' })).toBeVisible()
 
   await userEvent.click(await screen.findByRole('link', { name: 'Back to discovery' }))
-  await waitFor(() => expect(latestPathname).toBe('/requests'))
+  await waitFor(() => expect(latestPathname).toBe('/discover'))
   expect(latestSearch).toEqual({ feed: 'popular', hideAvailable: true, kind: 'movie' })
 })
 
@@ -1033,7 +1056,7 @@ test('a feed that did not load says so and can be asked again', async () => {
 test('a card opens the inspector drawer as an overlay, and Escape closes it back onto the card', async () => {
   setMedia({ [wideLayoutQuery]: true })
   stubHost({ discover: () => feedPage([candidate('Arrival'), candidate('Dune')]) })
-  open('/requests?feed=popular&hideAvailable=true')
+  open('/discover?feed=popular&hideAvailable=true')
   const card = within(await grid()).getByRole('button', { name: /Arrival/ })
   await userEvent.click(card)
 
@@ -1041,7 +1064,7 @@ test('a card opens the inspector drawer as an overlay, and Escape closes it back
   expect(card).toHaveAttribute('aria-pressed', 'true')
   expect(within(drawer).getByRole('link', { name: 'Full page & release dates' })).toHaveAttribute(
     'href',
-    '/requests/movie/tmdb/Arrival',
+    '/discover/movie/tmdb/Arrival',
   )
   await userEvent.keyboard('{Escape}')
   await waitFor(() => expect(drawer).not.toBeInTheDocument())
@@ -1255,7 +1278,7 @@ test('a phone has feed tabs and a search bar, and one of each control', async ()
     mine: () => [ownRequestWire()],
     remaining: () => [movies, series],
   })
-  openInShell('/requests?kind=movie')
+  openInShell('/discover?kind=movie')
 
   const open_ = await screen.findByRole('tabpanel', { name: 'Trending' })
   expect(await within(open_).findByRole('button', { name: /From trending/ })).toBeVisible()
@@ -1342,7 +1365,7 @@ test('on a phone the request statuses are swiped between', async () => {
       ownRequestWire({ id: 2, status: 'downloading', title: 'Night Ferry' }),
     ],
   })
-  open('/requests?tab=requests')
+  openList('/requests')
 
   const everything = await screen.findByRole('tabpanel', { name: 'All' })
   expect(await within(everything).findByRole('link', { name: /Night Ferry/ })).toBeVisible()
@@ -1433,12 +1456,12 @@ test('an admin sees discovery and toggles everyone’s requests without polling 
     remaining: () => [{ kind: 'movie', left: null, set_up: true, weekly_limit: null }],
   })
   setMedia({ [wideLayoutQuery]: true })
-  openInShell('/requests', 'admin')
-
+  const first = open('/discover', 'admin')
   expect(cardTitles(await grid())).toEqual(['Arrival'])
-  const requestsLink = await screen.findByRole('link', { name: /^Requests.*1/i })
-  await userEvent.click(requestsLink)
+  expect(host.calls.filter((call) => call.includes('/requests/mine'))).toEqual([])
+  first.unmount()
 
+  openList('/requests', 'admin')
   const table = await screen.findByTestId('all-requests-list')
   expect(table).toHaveTextContent('mia')
   expect(table).toHaveTextContent('Dune (2021)')
@@ -1523,7 +1546,7 @@ test('my requests tab filters by a single media kind or All', async () => {
     ],
     remaining: () => [movies, series, audiobooks],
   })
-  open('/requests?tab=requests')
+  openList('/requests')
 
   const list = await screen.findByTestId('my-requests-list')
   expect(within(list).getAllByRole('listitem')).toHaveLength(3)
@@ -1531,6 +1554,7 @@ test('my requests tab filters by a single media kind or All', async () => {
   const select = screen.getByRole('button', { name: /Media type/ })
   await userEvent.click(select)
   await userEvent.click(await screen.findByRole('option', { name: 'TV' }))
+  await waitFor(() => expect(address()).toBe('?media=series'))
   const filtered = screen.getByTestId('my-requests-list')
   expect(filtered).toHaveTextContent('Severance')
   expect(filtered).not.toHaveTextContent('Dune: Part Two')
@@ -1538,6 +1562,7 @@ test('my requests tab filters by a single media kind or All', async () => {
 
   await userEvent.click(screen.getByRole('button', { name: /Media type/ }))
   await userEvent.click(await screen.findByRole('option', { name: 'All' }))
+  await waitFor(() => expect(address()).toBe(''))
   expect(within(screen.getByTestId('my-requests-list')).getAllByRole('listitem')).toHaveLength(3)
   await expectNoAccessibilityViolations(document.body)
 })
@@ -1627,10 +1652,10 @@ test('the way back from a result shows the search it came from', async () => {
     return <RequestTitlePage kind={kind} namespace={namespace} value={value} />
   }
   renderApp(<ReadSearch />, {
-    initialPath: '/requests?kind=movie&query=dune&feed=popular&hideAvailable=true',
+    initialPath: '/discover?kind=movie&query=dune&feed=popular&hideAvailable=true',
     pages: {
-      '/requests': () => <MyRequestsPage />,
-      '/requests/$kind/$namespace/$value': () => <TitleRoute />,
+      '/discover': () => <MyRequestsPage />,
+      '/discover/$kind/$namespace/$value': () => <TitleRoute />,
     },
     session: sessionFor('requester'),
   })
@@ -1663,10 +1688,94 @@ test('an audiobook request row renders a square cover without requesting media-k
     ],
     remaining: () => [audiobooks],
   })
-  open('/requests?tab=requests')
+  openList('/requests')
 
   const list = await screen.findByTestId('my-requests-list')
   const poster = within(list).getByRole('listitem').querySelector('[data-poster]')
   expect(poster?.className).toContain('aspect-square')
   expect(host.calls.some((call) => call.includes('/api/v1/media-kinds'))).toBe(false)
+})
+
+test.each(['admin', 'editor', 'viewer'] as const)(
+  '%s browses Discover feeds and search when defaults are unset and requests are off',
+  async (role) => {
+    const host = stubHost({
+      discover: () => feedPage([candidate('Arrival')]),
+      remaining: () => [
+        {
+          ...movies,
+          can_request: role !== 'viewer',
+          left: null,
+          set_up: false,
+          weekly_limit: null,
+        },
+        {
+          ...series,
+          can_request: role !== 'viewer',
+          left: null,
+          set_up: false,
+          weekly_limit: null,
+        },
+      ],
+      search: () => [candidate('Dune')],
+    })
+    open('/discover?kind=movie', role, { requestsEnabled: false })
+
+    expect(cardTitles(await grid())).toEqual(['Arrival'])
+    expect(
+      screen.queryByText('Movie requests are not set up yet. Ask your admin.'),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByTestId('requests-quota')).not.toBeInTheDocument()
+
+    const searchbox = screen.getByRole('searchbox')
+    await userEvent.type(searchbox, 'Dune{Enter}')
+    expect(cardTitles(await screen.findByTestId('request-search-results'))).toEqual(['Dune'])
+    expect(
+      host.calls.some((call) => call.includes('/api/v1/requests/search?kind=movie&term=Dune')),
+    ).toBe(true)
+    expect(
+      host.calls.filter(
+        (call) => call.includes('/requests/mine') || call === 'GET /api/v1/requests',
+      ),
+    ).toEqual([])
+  },
+)
+
+test('empty or failed remaining read for Viewer triggers zero /mine or /requests fetches', async () => {
+  const emptyHost = stubHost({ remaining: () => [] })
+  const first = open('/discover', 'viewer', { requestsEnabled: false })
+  expect(
+    await screen.findByText('Your admin has not switched on any requests for you.'),
+  ).toBeInTheDocument()
+  expect(
+    emptyHost.calls.filter(
+      (call) => call.includes('/requests/mine') || call === 'GET /api/v1/requests',
+    ),
+  ).toEqual([])
+  first.unmount()
+
+  const failedHost = stubHost({
+    remaining: () => Response.json({ detail: 'boom' }, { status: 500 }),
+  })
+  open('/discover', 'viewer', { requestsEnabled: false })
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(
+    failedHost.calls.filter(
+      (call) => call.includes('/requests/mine') || call === 'GET /api/v1/requests',
+    ),
+  ).toEqual([])
+})
+
+test('Viewer on configured /discover sees no weekly quota label', async () => {
+  stubHost({
+    discover: () => feedPage([candidate('Arrival')]),
+    remaining: () => [
+      { ...movies, can_request: false, left: null, set_up: true, weekly_limit: null },
+    ],
+  })
+  open('/discover?kind=movie', 'viewer')
+
+  expect(cardTitles(await grid())).toEqual(['Arrival'])
+  expect(screen.queryByTestId('requests-quota')).not.toBeInTheDocument()
+  expect(screen.queryByText(/no weekly limit/i)).not.toBeInTheDocument()
 })

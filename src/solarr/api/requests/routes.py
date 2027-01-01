@@ -13,17 +13,20 @@ import datetime as dt
 import inspect
 from collections.abc import Callable, Mapping
 from functools import wraps
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, cast, get_args, get_origin, get_type_hints
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, params, status
 from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from starlette.responses import Response
 
+from solarr.accounts.service import Principal
 from solarr.api.kernel import (
-    RequestsManage,
+    DiscoverBrowse,
     RequestsOwn,
-    RequestsUse,
+    RequestsRemove,
+    RequestsSelf,
+    RequestsSubmit,
     RequestsView,
     Runtime,
     RuntimeDep,
@@ -157,7 +160,7 @@ class RequestsEnabledBody(BaseModel):
     enabled: bool
 
 
-def _user_id(principal: RequestsUse) -> int:
+def _user_id(principal: Principal) -> int:
     # The requirement admits accounts only.
     assert principal.account is not None
     return principal.account.id
@@ -184,19 +187,40 @@ def _requests_off() -> HTTPException:
     )
 
 
-def _require_requests_enabled(host: RuntimeDep) -> None:
-    if not host.request_switch.enabled():
-        raise _requests_off()
+def _auth_dependency(endpoint: Callable[..., Any]) -> Callable[..., Any]:
+    hints = get_type_hints(endpoint, include_extras=True)
+    for hint in hints.values():
+        if get_origin(hint) is Annotated:
+            base, *extras = get_args(hint)
+            if base is Principal:
+                for extra in extras:
+                    if isinstance(extra, params.Depends) and extra.dependency is not None:
+                        return extra.dependency
+    raise TypeError(f"{endpoint!r} must declare a Principal auth dependency")
 
 
 def _when_requests_enabled(endpoint: Callable[..., Any]) -> Callable[..., Any]:
-    """Run the enabled check after the route's permission check, before body/query parsing."""
+    """Refuse Requesters while requests are off, after permission checks and before body/query parsing."""
+
+    auth_dep = _auth_dependency(endpoint)
+
+    def _check_enabled(host: RuntimeDep, principal: Principal) -> None:
+        if principal.allows("requests.own") and not host.request_switch.enabled():
+            raise _requests_off()
+
+    check_sig = inspect.signature(_check_enabled)
+    cast(Any, _check_enabled).__signature__ = check_sig.replace(
+        parameters=[
+            check_sig.parameters["host"],
+            check_sig.parameters["principal"].replace(default=Depends(auth_dep)),
+        ]
+    )
 
     signature = inspect.signature(endpoint)
     guard = inspect.Parameter(
         "_requests_enabled",
         inspect.Parameter.KEYWORD_ONLY,
-        default=Depends(_require_requests_enabled),
+        default=Depends(_check_enabled),
     )
     new_signature = signature.replace(parameters=[*signature.parameters.values(), guard])
     if inspect.iscoroutinefunction(endpoint):
@@ -218,7 +242,7 @@ def _when_requests_enabled(endpoint: Callable[..., Any]) -> Callable[..., Any]:
 
 
 class _RequestsRoute(APIRoute):
-    """Refuses every request route but the switch itself while requests are off."""
+    """Refuses Requesters on every request route but the switch itself while requests are off."""
 
     def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
         if path != _SWITCH_PATH:
@@ -266,7 +290,7 @@ def build_router() -> APIRouter:
 
     @router.get("/api/v1/requests/discover", operation_id="discoverRequestable")
     def discover_requestable(
-        principal: RequestsUse,
+        principal: DiscoverBrowse,
         host: RuntimeDep,
         feed: DiscoveryFeed = DiscoveryFeed.TRENDING,
         kind: Annotated[
@@ -295,7 +319,7 @@ def build_router() -> APIRouter:
 
     @router.get("/api/v1/requests/search", operation_id="searchRequestable")
     def search_requestable(
-        principal: RequestsUse,
+        principal: DiscoverBrowse,
         host: RuntimeDep,
         kind: Annotated[list[_KindQueryItem], Query(min_length=1, max_length=MAX_KIND_FILTERS)],
         term: Annotated[str, Query(max_length=MAX_TERM_LENGTH)],
@@ -317,7 +341,7 @@ def build_router() -> APIRouter:
         operation_id="readRequestableTitle",
     )
     def read_requestable_title(
-        principal: RequestsUse,
+        principal: DiscoverBrowse,
         host: RuntimeDep,
         kind: _KindPath,
         namespace: _Namespace,
@@ -340,7 +364,7 @@ def build_router() -> APIRouter:
     )
     async def read_requestable_poster(
         request: Request,
-        principal: RequestsUse,
+        principal: DiscoverBrowse,
         host: RuntimeDep,
         kind: _KindPath,
         namespace: _Namespace,
@@ -363,7 +387,7 @@ def build_router() -> APIRouter:
     )
     async def read_requestable_backdrop(
         request: Request,
-        principal: RequestsUse,
+        principal: DiscoverBrowse,
         host: RuntimeDep,
         kind: _KindPath,
         namespace: _Namespace,
@@ -383,7 +407,7 @@ def build_router() -> APIRouter:
         operation_id="listRequestablePartItems",
     )
     def list_requestable_part_items(
-        principal: RequestsUse,
+        principal: DiscoverBrowse,
         host: RuntimeDep,
         kind: _KindPath,
         namespace: _Namespace,
@@ -409,7 +433,7 @@ def build_router() -> APIRouter:
     )
     async def read_requestable_part_item_image(
         request: Request,
-        principal: RequestsUse,
+        principal: DiscoverBrowse,
         host: RuntimeDep,
         kind: _KindPath,
         namespace: _Namespace,
@@ -433,7 +457,7 @@ def build_router() -> APIRouter:
         operation_id="exploreRequestableTitle",
     )
     def explore_requestable_title(
-        principal: RequestsUse,
+        principal: DiscoverBrowse,
         host: RuntimeDep,
         kind: _KindPath,
         namespace: _Namespace,
@@ -455,7 +479,7 @@ def build_router() -> APIRouter:
         operation_id="readRequestablePerson",
     )
     def read_requestable_person(
-        principal: RequestsUse,
+        principal: DiscoverBrowse,
         host: RuntimeDep,
         namespace: _Namespace,
         value: _Value,
@@ -479,7 +503,7 @@ def build_router() -> APIRouter:
     )
     async def read_requestable_person_image(
         request: Request,
-        principal: RequestsUse,
+        principal: DiscoverBrowse,
         host: RuntimeDep,
         namespace: _Namespace,
         value: _Value,
@@ -495,7 +519,7 @@ def build_router() -> APIRouter:
 
     @router.post("/api/v1/requests", operation_id="requestTitle")
     def request_title(
-        body: TitleRequestBody, principal: RequestsUse, host: RuntimeDep
+        body: TitleRequestBody, principal: RequestsSubmit, host: RuntimeDep
     ) -> list[OwnRequestResponse]:
         """Ask for a title; one row per part asked for, the ones held before included."""
 
@@ -514,7 +538,7 @@ def build_router() -> APIRouter:
     )
     def remove_request(
         request_id: Annotated[int, Path(ge=1)],
-        principal: RequestsManage,
+        principal: RequestsRemove,
         host: RuntimeDep,
     ) -> RequestRemovedResponse:
         """Remove one active request without changing the library or refunding limits."""
@@ -537,12 +561,12 @@ def build_router() -> APIRouter:
         return RequestRemovedResponse(id=removed.id, removed=True)
 
     @router.get("/api/v1/requests/mine", operation_id="listMyRequests")
-    def list_my_requests(principal: RequestsOwn, host: RuntimeDep) -> list[OwnRequestResponse]:
+    def list_my_requests(principal: RequestsSelf, host: RuntimeDep) -> list[OwnRequestResponse]:
         return own_requests_payload(host, host.requests.of_user(_user_id(principal)))
 
     @router.get("/api/v1/requests/remaining", operation_id="readRemainingRequests")
     def read_remaining_requests(
-        principal: RequestsUse, host: RuntimeDep
+        principal: DiscoverBrowse, host: RuntimeDep
     ) -> list[RemainingRequestsResponse]:
         return [
             RemainingRequestsResponse(
@@ -550,6 +574,7 @@ def build_router() -> APIRouter:
                 set_up=one.set_up,
                 weekly_limit=one.weekly_limit,
                 left=one.left,
+                can_request=one.can_request,
                 cover_aspect=host.media_types.cover_aspect_for_kind(one.kind),
             )
             for one in host.title_requests.remaining(_user_id(principal))

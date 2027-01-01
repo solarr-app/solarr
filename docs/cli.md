@@ -369,14 +369,17 @@ solarr user unlink NAME --password-stdin  # detach back to a local password
 
 ### Requests
 
-Requests are a beta and start switched off (`solarr request enable` / `solarr request disable`).
+**Household requests** start switched off (`solarr request enable` / `solarr request disable`).
+Switching it off gates Requester accounts, automatic external Requester sign-in, and weekly limits
+without locking operators out of **Discover** (`/discover`) or **Default add destinations**
+(`solarr request defaults`).
 What a requester may ask for is given as `KIND=LIMIT`: `KIND` is `movie`,
 `series` or `audiobook`, `LIMIT` how many a week, `unlimited` or `off`. A kind
 left out gets its default when the account is added, and keeps its allowance
 when it is changed. `off` keeps the limit for when the kind is allowed again.
 
 ```bash
-solarr request enable                     # turn requests on (disable turns them off)
+solarr request enable                     # turn household requests on (disable turns them off)
 solarr user add sam --role requester --request movie=2 --request series=off
 solarr user set-requests sam series=4
 solarr request list                       # who asked for what, and its status
@@ -385,7 +388,8 @@ solarr request defaults movie --root-folder /media/movies --profile hd
 ```
 
 Nobody can request a media kind until both its defaults are set. Titles are
-asked for in the web UI, signed in as the requester; the API key cannot.
+asked for in the web UI on **Discover** (`/discover`) and tracked on
+`/requests`; the API key cannot submit requests.
 
 ## Managed plugins
 

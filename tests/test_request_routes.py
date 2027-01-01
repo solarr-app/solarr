@@ -128,6 +128,7 @@ def test_a_title_is_searched_opened_requested_and_followed(host: Host) -> None:
         "set_up": True,
         "weekly_limit": 5,
         "left": 4,
+        "can_request": True,
         "cover_aspect": "poster",
     }
     (dated,) = _get(host, token, WINDOW)
@@ -478,6 +479,7 @@ def test_admin_can_read_remaining_and_request_without_limit(host: Host) -> None:
         "set_up": True,
         "weekly_limit": None,
         "left": None,
+        "can_request": True,
         "cover_aspect": "poster",
     }
     assert by_kind["series"] == {
@@ -485,6 +487,7 @@ def test_admin_can_read_remaining_and_request_without_limit(host: Host) -> None:
         "set_up": True,
         "weekly_limit": None,
         "left": None,
+        "can_request": True,
         "cover_aspect": "poster",
     }
 
@@ -680,3 +683,105 @@ def test_requester_payloads_include_cover_aspect_without_media_kinds_access(host
     }
     assert listed == {"movie": "poster", "audiobook": "square"}
     assert host.client.get("/api/v1/media-kinds", headers=_as(token)).status_code == 403
+
+
+def test_viewer_and_editor_request_permission_matrix(host: Host) -> None:
+    film = a_film(1)
+    second_film = a_film(2)
+    show = a_show()
+    known(film)
+    known(second_film)
+    known(show)
+    season_1 = host.seasons(show)[1]
+
+    # Create historical movie and season requests, then demote the account to viewer.
+    viewer_id, former_requester = host.person("vic", movie=5, series=5)
+    movie_ask = _ask(host, former_requester, film)
+    season_ask = _ask(host, former_requester, show, season_1)
+    assert movie_ask.status_code == 200 and season_ask.status_code == 200
+    (movie_row,) = movie_ask.json()
+    (season_row,) = season_ask.json()
+    host.runtime.accounts.update(viewer_id, role="viewer")
+    viewer_token = host.runtime.accounts.open_session(viewer_id)
+
+    viewer_remaining = {
+        entry["kind"]: entry for entry in _get(host, viewer_token, "/api/v1/requests/remaining")
+    }
+    assert set(viewer_remaining) == {"movie", "series", "audiobook"}
+    for entry in viewer_remaining.values():
+        assert entry["can_request"] is False
+        assert entry["weekly_limit"] is None
+        assert entry["left"] is None
+
+    assert _ask(host, viewer_token, second_film).status_code == 403
+    for path in (
+        "/api/v1/requests/mine",
+        "/api/v1/requests",
+        WINDOW,
+        "/api/v1/requests/defaults",
+    ):
+        assert host.client.get(path, headers=_as(viewer_token)).status_code == 403, path
+    for req_id in (movie_row["id"], season_row["id"]):
+        assert (
+            host.client.delete(f"/api/v1/requests/{req_id}", headers=_as(viewer_token)).status_code
+            == 403
+        )
+
+    # Editor browses all enabled kinds even when unset, requests without limit, and owns only theirs.
+    host.runtime.title_requests.defaults.set("audiobook", root_folder_key=None, profile_key=None)
+    editor = host.runtime.accounts.create("ed", "s3cret-password", "editor")
+    editor_token = host.runtime.accounts.open_session(editor.id)
+    editor_remaining = {
+        entry["kind"]: entry for entry in _get(host, editor_token, "/api/v1/requests/remaining")
+    }
+    assert editor_remaining["audiobook"] == {
+        "kind": "audiobook",
+        "set_up": False,
+        "weekly_limit": None,
+        "left": None,
+        "can_request": True,
+        "cover_aspect": "square",
+    }
+    assert editor_remaining["movie"]["can_request"] is True
+
+    # Unset kind still refuses creation with 409 not_set_up.
+    unset_ask = _ask(host, editor_token, a_book())
+    assert unset_ask.status_code == 409
+    assert unset_ask.json()["detail"]["code"] == "not_set_up"
+
+    editor_ask = _ask(host, editor_token, second_film)
+    assert editor_ask.status_code == 200, editor_ask.text
+    (editor_row,) = editor_ask.json()
+    assert [row["id"] for row in _get(host, editor_token, "/api/v1/requests/mine")] == [
+        editor_row["id"]
+    ]
+    assert (
+        host.client.delete(
+            f"/api/v1/requests/{movie_row['id']}", headers=_as(editor_token)
+        ).status_code
+        == 404
+    )
+    assert (
+        host.client.delete(
+            f"/api/v1/requests/{editor_row['id']}", headers=_as(editor_token)
+        ).status_code
+        == 200
+    )
+    assert _get(host, editor_token, "/api/v1/requests/mine") == []
+    for path in ("/api/v1/requests", WINDOW, "/api/v1/requests/defaults"):
+        assert host.client.get(path, headers=_as(editor_token)).status_code == 403, path
+    assert (
+        host.client.put(
+            "/api/v1/requests/defaults",
+            headers=_as(editor_token),
+            json={"kind": "movie", "root_folder_key": None, "profile_key": None},
+        ).status_code
+        == 403
+    )
+
+    # Admin sees everyone on /api/v1/requests and only own on /api/v1/requests/mine.
+    admin = host.runtime.accounts.create("boss", "s3cret-password", "admin")
+    admin_token = host.runtime.accounts.open_session(admin.id)
+    assert _get(host, admin_token, "/api/v1/requests/mine") == []
+    listed = _get(host, admin_token, "/api/v1/requests")
+    assert {row["username"] for row in listed} == {"vic"}

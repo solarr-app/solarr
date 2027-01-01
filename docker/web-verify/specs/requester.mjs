@@ -180,7 +180,10 @@ const STATUSES = [
 export function requests(page, outDirectory) {
   return journey(page, outDirectory, 'sam', async ({ focused, go, main, menu, phone, press, shot, world }) => {
     await go('/')
-    await page.waitForURL((url) => url.pathname === '/requests')
+    await page.waitForURL((url) => url.pathname === '/discover')
+    if (await page.locator('header').getByText('Requests', { exact: true }).count() > 0) {
+      fail('the Frontend header shows a Requests pill')
+    }
     const links = await menu('menu')
     if (
       links
@@ -211,7 +214,7 @@ export function requests(page, outDirectory) {
       await sam('POST', '/requests', movie('copper'))
       await world.until('the running search', async () =>
         (await world.mine()).some((row) => row.status === 'searching'))
-      await go('/requests')
+      await go('/discover')
       await openMyRequests()
       await list.waitFor()
       /** The row of one title, or of one season of it: a table row, on a phone a card. */
@@ -242,7 +245,7 @@ export function requests(page, outDirectory) {
     }
 
     // The feed, its marks, and another feed by keyboard.
-    await go('/requests')
+    await go('/discover')
     const feed = page.getByTestId('discovery-grid').first()
     const card = (within, title) => within.getByRole('button', { name: new RegExp(title) })
     await card(feed, 'Night Ferry').getByText('Downloading', { exact: true }).waitFor()
@@ -288,14 +291,14 @@ export function requests(page, outDirectory) {
         pager.scrollLeft = pager.clientWidth * 0.4
       }))
       if (gap.scrolled < 300 || gap.gap < 0 || gap.gap > 40) fail(`a swiped-in feed does not start under the tabs: ${JSON.stringify(gap)}`)
-      await go('/requests')
+      await go('/discover')
     }
     await press(main.getByRole(phone ? 'tab' : 'radio', { name: 'Trending', exact: true }), 'ArrowRight')
     await page.waitForURL((url) => url.searchParams.get('feed') === 'popular')
     await press(main.getByRole(phone ? 'tab' : 'radio', { name: 'Popular', exact: true }), 'ArrowRight')
     await page.waitForURL((url) => url.searchParams.get('feed') === 'upcoming')
     await card(phone ? page.getByRole('tabpanel', { name: 'Coming soon' }) : feed, 'Second Summer').waitFor()
-    await go('/requests')
+    await go('/discover')
 
     const term = main.getByRole('searchbox', { name: 'Search', exact: true })
     const results = page.getByTestId('request-search-results')
@@ -319,7 +322,7 @@ export function requests(page, outDirectory) {
     // The search is in the address: it is there again after a result, both by
     // the browser's Back and by the page's own way back, and after a reload.
     const searched = async (after) => {
-      await page.waitForURL((url) => url.pathname === '/requests' && url.searchParams.get('query') === 'harbour')
+      await page.waitForURL((url) => url.pathname === '/discover' && url.searchParams.get('query') === 'harbour')
       if ((await marks('Harbour at Dawn')).join() !== 'Available') fail(`the results are gone after ${after}`)
       if (await term.inputValue() !== 'harbour') fail(`the search field is empty after ${after}`)
     }
@@ -627,19 +630,22 @@ export function requestTitle(page, outDirectory) {
     await admin('PUT', '/requests/defaults', { kind: 'audiobook', root_folder_key: null, profile_key: null })
     try {
       const unset = main.getByText('Audiobook requests are not set up yet. Ask your admin.', { exact: true })
+      // A Requester sees the unset notice on /discover?kind=audiobook with search hidden.
+      await go('/discover?kind=audiobook')
+      await unset.waitFor()
+      if (await main.getByRole('searchbox', { name: 'Search', exact: true }).count() > 0) fail('a type that is not set up can be searched')
+      await shot('not-set-up-start')
+      // An operator (discover.browse) can still open the unset title page and sees the notice.
+      await signIn('alex')
       await visit(book('tide'), 'The Long Tide')
       await unset.waitFor()
       await shot('not-set-up')
-      await go('/requests?kind=audiobook')
-      await unset.waitFor()
-      // The list of requests below keeps its own filter.
-      if (await main.getByRole('searchbox', { name: 'Search', exact: true }).count() > 0) fail('a type that is not set up can be searched')
-      await shot('not-set-up-start')
+      await signIn('sam')
     } finally {
       await admin('PUT', '/requests/defaults', audiobook)
     }
 
-    await go(`/requests/movie/tmdb/${UNAVAILABLE_ID}`)
+    await go(`/discover/movie/tmdb/${UNAVAILABLE_ID}`)
     await main.getByText('The metadata source is unavailable right now. Try again later.', { exact: true }).waitFor()
     await shot('title-unavailable')
 
@@ -802,31 +808,37 @@ export function requesterForm(page, outDirectory) {
 
 /** What an admin reads of requests: the menu entry, everyone's requests, the defaults. */
 export function requestsAdmin(page, outDirectory) {
-  return journey(page, outDirectory, 'alex', async ({ go, main, menu, press, shot, world }) => {
-    await go('/requests?tab=requests')
+  return journey(page, outDirectory, 'alex', async ({ go, main, menu, phone, press, shot, world }) => {
+    await go('/requests')
     const links = await menu('admin-menu')
-    if (!links.includes('Requests')) fail(`an admin's menu offers ${links.join(', ')}`)
+    const bareLinks = links.map((name) => name.replace(/\s+\d+$/, ''))
+    if (!bareLinks.includes('Discover') || !bareLinks.includes('Requests')) {
+      fail(`an admin's menu offers ${links.join(', ')}`)
+    }
     const list = page.getByTestId('all-requests-list')
     await list.getByText('Asked for by robin', { exact: true }).first().waitFor()
-    if (await list.getByRole('button', { name: /^Remove / }).count() === 0) {
+    if (await list.getByRole('button', { name: phone ? /^Actions for / : /^Remove / }).count() === 0) {
       fail("everyone's requests do not offer a Remove button")
     }
     const removed = await list.getByRole('link', { name: /^Glass Meridian/ }).getAttribute('href')
-    if (!removed.startsWith('/requests/movie/')) fail(`a removed title opens ${removed}`)
+    if (!removed.startsWith('/discover/movie/')) fail(`a removed title opens ${removed}`)
     // The words and the art of what was asked for.
     const lighthouse = list.getByRole('listitem').filter({ has: page.getByRole('link', { name: /^The Lighthouse Keeper/ }) })
     await lighthouse.locator('img').evaluate((node) => node.decode())
     if (!(await lighthouse.innerText()).includes('A story made up')) fail('a request says nothing of its title')
+    const libraryLink = lighthouse.locator('a[href^="/library/movie/"]')
+    if ((await libraryLink.innerText()).trim() !== 'Library') fail('a held request row lacks its secondary Library link')
     await list.getByText('Removed', { exact: true }).waitFor()
     await shot('all-requests')
-    // Pressed on its facts, not its name: the whole row opens it.
+    // Pressed on its facts, not its name: the whole row stays in Frontend and opens Discover.
     await lighthouse.scrollIntoViewIfNeeded()
     const facts = await lighthouse.getByText('Asked for by sam', { exact: true }).boundingBox()
     await page.mouse.click(facts.x + facts.width / 2, facts.y + facts.height / 2)
-    await page.waitForURL((url) => url.pathname.startsWith('/library/movie/'))
+    await page.waitForURL((url) => url.pathname.startsWith('/discover/movie/'))
 
     await go('/settings/general')
     const panel = page.locator('#requests')
+    await panel.getByRole('heading', { name: 'Default add destinations', exact: true }).waitFor()
     const folder = panel.getByRole('button', { name: /Root folder for anime/ })
     await folder.waitFor()
     if (!(await folder.innerText()).includes('Anime')) fail('the anime folder is not shown as chosen')
@@ -856,18 +868,18 @@ export function requestsAdmin(page, outDirectory) {
   })
 }
 
-/** While requests are switched off: admin sees only the switch; a Requester sees the one page. */
+/** While Household requests is off: admin keeps defaults, /discover and /requests; a Requester sees the one page. */
 export function requestsOff(page, outDirectory) {
-  return journey(page, outDirectory, 'alex', async ({ go, main, menu, press, shot, signIn, world }) => {
+  return journey(page, outDirectory, 'alex', async ({ go, main, menu, phone, press, shot, signIn, world }) => {
     const held = await world.held('Harbour at Dawn')
     await go('/settings/general')
-    const toggle = main.getByRole('checkbox', { name: 'Requests (beta)', exact: true })
+    const toggle = main.getByRole('checkbox', { name: 'Household requests', exact: true })
     await toggle.waitFor()
     if (!(await toggle.isChecked())) fail('requests should be on before switching off')
     await press(toggle, 'Space')
     await press(main.getByRole('button', { name: 'Save', exact: true }))
     await page.getByText('Setting saved.', { exact: true }).first().waitFor()
-    await page.locator('#requests').waitFor({ state: 'detached' })
+    await page.locator('#requests').getByRole('heading', { name: 'Default add destinations', exact: true }).waitFor()
 
     try {
       if (await toggle.isChecked()) fail('requests stayed on after switching off')
@@ -875,9 +887,24 @@ export function requestsOff(page, outDirectory) {
 
       const links = await menu()
       if (links.includes('Requests')) fail(`an admin's menu offers Requests while off: ${links.join(', ')}`)
+      if (phone) await press(page.getByRole('button', { name: 'Sections', exact: true }))
+      await page.getByRole('link', { name: 'Discover', exact: true }).waitFor()
+      if (phone) {
+        await page.keyboard.press('Escape')
+        await page.getByRole('navigation', { name: 'Sections', exact: true }).waitFor({ state: 'hidden' })
+      }
 
       await go('/requests')
-      await main.getByRole('heading', { level: 1, name: 'Not found', exact: true }).waitFor()
+      await page.getByTestId('all-requests-list').waitFor()
+      if (await main.getByRole('heading', { level: 1, name: 'Not found', exact: true }).count() > 0) {
+        fail('an admin got Not found at /requests while Household requests is off')
+      }
+
+      await go('/discover')
+      await main.getByRole('tablist', { name: 'Media type' }).waitFor()
+      if (await main.getByRole('heading', { level: 1, name: 'Not found', exact: true }).count() > 0) {
+        fail('an admin got Not found at /discover while Household requests is off')
+      }
 
       await go('/settings/users')
       const table = page.getByTestId('users')
@@ -927,6 +954,12 @@ export function requestsOff(page, outDirectory) {
             fail(`a Requester got Not found at ${path} while requests are off`)
           }
           if (path === '/') {
+            if (await page.getByRole('link', { name: 'Discover', exact: true }).count() > 0) {
+              fail('a Requester menu offers Discover while off')
+            }
+            if (await page.getByRole('link', { name: 'My requests', exact: true }).count() > 0) {
+              fail('a Requester menu offers My requests while off')
+            }
             if (await page.getByRole('link', { name: 'Requests', exact: true }).count() > 0) {
               fail('a Requester menu offers Requests while off')
             }

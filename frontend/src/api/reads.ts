@@ -1643,6 +1643,7 @@ export type RequestableTitle = {
 export type RemainingRequests = {
   kind: MediaKind
   setUp: boolean
+  canRequest: boolean
   weeklyLimit: number | null
   left: number | null
   coverAspect: CoverAspect
@@ -1951,6 +1952,7 @@ export function toRequestablePerson(row: RequestablePersonResponse): Requestable
 
 export function toRemainingRequests(row: RemainingRequestsResponse): RemainingRequests {
   return {
+    canRequest: row.can_request ?? true,
     coverAspect: row.cover_aspect ?? 'poster',
     kind: row.kind,
     left: row.left,

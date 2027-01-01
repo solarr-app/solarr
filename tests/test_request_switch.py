@@ -17,6 +17,7 @@ from solarr.api.app import create_app
 from solarr.api.kernel import Runtime, access_of
 from solarr.events import RequestsSwitched
 from solarr.requests.service import RequestRefused
+from solarr.storage.requests import TitleRequest
 
 from .conftest import run_cli
 from .request_host import (
@@ -96,11 +97,53 @@ def test_requests_start_off_and_persist_across_restarts(tmp_path: Path) -> None:
 def test_every_request_route_refuses_while_off_after_permission_check(
     tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    expected_access: dict[tuple[str, str], str] = {
+        ("GET", "/api/v1/requests/enabled"): "settings.manage",
+        ("PUT", "/api/v1/requests/enabled"): "settings.manage",
+        ("GET", "/api/v1/requests/discover"): "requests.own|discover.browse",
+        ("GET", "/api/v1/requests/search"): "requests.own|discover.browse",
+        ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}"): (
+            "requests.own|discover.browse"
+        ),
+        ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/poster"): (
+            "requests.own|discover.browse"
+        ),
+        ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/backdrop"): (
+            "requests.own|discover.browse"
+        ),
+        ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/explore"): (
+            "requests.own|discover.browse"
+        ),
+        ("GET", "/api/v1/requests/people/{namespace}/{value}"): "requests.own|discover.browse",
+        ("GET", "/api/v1/requests/people/{namespace}/{value}/image"): (
+            "requests.own|discover.browse"
+        ),
+        ("GET", "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items"): (
+            "requests.own|discover.browse"
+        ),
+        (
+            "GET",
+            "/api/v1/requests/titles/{kind}/{namespace}/{value}/parts/{part_key}/items/{code}/image",
+        ): "requests.own|discover.browse",
+        ("POST", "/api/v1/requests"): "requests.own|library.manage|requests.view",
+        ("DELETE", "/api/v1/requests/{request_id}"): "requests.own|library.manage|requests.view",
+        ("GET", "/api/v1/requests/mine"): "requests.own|library.manage",
+        ("GET", "/api/v1/requests/remaining"): "requests.own|discover.browse",
+        ("GET", "/api/v1/requests/calendar"): "requests.own",
+        ("GET", "/api/v1/requests"): "requests.view",
+        ("GET", "/api/v1/requests/defaults"): "settings.manage",
+        ("PUT", "/api/v1/requests/defaults"): "settings.manage",
+    }
+
     with running_host(tmp_path, monkeypatch) as host:
         _, requester_token = host.person("sam")
         admin_token = _sign_in(host.client, "admin")
+        host.runtime.accounts.create("editor", PASSWORD, "editor")
+        editor_token = _sign_in(host.client, "editor")
         host.runtime.accounts.create("viewer", PASSWORD, "viewer")
         viewer_token = _sign_in(host.client, "viewer")
+        film = a_film()
+        known(film)
 
         off = host.client.put("/api/v1/requests/enabled", headers=HEADERS, json={"enabled": False})
         assert off.status_code == 200, off.text
@@ -114,17 +157,39 @@ def test_every_request_route_refuses_while_off_after_permission_check(
             for method in sorted(route.methods or ())
         ]
         assert len(routes) >= 12
+        assert {(method, path) for method, path, _ in routes} == set(expected_access)
 
         callers: list[tuple[str, dict[str, str], frozenset[str], bool]] = [
             ("requester", _as(requester_token), frozenset({"requests.own"}), True),
-            ("admin", _as(admin_token), frozenset({"requests.view", "settings.manage"}), True),
-            ("key", HEADERS, frozenset({"requests.view", "settings.manage"}), False),
-            ("viewer", _as(viewer_token), frozenset(), True),
+            (
+                "admin",
+                _as(admin_token),
+                frozenset(
+                    {"discover.browse", "library.manage", "requests.view", "settings.manage"}
+                ),
+                True,
+            ),
+            (
+                "editor",
+                _as(editor_token),
+                frozenset({"discover.browse", "library.manage"}),
+                True,
+            ),
+            (
+                "key",
+                HEADERS,
+                frozenset(
+                    {"discover.browse", "library.manage", "requests.view", "settings.manage"}
+                ),
+                False,
+            ),
+            ("viewer", _as(viewer_token), frozenset({"discover.browse"}), True),
         ]
 
         for method, path, route in routes:
             access = access_of(route)
             assert access is not None and (access.permission is not None or access.any_of)
+            assert access.label == expected_access[(method, path)], (method, path, access.label)
             body: dict[str, object] | None = (
                 None
                 if method in {"GET", "DELETE"}
@@ -147,7 +212,8 @@ def test_every_request_route_refuses_while_off_after_permission_check(
                     else:
                         assert response.status_code == 403, (name, method, path, response.text)
                         assert isinstance(response.json()["detail"], str), (name, method, path)
-                elif has_access:
+                elif has_access and "requests.own" in perms:
+                    # Only Requesters hit requests_off (even before body/query validation).
                     assert response.status_code == 403, (name, method, path, response.text)
                     detail = response.json()["detail"]
                     assert isinstance(detail, dict) and detail.get("code") == "requests_off", (
@@ -156,11 +222,85 @@ def test_every_request_route_refuses_while_off_after_permission_check(
                         path,
                         detail,
                     )
+                elif has_access:
+                    # Non-Requesters pass the switch gate and never see requests_off.
+                    payload = response.json() if response.content else None
+                    detail = payload.get("detail") if isinstance(payload, dict) else None
+                    assert not (
+                        isinstance(detail, dict) and detail.get("code") == "requests_off"
+                    ), (name, method, path, response.text)
                 else:
                     # Permission check comes first: caller learns no more than before.
                     assert response.status_code == 403, (name, method, path, response.text)
                     detail = response.json()["detail"]
                     assert isinstance(detail, str), (name, method, path, detail)
+
+        # Verify every permitted core workflow succeeds while requests.enabled is False.
+        for name, token in (
+            ("admin", admin_token),
+            ("editor", editor_token),
+            ("viewer", viewer_token),
+        ):
+            headers = _as(token)
+            for url in (
+                "/api/v1/requests/discover?feed=trending&kind=movie&page=1",
+                "/api/v1/requests/search?kind=movie&term=Film",
+                "/api/v1/requests/titles/movie/tmdb/78",
+                "/api/v1/requests/remaining",
+            ):
+                answer = host.client.get(url, headers=headers)
+                assert answer.status_code == 200, (name, url, answer.text)
+
+        for name, headers in (("admin", _as(admin_token)), ("key", HEADERS)):
+            assert host.client.get("/api/v1/requests", headers=headers).status_code == 200, name
+            defaults = host.client.get("/api/v1/requests/defaults", headers=headers)
+            assert defaults.status_code == 200, (name, defaults.text)
+            updated = host.client.put(
+                "/api/v1/requests/defaults",
+                headers=headers,
+                json={"kind": "movie", "root_folder_key": "/library", "profile_key": "web"},
+            )
+            assert updated.status_code == 200, (name, updated.text)
+
+        created = host.client.post(
+            "/api/v1/requests",
+            headers=_as(admin_token),
+            json={"kind": "movie", "namespace": "tmdb", "value": "78"},
+        )
+        assert created.status_code == 200, created.text
+        req_id = created.json()[0]["id"]
+        assert host.client.get("/api/v1/requests/mine", headers=_as(admin_token)).status_code == 200
+        assert (
+            host.client.delete(f"/api/v1/requests/{req_id}", headers=_as(admin_token)).status_code
+            == 200
+        )
+
+        editor_created = host.client.post(
+            "/api/v1/requests",
+            headers=_as(editor_token),
+            json={"kind": "movie", "namespace": "tmdb", "value": "78"},
+        )
+        assert editor_created.status_code == 200, editor_created.text
+        editor_req_id = editor_created.json()[0]["id"]
+        assert (
+            host.client.get("/api/v1/requests/mine", headers=_as(editor_token)).status_code == 200
+        )
+        assert (
+            host.client.delete(
+                f"/api/v1/requests/{editor_req_id}", headers=_as(editor_token)
+            ).status_code
+            == 200
+        )
+
+        key_req = host.client.post(
+            "/api/v1/requests",
+            headers=_as(admin_token),
+            json={"kind": "movie", "namespace": "tmdb", "value": "78"},
+        )
+        assert key_req.status_code == 200, key_req.text
+        key_req_id = key_req.json()[0]["id"]
+        key_deleted = host.client.delete(f"/api/v1/requests/{key_req_id}", headers=HEADERS)
+        assert key_deleted.status_code == 200, key_deleted.text
 
 
 def test_role_and_allowances_are_refused_while_off_by_api_and_offline_cli(tmp_path: Path) -> None:
@@ -297,6 +437,47 @@ def test_switching_off_between_resolving_and_writing_refuses_and_records_nothing
         assert refusal.value.code == "requests_off"
         assert host.library_state() == before
         assert host.searched() == []
+
+
+def test_switching_off_between_resolving_and_writing_allows_admin(
+    tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with running_host(tmp_path, monkeypatch) as host:
+        admin_token = _sign_in(host.client, "admin")
+        film = a_film()
+        known(film)
+        SOURCE.release = Event()
+
+        def ask() -> tuple[TitleRequest, ...]:
+            return host.request(admin_token, film)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(ask)
+            assert SOURCE.waiting.wait(10)
+            host.runtime.request_switch.set_enabled(False)
+            SOURCE.release.set()
+            rows = future.result(timeout=10)
+
+        assert len(rows) == 1
+        assert rows[0].target is not None
+
+
+def test_remove_refuses_requester_while_off_in_service_and_http(
+    tmp_path: Path, any_root_folder: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with running_host(tmp_path, monkeypatch) as host:
+        user_id, token = host.person("sam")
+        (requested,) = host.request(token, a_film())
+        host.runtime.request_switch.set_enabled(False)
+
+        response = host.client.delete(f"/api/v1/requests/{requested.id}", headers=_as(token))
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"]["code"] == "requests_off"
+
+        with pytest.raises(RequestRefused) as refusal:
+            host.runtime.title_requests.remove(requested.id, token=token)
+        assert refusal.value.code == "requests_off"
+        assert [row.id for row in host.runtime.requests.of_user(user_id)] == [requested.id]
 
 
 def test_session_fields_follow_switch_and_signed_out_stays_false(

@@ -26,6 +26,7 @@ import { Route as ActivityBlocklistRouteImport } from './routes/_activity.blockl
 import { Route as ActivityHistoryRouteImport } from './routes/_activity.history'
 import { Route as ActivityQueueRouteImport } from './routes/_activity.queue'
 import { Route as ActivityUnusedDownloadsRouteImport } from './routes/_activity.unused-downloads'
+import { Route as DiscoverIndexRouteImport } from './routes/discover.index'
 import { Route as LibraryIndexRouteImport } from './routes/library.index'
 import { Route as RequestsIndexRouteImport } from './routes/requests.index'
 import { Route as SettingsIndexRouteImport } from './routes/settings.index'
@@ -52,6 +53,8 @@ import { Route as SystemEventsRouteImport } from './routes/system.events'
 import { Route as SystemParseRouteImport } from './routes/system.parse'
 import { Route as SystemStatusRouteImport } from './routes/system.status'
 import { Route as LibraryOwnerKeyRouteImport } from './routes/library.$owner.$key'
+import { Route as DiscoverKindNamespaceValueRouteImport } from './routes/discover.$kind.$namespace.$value'
+import { Route as DiscoverPeopleNamespaceValueRouteImport } from './routes/discover.people.$namespace.$value'
 import { Route as RequestsKindNamespaceValueRouteImport } from './routes/requests.$kind.$namespace.$value'
 import { Route as RequestsPeopleNamespaceValueRouteImport } from './routes/requests.people.$namespace.$value'
 
@@ -148,6 +151,13 @@ const ActivityUnusedDownloadsRoute = ActivityUnusedDownloadsRouteImport.update({
   getParentRoute: () => ActivityRoute,
 } as any).lazy(() =>
   import('./routes/_activity.unused-downloads.lazy').then((d) => d.Route),
+)
+const DiscoverIndexRoute = DiscoverIndexRouteImport.update({
+  id: '/discover/',
+  path: '/discover/',
+  getParentRoute: () => rootRouteImport,
+} as any).lazy(() =>
+  import('./routes/discover.index.lazy').then((d) => d.Route),
 )
 const LibraryIndexRoute = LibraryIndexRouteImport.update({
   id: '/',
@@ -307,26 +317,38 @@ const LibraryOwnerKeyRoute = LibraryOwnerKeyRouteImport.update({
 } as any).lazy(() =>
   import('./routes/library.$owner.$key.lazy').then((d) => d.Route),
 )
+const DiscoverKindNamespaceValueRoute =
+  DiscoverKindNamespaceValueRouteImport.update({
+    id: '/discover/$kind/$namespace/$value',
+    path: '/discover/$kind/$namespace/$value',
+    getParentRoute: () => rootRouteImport,
+  } as any).lazy(() =>
+    import('./routes/discover.$kind.$namespace.$value.lazy').then(
+      (d) => d.Route,
+    ),
+  )
+const DiscoverPeopleNamespaceValueRoute =
+  DiscoverPeopleNamespaceValueRouteImport.update({
+    id: '/discover/people/$namespace/$value',
+    path: '/discover/people/$namespace/$value',
+    getParentRoute: () => rootRouteImport,
+  } as any).lazy(() =>
+    import('./routes/discover.people.$namespace.$value.lazy').then(
+      (d) => d.Route,
+    ),
+  )
 const RequestsKindNamespaceValueRoute =
   RequestsKindNamespaceValueRouteImport.update({
     id: '/requests/$kind/$namespace/$value',
     path: '/requests/$kind/$namespace/$value',
     getParentRoute: () => rootRouteImport,
-  } as any).lazy(() =>
-    import('./routes/requests.$kind.$namespace.$value.lazy').then(
-      (d) => d.Route,
-    ),
-  )
+  } as any)
 const RequestsPeopleNamespaceValueRoute =
   RequestsPeopleNamespaceValueRouteImport.update({
     id: '/requests/people/$namespace/$value',
     path: '/requests/people/$namespace/$value',
     getParentRoute: () => rootRouteImport,
-  } as any).lazy(() =>
-    import('./routes/requests.people.$namespace.$value.lazy').then(
-      (d) => d.Route,
-    ),
-  )
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -366,11 +388,14 @@ export interface FileRoutesByFullPath {
   '/system/events': typeof SystemEventsRoute
   '/system/parse': typeof SystemParseRoute
   '/system/status': typeof SystemStatusRoute
+  '/discover/': typeof DiscoverIndexRoute
   '/library/': typeof LibraryIndexRoute
   '/requests/': typeof RequestsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/system/': typeof SystemIndexRoute
   '/library/$owner/$key': typeof LibraryOwnerKeyRoute
+  '/discover/$kind/$namespace/$value': typeof DiscoverKindNamespaceValueRoute
+  '/discover/people/$namespace/$value': typeof DiscoverPeopleNamespaceValueRoute
   '/requests/$kind/$namespace/$value': typeof RequestsKindNamespaceValueRoute
   '/requests/people/$namespace/$value': typeof RequestsPeopleNamespaceValueRoute
 }
@@ -409,11 +434,14 @@ export interface FileRoutesByTo {
   '/system/events': typeof SystemEventsRoute
   '/system/parse': typeof SystemParseRoute
   '/system/status': typeof SystemStatusRoute
+  '/discover': typeof DiscoverIndexRoute
   '/library': typeof LibraryIndexRoute
   '/requests': typeof RequestsIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/system': typeof SystemIndexRoute
   '/library/$owner/$key': typeof LibraryOwnerKeyRoute
+  '/discover/$kind/$namespace/$value': typeof DiscoverKindNamespaceValueRoute
+  '/discover/people/$namespace/$value': typeof DiscoverPeopleNamespaceValueRoute
   '/requests/$kind/$namespace/$value': typeof RequestsKindNamespaceValueRoute
   '/requests/people/$namespace/$value': typeof RequestsPeopleNamespaceValueRoute
 }
@@ -457,11 +485,14 @@ export interface FileRoutesById {
   '/system/events': typeof SystemEventsRoute
   '/system/parse': typeof SystemParseRoute
   '/system/status': typeof SystemStatusRoute
+  '/discover/': typeof DiscoverIndexRoute
   '/library/': typeof LibraryIndexRoute
   '/requests/': typeof RequestsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/system/': typeof SystemIndexRoute
   '/library/$owner/$key': typeof LibraryOwnerKeyRoute
+  '/discover/$kind/$namespace/$value': typeof DiscoverKindNamespaceValueRoute
+  '/discover/people/$namespace/$value': typeof DiscoverPeopleNamespaceValueRoute
   '/requests/$kind/$namespace/$value': typeof RequestsKindNamespaceValueRoute
   '/requests/people/$namespace/$value': typeof RequestsPeopleNamespaceValueRoute
 }
@@ -505,11 +536,14 @@ export interface FileRouteTypes {
     | '/system/events'
     | '/system/parse'
     | '/system/status'
+    | '/discover/'
     | '/library/'
     | '/requests/'
     | '/settings/'
     | '/system/'
     | '/library/$owner/$key'
+    | '/discover/$kind/$namespace/$value'
+    | '/discover/people/$namespace/$value'
     | '/requests/$kind/$namespace/$value'
     | '/requests/people/$namespace/$value'
   fileRoutesByTo: FileRoutesByTo
@@ -548,11 +582,14 @@ export interface FileRouteTypes {
     | '/system/events'
     | '/system/parse'
     | '/system/status'
+    | '/discover'
     | '/library'
     | '/requests'
     | '/settings'
     | '/system'
     | '/library/$owner/$key'
+    | '/discover/$kind/$namespace/$value'
+    | '/discover/people/$namespace/$value'
     | '/requests/$kind/$namespace/$value'
     | '/requests/people/$namespace/$value'
   id:
@@ -595,11 +632,14 @@ export interface FileRouteTypes {
     | '/system/events'
     | '/system/parse'
     | '/system/status'
+    | '/discover/'
     | '/library/'
     | '/requests/'
     | '/settings/'
     | '/system/'
     | '/library/$owner/$key'
+    | '/discover/$kind/$namespace/$value'
+    | '/discover/people/$namespace/$value'
     | '/requests/$kind/$namespace/$value'
     | '/requests/people/$namespace/$value'
   fileRoutesById: FileRoutesById
@@ -618,7 +658,10 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRouteWithChildren
   SystemRoute: typeof SystemRouteWithChildren
   WantedRoute: typeof WantedRoute
+  DiscoverIndexRoute: typeof DiscoverIndexRoute
   RequestsIndexRoute: typeof RequestsIndexRoute
+  DiscoverKindNamespaceValueRoute: typeof DiscoverKindNamespaceValueRoute
+  DiscoverPeopleNamespaceValueRoute: typeof DiscoverPeopleNamespaceValueRoute
   RequestsKindNamespaceValueRoute: typeof RequestsKindNamespaceValueRoute
   RequestsPeopleNamespaceValueRoute: typeof RequestsPeopleNamespaceValueRoute
 }
@@ -743,6 +786,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/unused-downloads'
       preLoaderRoute: typeof ActivityUnusedDownloadsRouteImport
       parentRoute: typeof ActivityRoute
+    }
+    '/discover/': {
+      id: '/discover/'
+      path: '/discover'
+      fullPath: '/discover/'
+      preLoaderRoute: typeof DiscoverIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/library/': {
       id: '/library/'
@@ -926,6 +976,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LibraryOwnerKeyRouteImport
       parentRoute: typeof LibraryRoute
     }
+    '/discover/$kind/$namespace/$value': {
+      id: '/discover/$kind/$namespace/$value'
+      path: '/discover/$kind/$namespace/$value'
+      fullPath: '/discover/$kind/$namespace/$value'
+      preLoaderRoute: typeof DiscoverKindNamespaceValueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/discover/people/$namespace/$value': {
+      id: '/discover/people/$namespace/$value'
+      path: '/discover/people/$namespace/$value'
+      fullPath: '/discover/people/$namespace/$value'
+      preLoaderRoute: typeof DiscoverPeopleNamespaceValueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/requests/$kind/$namespace/$value': {
       id: '/requests/$kind/$namespace/$value'
       path: '/requests/$kind/$namespace/$value'
@@ -1053,7 +1117,10 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRouteWithChildren,
   SystemRoute: SystemRouteWithChildren,
   WantedRoute: WantedRoute,
+  DiscoverIndexRoute: DiscoverIndexRoute,
   RequestsIndexRoute: RequestsIndexRoute,
+  DiscoverKindNamespaceValueRoute: DiscoverKindNamespaceValueRoute,
+  DiscoverPeopleNamespaceValueRoute: DiscoverPeopleNamespaceValueRoute,
   RequestsKindNamespaceValueRoute: RequestsKindNamespaceValueRoute,
   RequestsPeopleNamespaceValueRoute: RequestsPeopleNamespaceValueRoute,
 }

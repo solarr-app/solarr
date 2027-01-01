@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from dataclasses import asdict, replace
 
 from solarr.accounts.preferences import (
@@ -40,6 +41,9 @@ from solarr.api.accounts.models import (
     WantedPageViewModel,
 )
 from solarr.api.kernel import Runtime
+
+# The pre-split name, which the diagnostic log shows as the component.
+logger = logging.getLogger("solarr.api")
 
 
 def _listed(value: tuple[LibraryFieldId, ...] | None) -> list[LibraryFieldId] | None:
@@ -93,10 +97,39 @@ def preferences_payload(
     )
 
 
+def _setup_complete(host: Runtime) -> bool:
+    """Whether the host's five local readiness prerequisites are satisfied.
+
+    Mirrors ``SetupChecklist`` without outbound calls and never lets a local
+    store failure break session resolution.
+    """
+
+    try:
+        if not host.root_folders.list():
+            return False
+        enabled_domains = {
+            descriptor.quality_domain
+            for descriptor in host.media_types.descriptors
+            if host.media_types.enabled(descriptor.owner)
+        }
+        profile_domains = {profile.domain for profile in host.profiles.list()}
+        if not enabled_domains or not enabled_domains <= profile_domains:
+            return False
+        return (
+            any(status.instance.enabled for status in host.metadata_providers.list())
+            and any(status.instance.enabled for status in host.indexers.list())
+            and any(status.instance.enabled for status in host.download_clients.list())
+        )
+    except Exception:
+        logger.warning("Could not compute setup_complete for session", exc_info=True)
+        return False
+
+
 def session_payload(host: Runtime, principal: Principal | None) -> SessionResponse:
     account = None if principal is None else principal.account
     requests_on = host.request_switch.enabled()
     setup_needed = host.accounts.setup_required()
+    can_read_library = principal is not None and principal.allows("library.read")
     options = (
         [
             ExternalSignInOptionResponse(
@@ -113,6 +146,7 @@ def session_payload(host: Runtime, principal: Principal | None) -> SessionRespon
     return SessionResponse(
         authenticated=principal is not None,
         setup_required=setup_needed,
+        setup_complete=can_read_library and _setup_complete(host),
         principal=None if principal is None else principal.kind,
         user=(
             None

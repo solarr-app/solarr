@@ -100,6 +100,7 @@ test('an accepted session shows the page, not the splash', () => {
       externalSignIn: [],
       permissions: ['library.read'],
       principal: 'user',
+      setupComplete: false,
       setupRequired: false,
       showsRequests: false,
       requestsEnabled: false,

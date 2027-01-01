@@ -4755,7 +4755,7 @@
           "version": {
             "anyOf": [
               {
-                "const": 1,
+                "const": 2,
                 "type": "integer"
               },
               {
@@ -4787,7 +4787,7 @@
             "$ref": "#/components/schemas/ShellPreferencesModel"
           },
           "version": {
-            "const": 1,
+            "const": 2,
             "title": "Version",
             "type": "integer"
           }
@@ -9981,6 +9981,11 @@
       },
       "RemainingRequestsResponse": {
         "properties": {
+          "can_request": {
+            "default": true,
+            "title": "Can Request",
+            "type": "boolean"
+          },
           "cover_aspect": {
             "default": "poster",
             "enum": [
@@ -12942,6 +12947,7 @@
                 "library.manage",
                 "settings.manage",
                 "users.manage",
+                "discover.browse",
                 "requests.own",
                 "requests.view"
               ],
@@ -12979,6 +12985,10 @@
             "title": "Requests Enabled",
             "type": "boolean"
           },
+          "setup_complete": {
+            "title": "Setup Complete",
+            "type": "boolean"
+          },
           "setup_required": {
             "title": "Setup Required",
             "type": "boolean"
@@ -13001,6 +13011,7 @@
         "required": [
           "authenticated",
           "setup_required",
+          "setup_complete",
           "principal",
           "user",
           "permissions",
@@ -13068,11 +13079,11 @@
             "anyOf": [
               {
                 "enum": [
+                  "discover",
                   "library",
                   "wanted",
                   "calendar",
-                  "queue",
-                  "requests"
+                  "queue"
                 ],
                 "type": "string"
               },

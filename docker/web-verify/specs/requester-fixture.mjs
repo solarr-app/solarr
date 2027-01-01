@@ -72,7 +72,7 @@ export const movie = (name) => ({ kind: 'movie', namespace: 'tmdb', value: Strin
 export const show = (name) => ({ kind: 'series', namespace: 'tvmaze', value: String(SERIES[name][0]) })
 export const book = (name) => ({ kind: 'audiobook', namespace: 'audible', value: `com:${BOOKS[name][0]}` })
 export const titlePath = ({ kind, namespace, value }) =>
-  `/requests/${kind}/${namespace}/${encodeURIComponent(value)}`
+  `/discover/${kind}/${namespace}/${encodeURIComponent(value)}`
 
 const OVERVIEW = 'A story made up for this browser check: a small town, a long winter and a promise kept late.'
 
@@ -469,7 +469,7 @@ async function build(page) {
   if (!library) throw new Error('the requester checks need WEB_VERIFY_LIBRARY')
   // Requests start off; turn them on through Settings → General by keyboard.
   await open(page, `${stack.solarr}/settings/general`)
-  const toggle = page.getByRole('checkbox', { name: 'Requests (beta)', exact: true })
+  const toggle = page.getByRole('checkbox', { name: 'Household requests', exact: true })
   await toggle.waitFor()
   if (await toggle.isChecked()) throw new Error('requests start switched on')
   await toggle.focus()

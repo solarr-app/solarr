@@ -248,7 +248,7 @@ export type InterfacePreferences = {
   mutedNotices?: readonly MutableNotice[]
   /** Absent reads as no page remembered (ADR-0068). */
   pages?: PageViews
-  /** Where `/`, the brand link and signing in land; null is the Library. */
+  /** Where `/`, the brand link and signing in land; null is Automatic (Discover once set up, else Library). */
   startPage?: StartPage | null
   /** The day weeks open on, 1 (Monday) to 7 (Sunday); null is the locale's. */
   firstDayOfWeek?: Weekday | null
@@ -469,6 +469,8 @@ export type Session = {
   authenticated: boolean
   /** No account exists yet: every page asks for the first administrator (ADR-0066). */
   setupRequired: boolean
+  /** Whether the five local setup prerequisites are satisfied. */
+  setupComplete: boolean
   principal: SessionResponse['principal']
   user: SessionUser | null
   permissions: readonly Permission[]
@@ -502,6 +504,7 @@ export function toSession(body: SessionResponse): Session {
     externalSignIn: (body.external_sign_in ?? []).map(toExternalOption),
     permissions: body.permissions,
     principal: body.principal,
+    setupComplete: body.setup_complete,
     setupRequired: body.setup_required,
     user:
       body.user === null
@@ -525,6 +528,7 @@ export const signedOut: Session = {
   externalSignIn: [],
   permissions: [],
   principal: null,
+  setupComplete: false,
   setupRequired: false,
   user: null,
   preferences: null,
@@ -573,15 +577,16 @@ export function isRequester(session: Session): boolean {
   return session.permissions.includes('requests.own')
 }
 
-/** Whether this operator session can open the Requests page. */
-export function canOpenRequests(session: Session): boolean {
-  return session.requestsEnabled && session.permissions.includes('requests.view')
-}
-
-/** The start page this operator session lands on, falling back to Library if unavailable. */
+/** The start page this session lands on, falling back to Library if Discover is unavailable. */
 export function resolvedStartPage(session: Session): StartPage {
-  const chosen = session.preferences?.startPage ?? 'library'
-  if (chosen === 'requests' && !canOpenRequests(session)) return 'library'
+  const chosen = session.preferences?.startPage ?? null
+  const discoverAllowed = isRequester(session)
+    ? session.requestsEnabled
+    : session.permissions.includes('discover.browse')
+  if (chosen === null) {
+    return session.setupComplete && discoverAllowed ? 'discover' : 'library'
+  }
+  if (chosen === 'discover' && !discoverAllowed) return 'library'
   return chosen
 }
 

@@ -4,7 +4,9 @@ import { afterEach, expect, test, vi } from 'vite-plus/test'
 
 import { requestableBackdropUrl } from '../../api/artwork'
 import { narrowDataQuery } from '../../design/use-media-query'
+import { setMedia } from '../../test/media'
 import { renderApp, sessionFor } from '../../test/render'
+import { RequestList } from './request-list'
 import { RequestTitlePage } from './request-title-page'
 
 type HostHandler = (url: URL, init?: RequestInit) => Response | Promise<Response>
@@ -1187,11 +1189,11 @@ test('title page renders cast, collection with current mark, related switch, det
   expect(await screen.findByRole('region', { name: 'Cast & crew' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Denis Villeneuve' })).toHaveAttribute(
     'href',
-    '/requests/people/tmdb/137426',
+    '/discover/people/tmdb/137426',
   )
   expect(screen.getByRole('link', { name: /Timothée Chalamet/ })).toHaveAttribute(
     'href',
-    '/requests/people/tmdb/1190668',
+    '/discover/people/tmdb/1190668',
   )
   const collection = within(screen.getByRole('region', { name: 'Part of Dune Collection' }))
   expect(collection.getByRole('link', { name: /Dune: Part Two/ })).toHaveAttribute(
@@ -1243,4 +1245,197 @@ test('an audiobook title stage renders a square cover without calling media-kind
   const poster = (await screen.findByAltText('Project Hail Mary')).parentElement
   expect(poster?.className).toContain('aspect-square')
   expect(calls.some((call) => call.path.includes('/api/v1/media-kinds'))).toBe(false)
+})
+
+test('Viewer sees holdings and episodes but zero Request or Remove buttons on movie and TV seasons', async () => {
+  stubHost(
+    (url) => {
+      if (url.pathname === '/api/v1/requests/remaining') {
+        return Response.json([
+          { can_request: false, kind: 'movie', left: null, set_up: true, weekly_limit: null },
+          { can_request: false, kind: 'series', left: null, set_up: true, weekly_limit: null },
+        ])
+      }
+      if (url.pathname === '/api/v1/requests/titles/movie/tmdb/329865') {
+        return Response.json(
+          movieTitle({
+            requests: [
+              {
+                expected: null,
+                files: 0,
+                id: 10,
+                items: 1,
+                kind: 'movie',
+                namespace: 'tmdb',
+                part: null,
+                part_label: null,
+                requested_at: '2026-12-20T10:00:00Z',
+                so_far: false,
+                status: 'searching',
+                title: 'Arrival',
+                value: '329865',
+                year: 2016,
+              },
+            ],
+          }),
+        )
+      }
+      return Response.json(seriesTitle())
+    },
+    (url) =>
+      decodeURIComponent(url.pathname).includes('season:2')
+        ? Response.json([
+            {
+              air_date: '2025-01-17',
+              code: 'S02E01',
+              has_image: false,
+              number: 1,
+              overview: 'Back to the severed floor.',
+              runtime_minutes: 45,
+              title: 'Hello, Ms. Cobel',
+            },
+          ])
+        : Response.json([]),
+  )
+
+  const movieView = renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="329865" />, {
+    session: sessionFor('viewer'),
+  })
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'Arrival (2016)' }),
+  ).toBeInTheDocument()
+  expect(screen.getByText('Searching')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Request\b/i })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Remove/i })).not.toBeInTheDocument()
+  expect(screen.queryByText(/weekly limit|left this week/i)).not.toBeInTheDocument()
+  movieView.unmount()
+
+  renderApp(<RequestTitlePage kind="series" namespace="tvdb" value="371980" />, {
+    session: sessionFor('viewer'),
+  })
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'Severance (2022)' }),
+  ).toBeInTheDocument()
+  expect(screen.getByText('Available')).toBeInTheDocument()
+  expect(screen.getByText('Available so far')).toBeInTheDocument()
+  expect(screen.getAllByText('Downloading').length).toBeGreaterThanOrEqual(1)
+  expect(
+    screen.queryByRole('button', { name: /^(Request|Choose|Select all|Remove)\b/i }),
+  ).toBeNull()
+  expect(screen.queryByRole('checkbox')).toBeNull()
+  expect(screen.queryByText(/weekly limit|left this week/i)).not.toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Show episodes for Season 2' }))
+  expect(await screen.findByText('Hello, Ms. Cobel')).toBeInTheDocument()
+})
+
+test('Viewer sees zero Remove buttons in RequestList on desktop and phone layouts', async () => {
+  const rows = [
+    {
+      coverAspect: 'poster' as const,
+      expected: null,
+      files: 0,
+      hasPoster: false,
+      id: 42,
+      items: 1,
+      kind: 'movie',
+      namespace: 'tmdb',
+      overview: '',
+      part: null,
+      partLabel: null,
+      progress: null,
+      requestedAt: '2026-12-20T10:00:00Z',
+      soFar: false,
+      status: 'searching' as const,
+      title: 'Arrival',
+      value: '329865',
+      year: 2016,
+    },
+  ]
+
+  const desktop = renderApp(
+    <RequestList
+      caption="Requests"
+      posterUrl={() => ''}
+      renderLink={(_row, className, title) => (
+        <a className={className} href="/discover/movie/tmdb/329865">
+          {title}
+        </a>
+      )}
+      rows={rows}
+    />,
+    { session: sessionFor('viewer') },
+  )
+  expect(await screen.findByRole('link', { name: 'Arrival (2016)' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Remove/i })).toBeNull()
+  desktop.unmount()
+
+  setMedia({ [narrowDataQuery]: true })
+  renderApp(
+    <RequestList
+      caption="Requests"
+      posterUrl={() => ''}
+      renderLink={(_row, className, title) => (
+        <a className={className} href="/discover/movie/tmdb/329865">
+          {title}
+        </a>
+      )}
+      rows={rows}
+    />,
+    { session: sessionFor('viewer') },
+  )
+  expect(await screen.findByRole('link', { name: 'Arrival (2016)' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Actions|Remove/i })).toBeNull()
+})
+
+test('Requester whose kind allowance was revoked still sees Remove on historical requests', async () => {
+  stubHost((url) => {
+    if (url.pathname === '/api/v1/requests/remaining') {
+      // Movie and TV allowances both omitted (revoked), leaving only audiobooks.
+      return Response.json([
+        { can_request: true, kind: 'audiobook', left: 3, set_up: true, weekly_limit: 5 },
+      ])
+    }
+    if (url.pathname === '/api/v1/requests/titles/movie/tmdb/329865') {
+      return Response.json(
+        movieTitle({
+          requests: [
+            {
+              expected: null,
+              files: 0,
+              id: 10,
+              items: 1,
+              kind: 'movie',
+              namespace: 'tmdb',
+              part: null,
+              part_label: null,
+              requested_at: '2026-12-20T10:00:00Z',
+              so_far: false,
+              status: 'searching',
+              title: 'Arrival',
+              value: '329865',
+              year: 2016,
+            },
+          ],
+        }),
+      )
+    }
+    return Response.json(seriesTitle())
+  })
+
+  const movieView = renderApp(<RequestTitlePage kind="movie" namespace="tmdb" value="329865" />, {
+    session: sessionFor('requester'),
+  })
+  expect(await screen.findByRole('button', { name: 'Remove request for Arrival' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: /^Request\b/i })).toBeNull()
+  movieView.unmount()
+
+  renderApp(<RequestTitlePage kind="series" namespace="tvdb" value="371980" />, {
+    session: sessionFor('requester'),
+  })
+  expect(
+    await screen.findByRole('button', { name: 'Remove request for Severance (Season 4)' }),
+  ).toBeVisible()
+  expect(screen.queryByRole('button', { name: /^(Request|Choose|Select all)\b/i })).toBeNull()
+  expect(screen.queryByRole('checkbox')).toBeNull()
 })

@@ -90,15 +90,15 @@ test('renders requester dates including audiobooks, with availability and withou
 
   expect(await screen.findByRole('link', { name: 'Dune: Part Two' })).toHaveAttribute(
     'href',
-    '/requests/movie/tmdb/693134',
+    '/discover/movie/tmdb/693134',
   )
   expect(screen.getByRole('link', { name: 'Project Hail Mary' })).toHaveAttribute(
     'href',
-    '/requests/audiobook/audible/us%3AB08G9PRS1K',
+    '/discover/audiobook/audible/us%3AB08G9PRS1K',
   )
   expect(screen.getByRole('link', { name: 'Severance' })).toHaveAttribute(
     'href',
-    '/requests/series/tvdb/371980',
+    '/discover/series/tvdb/371980',
   )
   const table = screen.getByTestId('calendar-entries')
   expect(within(table).getByText('S02E01')).toBeInTheDocument()
@@ -137,7 +137,7 @@ test('renders month grid using shared calendar grid without search buttons', asy
   expect(await screen.findByTestId('calendar-grid')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Dune: Part Two' })).toHaveAttribute(
     'href',
-    '/requests/movie/tmdb/693134',
+    '/discover/movie/tmdb/693134',
   )
   expect(screen.queryByRole('button', { name: /search/i })).not.toBeInTheDocument()
 })
