@@ -632,6 +632,10 @@ def test_rows_per_page_and_the_start_page_are_remembered(client: TestClient) -> 
     assert refused.status_code == 422, refused.text
     assert client.get(PATH, headers=admin).json()["shell"] == {"start_page": "calendar"}
 
+    requests_start = client.patch(PATH, headers=admin, json={"shell": {"start_page": "requests"}})
+    assert requests_start.status_code == 200, requests_start.text
+    assert requests_start.json()["shell"] == {"start_page": "requests"}
+
 
 def test_the_agenda_length_and_first_weekday_are_remembered(client: TestClient) -> None:
     """The agenda's days with the calendar's view; the week start for display."""

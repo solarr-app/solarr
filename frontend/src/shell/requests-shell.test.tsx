@@ -80,6 +80,35 @@ test('wide admin view shows Discover, All Requests with count, Admin return link
   await expectNoAccessibilityViolations(container)
 })
 
+test('Admin return link still exits to Library when the admin chose Requests as start page', async () => {
+  setMedia({ [wideLayoutQuery]: true })
+  stubRequests({ all: 1 })
+  const admin = {
+    ...sessionFor('admin', 'nico'),
+    preferences: { libraryLayout: null, startPage: 'requests' as const },
+    requestsEnabled: true,
+  }
+
+  renderApp(
+    <RequestsShell
+      account={admin.user}
+      headingInPage
+      isRequester={false}
+      requestsEnabled
+      title="Requests"
+    >
+      <h1>Discover</h1>
+    </RequestsShell>,
+    { initialPath: '/requests', session: admin },
+  )
+
+  const header = await screen.findByRole('banner')
+  expect(within(header).getByRole('link', { name: 'Admin' })).toHaveAttribute(
+    'href',
+    expect.stringMatching(/^\/library/),
+  )
+})
+
 test('marks the Requests nav item current on /requests?tab=requests', async () => {
   setMedia({ [wideLayoutQuery]: true })
   stubRequests({ all: 2 })

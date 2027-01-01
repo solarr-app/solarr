@@ -561,6 +561,18 @@ export function isRequester(session: Session): boolean {
   return session.permissions.includes('requests.own')
 }
 
+/** Whether this operator session can open the Requests page. */
+export function canOpenRequests(session: Session): boolean {
+  return session.requestsEnabled && session.permissions.includes('requests.view')
+}
+
+/** The start page this operator session lands on, falling back to Library if unavailable. */
+export function resolvedStartPage(session: Session): StartPage {
+  const chosen = session.preferences?.startPage ?? 'library'
+  if (chosen === 'requests' && !canOpenRequests(session)) return 'library'
+  return chosen
+}
+
 /**
  * Whose reads these are: the account and what it may do. Preferences are not
  * part of it. A key session and a host without accounts have one too.

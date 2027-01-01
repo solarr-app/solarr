@@ -227,6 +227,7 @@ export function RequestsShell({
                     <StartLink
                       className={`${navItemBase} ${navItemInactive} w-full justify-start py-row`}
                       onClick={close}
+                      operatorOnly
                     >
                       <Icon className="size-4 shrink-0 rotate-180 rtl:rotate-0" name="chevron" />
                       <span>{t('shell.requests.backToAdmin')}</span>
@@ -252,6 +253,7 @@ export function RequestsShell({
             <StartLink
               className="inline-flex h-control items-center gap-1.5 rounded-sm border border-border-strong bg-surface-raised px-3 text-body-sm font-medium text-fg-secondary shadow-raised transition-colors ease-standard duration-[var(--solarr-duration-fast)] hover:border-border-control hover:bg-surface-sunken hover:text-fg"
               onClick={undefined}
+              operatorOnly
             >
               <Icon className="size-4 shrink-0 rotate-180 rtl:rotate-0" name="chevron" />
               <span>{t('shell.requests.admin')}</span>

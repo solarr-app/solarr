@@ -11,6 +11,9 @@ const destinations = [
       'appearance',
       'density',
       'date format',
+      'start page',
+      'starting page',
+      'home page',
       'landing page',
     ],
     label: 'Preferences',
@@ -129,6 +132,11 @@ describe('scorePageCandidate', () => {
     expect(rankedMatches('activity')[0]).toBe('Downloads')
     expect(rankedMatches('queue')[0]).toBe('Downloads')
     expect(rankedMatches('theme')).toContain('Preferences')
+    expect(rankedMatches('start page')[0]).toBe('Preferences')
+    expect(rankedMatches('starting page')[0]).toBe('Preferences')
+    expect(rankedMatches('startpage')[0]).toBe('Preferences')
+    expect(rankedMatches('start')[0]).toBe('Preferences')
+    expect(rankedMatches('home page')[0]).toBe('Preferences')
     expect(rankedMatches('webhook')).toContain('Connect')
     expect(rankedMatches('watched')).toContain('Media servers')
     expect(rankedMatches('stalls')).toContain('Download clients')

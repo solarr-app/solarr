@@ -144,6 +144,66 @@ test('the start page saves at once, the Library as the built-in one', async () =
   await expectNoAccessibilityViolations(container)
 })
 
+test('Requests is offered as a start page only when enabled and permitted', async () => {
+  const saved = stubHost((body) =>
+    Response.json({
+      library: {
+        default_layout: null,
+        views: {
+          list: { facts: null },
+          poster: { facts: null, size: null },
+          table: { columns: null },
+        },
+      },
+      notices: { muted: [] },
+      shell: { start_page: null, ...(body as { shell?: object }).shell },
+      version: 1,
+    }),
+  )
+  const user = userEvent.setup()
+
+  const adminView = renderApp(<InterfacePage />, {
+    session: {
+      ...sessionFor('admin'),
+      preferences: { libraryLayout: null },
+      requestsEnabled: true,
+    },
+  })
+  await user.click(await screen.findByRole('button', { name: /Library\s*Start page/ }))
+  await user.click(
+    within(await screen.findByRole('listbox')).getByRole('option', { name: 'Requests' }),
+  )
+  await waitFor(() => expect(saved).toEqual([{ shell: { start_page: 'requests' } }]))
+  adminView.unmount()
+
+  // Disabled on the host: Requests is not offered, and a stored 'requests' choice displays Library.
+  const disabledView = renderApp(<InterfacePage />, {
+    session: {
+      ...sessionFor('admin'),
+      preferences: { libraryLayout: null, startPage: 'requests' },
+      requestsEnabled: false,
+    },
+  })
+  await user.click(await screen.findByRole('button', { name: /Library\s*Start page/ }))
+  expect(
+    within(await screen.findByRole('listbox')).queryByRole('option', { name: 'Requests' }),
+  ).toBeNull()
+  disabledView.unmount()
+
+  // Viewer without requests.view: Requests is not offered.
+  renderApp(<InterfacePage />, {
+    session: {
+      ...sessionFor('viewer'),
+      preferences: { libraryLayout: null },
+      requestsEnabled: true,
+    },
+  })
+  await user.click(await screen.findByRole('button', { name: /Library\s*Start page/ }))
+  expect(
+    within(await screen.findByRole('listbox')).queryByRole('option', { name: 'Requests' }),
+  ).toBeNull()
+})
+
 test("the first day of the week saves at once, the language's own as the built-in one", async () => {
   const saved = stubHost((body) =>
     Response.json({

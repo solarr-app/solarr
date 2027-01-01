@@ -187,21 +187,42 @@ export function scorePageCandidate(query: string, candidate: PageSearchCandidate
   const normKeywords = (candidate.keywords ?? [])
     .map(normalizeSearchText)
     .filter((value) => value.length > 0)
-  const keywordTokens = normKeywords.flatMap(splitTokens)
+  const keywordTokenLists = normKeywords.map(splitTokens)
+  const keywordTokens = keywordTokenLists.flat()
+  const singleWordKeywordTokens = keywordTokenLists.filter((tokens) => tokens.length === 1).flat()
   const labelAndKeywordTokens = [...labelTokens, ...keywordTokens]
+  const singleTokenKeywordTargets = [...labelTokens, ...singleWordKeywordTokens]
 
   const routeTokens = splitTokens(normalizeSearchText(candidate.route))
 
   const hasStopwordLead = queryTokens[0] !== undefined && STOP_WORDS.has(queryTokens[0])
 
-  // Tier 0: exact match on label or keyword.
+  // Tier 0: exact match on label or keyword (including compact multi-word phrases like "startpage").
   if (normLabel === normQuery || compactLabel === compactQuery) return 0
-  if (normKeywords.some((keyword) => keyword === normQuery)) return 1
+  if (
+    normKeywords.some(
+      (keyword) => keyword === normQuery || keyword.replaceAll(' ', '') === compactQuery,
+    )
+  ) {
+    return 1
+  }
 
-  // Tier 1: prefix match on label or keyword.
+  // Tier 1: prefix match on label or keyword. Single-token queries match multi-word
+  // phrases only on a complete word so 4-char media prefixes like "star" do not match "start page".
   if (normLabel.startsWith(normQuery)) return 10
   if (queryTokens.length === 1 && compactLabel.startsWith(compactQuery)) return 12
-  if (!hasStopwordLead && normKeywords.some((keyword) => keyword.startsWith(normQuery))) return 15
+  if (
+    !hasStopwordLead &&
+    normKeywords.some((keyword, index) => {
+      const tokens = keywordTokenLists[index] ?? []
+      if (tokens.length > 1 && queryTokens.length === 1) {
+        return tokens.includes(normQuery)
+      }
+      return keyword.startsWith(normQuery)
+    })
+  ) {
+    return 15
+  }
 
   // Tier 2: multi-word acronym ("mm" -> Media management) or all query tokens matching word starts.
   if (queryTokens.length === 1 && compactQuery.length >= 2 && labelTokens.length >= 2) {
@@ -209,7 +230,15 @@ export function scorePageCandidate(query: string, candidate: PageSearchCandidate
     if (initials.startsWith(compactQuery)) return 20
   }
   if (allTokensPrefixMatch(queryTokens, labelTokens)) return 22
-  if (!hasStopwordLead && allTokensPrefixMatch(queryTokens, labelAndKeywordTokens)) return 25
+  if (
+    !hasStopwordLead &&
+    allTokensPrefixMatch(
+      queryTokens,
+      queryTokens.length === 1 ? singleTokenKeywordTargets : labelAndKeywordTokens,
+    )
+  ) {
+    return 25
+  }
 
   // Tier 3: mid-word substring match requires >= 5 chars; route paths match word prefixes (>= 3 chars).
   if (compactQuery.length >= 5) {
@@ -231,7 +260,10 @@ export function scorePageCandidate(query: string, candidate: PageSearchCandidate
   const labelPenalty = tokensFuzzyPenalty(queryTokens, labelTokens)
   if (labelPenalty !== null) return 50 + labelPenalty
   if (!hasStopwordLead) {
-    const combinedPenalty = tokensFuzzyPenalty(queryTokens, labelAndKeywordTokens)
+    const combinedPenalty = tokensFuzzyPenalty(
+      queryTokens,
+      queryTokens.length === 1 ? singleTokenKeywordTargets : labelAndKeywordTokens,
+    )
     if (combinedPenalty !== null) return 55 + combinedPenalty
   }
 
