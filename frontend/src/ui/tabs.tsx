@@ -29,11 +29,12 @@ const pillTabClass = [
 
 // Matches SectionNav: underlined tabs on one full-width rule.
 const underlineTabClass = [
-  '-mb-px flex shrink-0 cursor-pointer items-center gap-2 border-b-2 border-transparent px-3 py-2',
-  'text-body-sm whitespace-nowrap text-fg-secondary',
+  'flex shrink-0 cursor-pointer items-center gap-2 border-b-2 border-transparent px-3 py-2',
+  'text-body-sm whitespace-nowrap text-fg-secondary outline-none',
   'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
   'data-hovered:border-border-strong data-hovered:text-fg',
   'data-selected:border-accent data-selected:font-semibold data-selected:text-accent',
+  'data-focus-visible:rounded-t-sm data-focus-visible:ring-2 data-focus-visible:ring-focus data-focus-visible:ring-inset',
 ].join(' ')
 
 /**
@@ -63,6 +64,23 @@ export function Tabs({
   }, [selectedId])
 
   const isUnderline = variant === 'underline'
+  const tabList = (
+    <TabList
+      aria-label={label}
+      className={
+        isUnderline
+          ? 'relative -mb-px flex overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:thin]'
+          : 'relative -m-1 flex gap-2 overflow-x-auto overflow-y-hidden overscroll-x-contain p-1 pb-2 [scrollbar-width:thin]'
+      }
+      ref={list}
+    >
+      {items.map((item) => (
+        <Tab className={isUnderline ? underlineTabClass : pillTabClass} id={item.id} key={item.id}>
+          {item.label}
+        </Tab>
+      ))}
+    </TabList>
+  )
   return (
     <AriaTabs
       // The tab or control in focus has a ring of its own.
@@ -71,25 +89,7 @@ export function Tabs({
       onSelectionChange={(id) => onSelect(String(id))}
       selectedKey={selectedId}
     >
-      <TabList
-        aria-label={label}
-        className={
-          isUnderline
-            ? 'relative flex overflow-x-auto overscroll-x-contain border-b border-border [scrollbar-width:thin]'
-            : 'relative -m-1 flex gap-2 overflow-x-auto overscroll-x-contain p-1 pb-2 [scrollbar-width:thin]'
-        }
-        ref={list}
-      >
-        {items.map((item) => (
-          <Tab
-            className={isUnderline ? underlineTabClass : pillTabClass}
-            id={item.id}
-            key={item.id}
-          >
-            {item.label}
-          </Tab>
-        ))}
-      </TabList>
+      {isUnderline ? <div className="min-w-0 border-b border-border">{tabList}</div> : tabList}
       <TabPanel className="min-w-0 rounded-sm" id={selectedId} key={selectedId}>
         {children}
       </TabPanel>

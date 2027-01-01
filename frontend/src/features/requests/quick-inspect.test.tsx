@@ -109,7 +109,13 @@ function stubHost(
     canRequest = true,
     left = 3,
     refusal,
-  }: { canRequest?: boolean; left?: number; refusal?: Response } = {},
+    weeklyLimit = 5,
+  }: {
+    canRequest?: boolean
+    left?: number | null
+    refusal?: Response
+    weeklyLimit?: number | null
+  } = {},
 ) {
   const posted: unknown[] = []
   vi.stubGlobal(
@@ -134,7 +140,13 @@ function stubHost(
       }
       if (pathname === '/api/v1/requests/remaining') {
         return Response.json([
-          { can_request: canRequest, kind: title['kind'], left, set_up: true, weekly_limit: 5 },
+          {
+            can_request: canRequest,
+            kind: title['kind'],
+            left,
+            set_up: true,
+            weekly_limit: weeklyLimit,
+          },
         ])
       }
       if (request.method === 'POST' && pathname === '/api/v1/requests') {
@@ -1053,4 +1065,14 @@ test('QuickInspect Requester never calls library resolve or requests defaults', 
   expect(await within(panel).findByRole('button', { name: 'Request movie' })).toBeInTheDocument()
   expect(calls.some((call) => call.path.startsWith('/api/v1/library/resolve'))).toBe(false)
   expect(calls.some((call) => call.path === '/api/v1/requests/defaults')).toBe(false)
+})
+
+test('QuickInspect omits the quota label when the requester has no weekly limit', async () => {
+  stubHost(wireTitle(), { left: null, weeklyLimit: null })
+  const user = userEvent.setup()
+  renderApp(<Feed mode="drawer" />, { session: sessionFor('requester') })
+  await user.click(await screen.findByRole('button', { name: /Arrival/ }))
+  const panel = await screen.findByRole('dialog', { name: 'Arrival' })
+  expect(await within(panel).findByRole('button', { name: 'Request movie' })).toBeInTheDocument()
+  expect(within(panel).queryByText(/No weekly limit|left this week/i)).toBeNull()
 })

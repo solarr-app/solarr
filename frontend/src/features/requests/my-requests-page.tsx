@@ -214,7 +214,11 @@ function Discovery({ allowed }: Readonly<{ allowed: readonly RemainingRequests[]
       </KindTabs>
     </div>
   ) : (
-    <KindTabs allowed={allowed} quota={<WeeklyQuota entry={activeEntry} />} view={view}>
+    <KindTabs
+      allowed={allowed}
+      quota={<WeeklyQuota className="shrink-0" entry={activeEntry} />}
+      view={view}
+    >
       {canBrowse ? (
         <RequestSearch
           className="min-w-48 flex-1"
