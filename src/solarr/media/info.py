@@ -510,6 +510,40 @@ class UnreadableVideo(ValueError):
 #: What ffprobe says of a file it could read but found no media in
 #: (``AVERROR_INVALIDDATA``). It names a disk, permission or path error otherwise.
 _INVALID_DATA = "Invalid data found when processing input"
+_SILENT_EXIT_RE = re.compile(r"^ffprobe exited \d+$")
+#: Maximum unique stderr lines kept when ffprobe exits non-zero.
+_MAX_STDERR_LINES = 5
+
+
+class _SilentProbeError(ValueError):
+    """ffprobe exited non-zero without writing anything to stderr."""
+
+
+class _DiagnosticProbeError(ValueError):
+    """Failure captured from the ``-v warning`` retry, never promoted to ``UnreadableVideo``."""
+
+
+def _stderr_message(stderr: str) -> str:
+    """Distill ffprobe stderr into a concise diagnostic message.
+
+    Classifies ``Invalid data found when processing input`` from the original
+    final non-empty line before deduplicating, so :meth:`FfprobeReader.read`
+    never drops or fabricates an ``UnreadableVideo`` match while warning-level
+    lines remain visible.
+    """
+
+    raw = [line.strip() for line in stderr.splitlines() if line.strip()]
+    if not raw:
+        return ""
+    if raw[-1].endswith(_INVALID_DATA):
+        return raw[-1]
+    lines = list(dict.fromkeys(raw))
+    if len(lines) > _MAX_STDERR_LINES:
+        lines = lines[:2] + lines[-(_MAX_STDERR_LINES - 2) :]
+    joined = "; ".join(lines)
+    if joined.endswith(_INVALID_DATA):
+        return f"{joined}; {raw[-1]}"
+    return joined
 
 
 #: How much of each end of a file is read to tell a disk error from bad data.
@@ -556,8 +590,12 @@ def _run(arguments: Sequence[str], timeout: float, stop: Event) -> str:
             process.communicate(timeout=_REAP_TIMEOUT)
         raise
     if process.returncode != 0:
-        message = stderr.strip().splitlines()
-        raise ValueError(message[-1] if message else f"ffprobe exited {process.returncode}")
+        message = _stderr_message(stderr)
+        if not message:
+            if process.returncode > 0:
+                raise _SilentProbeError(f"ffprobe exited {process.returncode}")
+            raise ValueError(f"ffprobe exited {process.returncode}")
+        raise ValueError(message)
     return stdout
 
 
@@ -577,23 +615,49 @@ class FfprobeReader:
         self._run = run
         self._timeout = timeout
 
+    def _command(self, verbosity: str, path: Path, options: tuple[str, ...]) -> tuple[str, ...]:
+        return (
+            self._ffprobe,
+            "-v",
+            verbosity,
+            "-print_format",
+            "json",
+            *options,
+            "--",
+            str(path),
+        )
+
     def _document(self, path: Path, *options: str) -> Json:
         if self._stop.is_set():
             raise InterruptedError("file analysis stopped")
         run = self._run or (lambda arguments, timeout: _run(arguments, timeout, self._stop))
-        output = run(
-            (
-                self._ffprobe,
-                "-v",
-                "error",
-                "-print_format",
-                "json",
-                *options,
-                "--",
-                str(path),
-            ),
-            max(0.001, self._deadline - monotonic()),
-        )
+        try:
+            output = run(
+                self._command("error", path, options),
+                max(0.001, self._deadline - monotonic()),
+            )
+        except ValueError as error:
+            # Some FFmpeg builds emit codec-open failures only at warning level
+            # and exit non-zero with empty stderr at ``-v error``. Retry once at
+            # ``-v warning`` to capture the real diagnostic without adding
+            # overhead to healthy files or errors that already wrote stderr.
+            remaining = self._deadline - monotonic()
+            if (
+                not self._stop.is_set()
+                and remaining > 0
+                and (
+                    isinstance(error, _SilentProbeError)
+                    or _SILENT_EXIT_RE.fullmatch(str(error)) is not None
+                )
+            ):
+                try:
+                    output = run(self._command("warning", path, options), remaining)
+                except subprocess.TimeoutExpired:
+                    raise error from None
+                except ValueError as diagnostic:
+                    raise _DiagnosticProbeError(str(diagnostic)) from None
+            else:
+                raise
         try:
             document = json.loads(output)
         except json.JSONDecodeError as error:
@@ -618,6 +682,8 @@ class FfprobeReader:
         streams = ("-show_format", "-show_streams", "-show_chapters")
         try:
             document = self._document(path, "-probesize", "50000000", *streams)
+        except _DiagnosticProbeError as error:
+            raise ValueError(str(error)) from None
         except ValueError as error:
             if str(error).endswith(_INVALID_DATA):
                 _read_ends(path)

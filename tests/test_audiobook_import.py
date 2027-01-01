@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+import sys
 from collections.abc import Generator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field, replace
@@ -29,7 +30,7 @@ from solarr.imports.unit import UnitImports, UnitPlan
 from solarr.library.media_analysis import MediaAnalysisService
 from solarr.media import LibraryTarget, MediaItem
 from solarr.media.audiobook import AudiobookModule
-from solarr.media.info import AudioTrack, MediaFacts, UnreadableVideo
+from solarr.media.info import FFPROBE_ENVIRONMENT, AudioTrack, MediaFacts, UnreadableVideo
 from solarr.plugins.download_clients import DownloadClientService
 from solarr.plugins.registry import HostPlugins, discover_indexers
 from solarr.quality.definitions import QualityGroup, QualityProfile
@@ -1365,3 +1366,96 @@ def test_a_held_book_is_not_fetched_again(
     assert removed.status_code == 200, removed.text
     search.run()
     assert dispatched == [MP3, offered]
+
+
+def test_held_import_surfaces_warning_level_ffprobe_error_and_backs_off(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A silent ffprobe codec failure logs its warning reason once and holds without spamming."""
+
+    calls_log = tmp_path / "ffprobe-calls.log"
+    executable = tmp_path / "ffprobe"
+    executable.write_text(
+        f"#!{sys.executable}\n"
+        "import pathlib, sys\n"
+        f"log = pathlib.Path({str(calls_log)!r})\n"
+        "verbosity = sys.argv[sys.argv.index('-v') + 1] if '-v' in sys.argv else ''\n"
+        "with log.open('a', encoding='utf-8') as f:\n"
+        "    f.write(verbosity + '\\n')\n"
+        "if verbosity == 'warning':\n"
+        "    sys.stderr.write(\n"
+        "        '[aac @ 0x1] Audio object type 42 is not implemented.\\n'\n"
+        "        '[mov,mp4,m4a @ 0x2] Failed to open codec in avformat_find_stream_info\\n'\n"
+        "    )\n"
+        "sys.exit(1)\n",
+        encoding="utf-8",
+    )
+    executable.chmod(0o755)
+    monkeypatch.setenv(FFPROBE_ENVIRONMENT, str(executable))
+
+    download_dir = tmp_path / "downloads" / "Dune"
+    download_dir.mkdir(parents=True)
+    incoming = download_dir / "Dune.m4b"
+    incoming.write_bytes(b"xhe-aac-m4b-payload")
+
+    status = DownloadClientService.download_status_with_timeout
+
+    def listed(service: DownloadClientService, key: str, handle: Any, **kwargs: Any) -> Any:
+        found = status(service, key, handle, **kwargs)
+        return replace(found, state=DownloadState.COMPLETED, files=(str(incoming),))
+
+    monkeypatch.setattr(DownloadClientService, "download_status_with_timeout", listed)
+
+    (tmp_path / "library").mkdir()
+    with _app(tmp_path) as client:
+        for path, body in (
+            (
+                "/api/v1/indexers",
+                {
+                    "key": "indexer",
+                    "name": "Controlled indexer",
+                    "plugin_id": "example.pipeline.indexer",
+                    "configuration": {
+                        "endpoint": "http://controlled.invalid",
+                        "protocol": "torrent",
+                    },
+                },
+            ),
+            (
+                "/api/v1/download-clients",
+                {
+                    "key": "client",
+                    "name": "Client",
+                    "plugin_id": "example.pipeline.client",
+                    "configuration": {"directory": str(tmp_path / "client")},
+                },
+            ),
+        ):
+            answered = client.post(path, headers=HEADERS, json=body)
+            assert answered.status_code in (200, 201), answered.text
+
+        held = Book(tmp_path, client, LibraryTarget("audiobook", "unset"))
+        held.runtime.root_folders.add(RootFolder(None, str(tmp_path / "library")))
+        held.runtime.profiles.add(_profile("mp3-low", "mp3-standard", "m4b-standard", "flac"))
+        held.target = held.add(ASIN, "Dune", "Frank Herbert", RUNTIME)
+        held.present(("Dune.mp3",), "mp3-low")
+        held.grab("Dune by Frank Herbert [M4B]")
+
+        with caplog.at_level(logging.WARNING):
+            for _poll in range(3):
+                held.run()
+                _assert_held(held, f"nothing is replaced: 1 of 1 files {UNPROVEN}")
+
+        _assert_untouched(held)
+
+    assert calls_log.read_text(encoding="utf-8").splitlines() == ["error", "warning"]
+    probe_warnings = [
+        record.getMessage()
+        for record in caplog.records
+        if record.levelno == logging.WARNING and "before its import:" in record.getMessage()
+    ]
+    assert len(probe_warnings) == 1
+    assert "Audio object type 42 is not implemented" in probe_warnings[0]
+    assert "Failed to open codec in avformat_find_stream_info" in probe_warnings[0]
