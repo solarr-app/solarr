@@ -17,7 +17,13 @@ import { BottomSheet, Button, Fact, FactLine, Icon } from '../../ui'
 import { CandidateCredits } from '../add-page'
 import { ReadState } from '../read-state'
 import { titleWithYear } from '../subject'
-import { Rating, RequestTitleLink, runtimeLabel } from './request-cells'
+import {
+  primaryLinkClass,
+  Rating,
+  RequestTitleLink,
+  runtimeLabel,
+  secondaryLinkClass,
+} from './request-cells'
 import {
   isCompleteHolding,
   isNotFound,
@@ -272,11 +278,6 @@ function InspectContent({
 // the block has a line of its own.
 const sheetActionsClass =
   'flex flex-wrap gap-2 *:min-w-0 *:grow *:basis-full *:data-half:basis-[calc(50%-0.25rem)]'
-
-const linkClass =
-  'inline-flex min-h-control items-center justify-center rounded-sm border px-3 py-0.5 text-center text-body font-medium shadow-raised transition-colors ease-standard duration-[var(--solarr-duration-fast)]'
-const primaryLinkClass = `${linkClass} border-accent bg-accent text-fg-on-accent hover:border-accent-hover hover:bg-accent-hover`
-const secondaryLinkClass = `${linkClass} border-border-strong bg-surface-raised text-fg hover:bg-surface-sunken`
 
 function fullPageKey(kind: string, mode: InspectMode): MessageKey {
   if (kind === 'series') {

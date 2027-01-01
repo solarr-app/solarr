@@ -34,6 +34,7 @@ export type IconName =
   | 'merge'
   | 'split'
   | 'info'
+  | 'pause'
   | 'play'
   | 'external-link'
   | 'movie'
@@ -85,6 +86,7 @@ const paths: Record<IconName, string> = {
   'arrow-down': 'M12 5v14m0 0-6-6m6 6 6-6',
   merge: 'M6 4v4a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v4M6 20v-4a4 4 0 0 1 4-4',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-10v5.5m0-8.75v.01',
+  pause: 'M8.5 6v12M15.5 6v12',
   play: 'M8 5.5v13l10.5-6.5L8 5.5Z',
   'external-link': 'M14 5h5v5m0-5-8 8M10 7H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-3',
   movie:

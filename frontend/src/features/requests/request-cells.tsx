@@ -4,6 +4,11 @@ import type { ReactNode } from 'react'
 import { type Translate, useI18n } from '../../i18n/i18n-context'
 import type { PersonOrigin, RequestsSearch, TitleOrigin } from '../../routing/state'
 
+const linkButtonClass =
+  'inline-flex min-h-control items-center justify-center rounded-sm border px-3 py-0.5 text-center text-body font-medium whitespace-normal break-normal shadow-raised transition-colors ease-standard duration-[var(--solarr-duration-fast)]'
+export const primaryLinkClass = `${linkButtonClass} border-accent bg-accent text-fg-on-accent hover:border-accent-hover hover:bg-accent-hover active:bg-accent-pressed`
+export const secondaryLinkClass = `${linkButtonClass} border-border-strong bg-surface-raised text-fg hover:bg-surface-sunken active:bg-surface-sunken`
+
 /** A link to one title's page as a Requester reads it. */
 export function RequestTitleLink({
   children,
