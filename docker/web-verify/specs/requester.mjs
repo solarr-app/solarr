@@ -182,8 +182,21 @@ export function requests(page, outDirectory) {
     await go('/')
     await page.waitForURL((url) => url.pathname === '/requests')
     const links = await menu('menu')
-    if (links.filter((name) => !/Solarr/.test(name)).join() !== 'Requests,Calendar') {
+    if (
+      links
+        .filter((name) => !/Solarr/.test(name))
+        .map((name) => name.replace(/\s+\d+$/, ''))
+        .join() !== 'Discover,My requests,Calendar'
+    ) {
       fail(`a Requester's menu offers ${links.join(', ')}`)
+    }
+    const openMyRequests = async () => {
+      if (phone) await press(page.getByRole('button', { name: 'Sections', exact: true }))
+      await press(
+        page
+          .getByRole('navigation', { name: 'Sections', exact: true })
+          .getByRole('link', { name: /^My requests/ }),
+      )
     }
     if (await page.getByTestId('shell-search').count() > 0) fail('a Requester is offered the quick search')
 
@@ -199,7 +212,7 @@ export function requests(page, outDirectory) {
       await world.until('the running search', async () =>
         (await world.mine()).some((row) => row.status === 'searching'))
       await go('/requests')
-      await press(main.getByRole('tab', { name: /^My requests/ }))
+      await openMyRequests()
       await list.waitFor()
       /** The row of one title, or of one season of it: a table row, on a phone a card. */
       const row = (title, part) => {
@@ -362,15 +375,15 @@ export function requests(page, outDirectory) {
     if ((await marks('Tide Tables')).length > 0) fail('a series that is not held is marked')
     await shot('search-tv')
 
-    // Audiobooks are search-only: clearing search and switching to Audiobooks shows the calm prompt.
+    // Switching to Audiobooks updates the search placeholder and lists audiobooks.
     await press(mediaTabs.getByRole('tab', { name: 'Audiobooks', exact: true }))
     await page.waitForURL((url) => url.searchParams.get('kind') === 'audiobook')
     await press(main.getByRole('button', { name: 'Clear search', exact: true }))
-    await main.getByText('Search to find a title', { exact: true }).waitFor()
+    await card(page.getByTestId('discovery-grid').first(), 'The Salt Road').waitFor()
     if (await main.getByRole('searchbox', { name: 'Search', exact: true }).getAttribute('placeholder') !== 'Search audiobooks…') {
       fail('Audiobooks search placeholder did not adapt')
     }
-    await shot('audiobooks-search-only')
+    await shot('audiobooks')
     await press(mediaTabs.getByRole('tab', { name: 'TV', exact: true }))
     await page.waitForURL((url) => url.searchParams.get('kind') === 'series')
 
@@ -380,8 +393,8 @@ export function requests(page, outDirectory) {
 
     // Back to the feed via the search clear button, and from my requests into a title, by keyboard.
     await press(main.getByRole('button', { name: 'Clear search', exact: true }))
-    await focused(phone ? main.getByRole('tab', { name: 'Discover', exact: true }) : term, 'going back to discovery')
-    await press(main.getByRole('tab', { name: /^My requests/ }))
+    await focused(phone ? main.getByRole('tab', { name: 'Trending', exact: true }) : term, 'going back to discovery')
+    await openMyRequests()
     await list.waitFor()
     const first = list.getByRole('link', { name: /^The Lighthouse Keeper/ })
     await press(first)
