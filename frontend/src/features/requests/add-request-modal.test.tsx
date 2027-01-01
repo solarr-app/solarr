@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
@@ -174,10 +174,12 @@ function stubModalHost({
   folders = rootFolders,
   profiles = qualityProfiles,
   postResponse,
+  resolve,
 }: {
   folders?: readonly unknown[]
   profiles?: readonly unknown[]
   postResponse?: Response
+  resolve?: (url: URL) => Response | Promise<Response>
 } = {}) {
   const calls: { body?: unknown; method: string; path: string }[] = []
   vi.stubGlobal(
@@ -200,6 +202,7 @@ function stubModalHost({
         ])
       }
       if (url.pathname === '/api/v1/library/resolve') {
+        if (resolve !== undefined) return resolve(url)
         return Response.json({
           addable: true,
           native: {
@@ -444,4 +447,62 @@ test('shows unconfigured empty state when no root folders exist, with settings l
     await within(editorDialog).findByText('A root folder to file it in is needed first.'),
   ).toBeInTheDocument()
   expect(within(editorDialog).queryByRole('link', { name: /root folder/i })).toBeNull()
+})
+
+test('disables submit and shows status when resolve transitions to 503 error or non-addable while modal is open', async () => {
+  const { createQueryClient } = await import('../../api/query-client')
+  const queryClient = createQueryClient()
+  let mode: 'ok' | 'error' | 'removing' = 'ok'
+  const { calls } = stubModalHost({
+    resolve: (url) =>
+      mode === 'error'
+        ? Response.json({ detail: { code: 'source_unavailable' } }, { status: 503 })
+        : mode === 'removing'
+          ? Response.json({
+              addable: false,
+              native: {
+                namespace: url.searchParams.get('namespace'),
+                value: url.searchParams.get('value'),
+              },
+              refused_parts: [],
+              target: 'movie/arrival',
+              unavailable_reason: 'removing',
+            })
+          : Response.json({
+              addable: true,
+              native: {
+                namespace: url.searchParams.get('namespace'),
+                value: url.searchParams.get('value'),
+              },
+              refused_parts: [],
+              target: null,
+              unavailable_reason: null,
+            }),
+  })
+  const user = userEvent.setup()
+  renderApp(<Harness />, { queryClient, session: sessionFor('admin') })
+
+  const dialog = await screen.findByRole('dialog', { name: 'Add Arrival (2016)' })
+  const submit = await within(dialog).findByRole('button', { name: 'Add movie' })
+  await waitFor(() => expect(submit).toBeEnabled())
+
+  mode = 'error'
+  await act(async () => {
+    await queryClient.invalidateQueries({ queryKey: ['library-resolve'] })
+  })
+  expect(
+    await within(dialog).findByText(
+      'The metadata source is unavailable right now. Try again later.',
+    ),
+  ).toBeInTheDocument()
+  expect(within(dialog).getByRole('button', { name: 'Add movie' })).toBeDisabled()
+
+  mode = 'removing'
+  await user.click(within(dialog).getByRole('button', { name: 'Try again' }))
+  expect(await within(dialog).findByText('Being removed from your library.')).toBeInTheDocument()
+  expect(within(dialog).getByRole('button', { name: 'Add movie' })).toBeDisabled()
+
+  expect(calls.some((call) => call.method === 'POST' && call.path === '/api/v1/requests')).toBe(
+    false,
+  )
 })

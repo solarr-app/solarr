@@ -37,6 +37,7 @@ export type RequestOverridesInput = {
 
 export type OperatorResolutionState = {
   isResolutionPending: boolean
+  isResolutionRefreshing: boolean
   libraryTarget: { owner: string; key: string } | null
   operatorTarget: OperatorTarget | null
   resolution: LibraryResolve | undefined
@@ -84,7 +85,8 @@ export function useOperatorResolution(
   const libraryTarget = isRemoving ? null : parseOperatorTarget(resolvedTarget)
 
   return {
-    isResolutionPending: enabled && (resolveQuery.isPending || resolveQuery.isFetching),
+    isResolutionPending: enabled && resolveQuery.isPending,
+    isResolutionRefreshing: enabled && resolveQuery.isFetching && !resolveQuery.isPending,
     libraryTarget,
     operatorTarget,
     resolution,
@@ -116,8 +118,10 @@ export type TitleRequest = {
   isComplete: boolean
   /** Whether the signed-in reader is an operator (`library.manage` or `requests.view`). */
   isOperator: boolean
-  /** Whether `/api/v1/library/resolve` is pending or refetching. */
+  /** Whether `/api/v1/library/resolve` is pending its initial load. */
   isResolutionPending: boolean
+  /** Whether `/api/v1/library/resolve` is refetching in the background with cached data. */
+  isResolutionRefreshing: boolean
   /** Held library target link params when resolved and not removing, or null. */
   libraryTarget: { owner: string; key: string } | null
   /** Whether an unheld operator add must open `AddRequestModal`. */
@@ -178,6 +182,7 @@ export function useTitleRequest(
   )
   const {
     isResolutionPending,
+    isResolutionRefreshing,
     libraryTarget,
     operatorTarget,
     resolution,
@@ -247,14 +252,15 @@ export function useTitleRequest(
           ? notSetUpMessage(t, title.kind)
           : null
 
-  const canSubmit =
+  const canChooseSeasons =
     canRemove &&
     !isComplete &&
     !isResolutionBlocked &&
     !needsDefaults &&
     (kindRemaining?.canRequest ?? false) &&
-    (isOperator ? resolution?.addable === true : true)
-  const canChooseSeasons = canSubmit && blocked === null
+    (isOperator ? resolution?.addable === true : true) &&
+    blocked === null
+  const canSubmit = canChooseSeasons && !(isOperator && isResolutionRefreshing)
 
   const { error } = requestMutation
   // Asked from a page gone stale: good news, so it is told as such.
@@ -284,6 +290,7 @@ export function useTitleRequest(
     isOperator,
     isPending: requestMutation.isPending,
     isResolutionPending,
+    isResolutionRefreshing,
     kindRemaining,
     left: kindRemaining?.left ?? null,
     libraryTarget,
@@ -298,6 +305,7 @@ export function useTitleRequest(
     retryResolution,
     statusRef,
     submit: (parts, onRequested, overrides) => {
+      if (isOperator && (isResolutionBlocked || isResolutionRefreshing)) return
       setRequested(null)
       const jobId = startRequestJob(queryClient, {
         partsCount: parts.length,

@@ -1562,7 +1562,7 @@ function stubOperatorHost(
   }: {
     canRequest?: boolean
     setUp?: boolean
-    resolve?: () => Response
+    resolve?: () => Response | Promise<Response>
     batchMatches?: readonly unknown[]
   } = {},
 ) {
@@ -2057,4 +2057,66 @@ test('resolving a bridged native identifier invalidates libraryResolveBatchKey o
     ([arg]) => JSON.stringify(arg?.queryKey) === JSON.stringify(['library-resolve', 'batch']),
   )
   expect(batchInvalidations).toHaveLength(1)
+})
+
+test('background resolve refetch keeps checkboxes, SeasonRequestBar, and Add button mounted and disabled in place', async () => {
+  setMedia({ [narrowDataQuery]: true })
+  const user = userEvent.setup()
+  let finishRefetch: (() => void) | null = null
+  let resolveCount = 0
+  stubOperatorHost(
+    seriesTitle({
+      parts: [
+        { holding: null, key: 'season:1', kind: 'season', label: 'Season 1', number: 1 },
+        { holding: null, key: 'season:2', kind: 'season', label: 'Season 2', number: 2 },
+      ],
+    }),
+    {
+      resolve: () => {
+        resolveCount += 1
+        const payload = () =>
+          Response.json({
+            addable: true,
+            native: { namespace: 'tvdb', value: '371980' },
+            refused_parts: [],
+            target: null,
+            unavailable_reason: null,
+          })
+        if (resolveCount === 1) return payload()
+        return new Promise<Response>((resolve) => {
+          finishRefetch = () => resolve(payload())
+        })
+      },
+    },
+  )
+  const { createQueryClient } = await import('../../api/query-client')
+  const queryClient = createQueryClient()
+  renderApp(<RequestTitlePage kind="series" namespace="tvdb" value="371980" />, {
+    queryClient,
+    session: sessionFor('admin'),
+  })
+
+  const season1 = await screen.findByRole('checkbox', { name: 'Include Season 1 in request' })
+  await user.click(season1)
+  const bar = await screen.findByTestId('season-request-bar')
+  expect(within(bar).getByRole('button', { name: 'Add Season 1' })).toBeEnabled()
+  expect(document.activeElement).toBe(season1)
+
+  act(() => {
+    void queryClient.invalidateQueries({ queryKey: ['library-resolve'] })
+  })
+
+  await waitFor(() => expect(finishRefetch).not.toBeNull())
+  // Controls stay mounted and disabled in place (no unmount to PendingState).
+  expect(screen.getByRole('checkbox', { name: 'Include Season 1 in request' })).toBe(season1)
+  expect(season1).toBeDisabled()
+  expect(screen.getByTestId('season-request-bar')).toBe(bar)
+  expect(within(bar).getByRole('button', { name: 'Add Season 1' })).toBeDisabled()
+  expect(screen.queryByText(/Loading library status/i)).toBeNull()
+
+  await act(async () => {
+    finishRefetch?.()
+  })
+  await waitFor(() => expect(season1).toBeEnabled())
+  expect(within(bar).getByRole('button', { name: 'Add Season 1' })).toBeEnabled()
 })

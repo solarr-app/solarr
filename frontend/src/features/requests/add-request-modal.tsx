@@ -37,6 +37,7 @@ import {
 import { profilesFor } from '../media-kinds'
 import { ReadState } from '../read-state'
 import { rootFolderLabel, titleWithYear } from '../subject'
+import { isSourceUnavailable, unavailableReasonMessage } from './request-status'
 import { type TitleRequest, wholeActionLabel } from './title-request'
 
 /** Leave numbering out of the request so the host reads it off the metadata (ADR-0098). */
@@ -206,6 +207,12 @@ function AddRequestForm({
   const t = useTranslate()
   const isMovie = title.kind === 'movie'
   const isSeries = title.kind === 'series'
+  const isResolutionBlocked =
+    request.isOperator &&
+    (request.isResolutionPending ||
+      request.isResolutionRefreshing ||
+      request.resolutionError !== null ||
+      request.unavailableReason !== null)
   const initialFolder = folders.find((one) => one.path === kindDefault?.rootFolderKey) ?? folders[0]
   const initialProfile = profiles.find((one) => one.key === kindDefault?.profileKey) ?? profiles[0]
 
@@ -227,7 +234,7 @@ function AddRequestForm({
       className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (request.isPending) return
+        if (request.isPending || isResolutionBlocked) return
         request.submit(
           parts.map((part) => part.key),
           () => {
@@ -304,14 +311,36 @@ function AddRequestForm({
       </div>
       <ModalFooter
         status={
-          request.isPending ? (
+          request.isOperator && request.resolutionError !== null ? (
+            <ErrorState
+              description={
+                isSourceUnavailable(request.resolutionError)
+                  ? t('requests.sourceUnavailable')
+                  : t('requests.operator.resolveFailed')
+              }
+              onRetry={request.retryResolution}
+              title={t('requests.operator.resolveFailed')}
+            />
+          ) : request.isOperator && request.unavailableReason !== null ? (
+            <ErrorState
+              description={unavailableReasonMessage(t, request.unavailableReason)}
+              title={t('requests.refusal.title')}
+            />
+          ) : request.isOperator && request.isResolutionPending ? (
+            <PendingState subject={t('requests.operator.checking')} />
+          ) : request.isPending ? (
             <PendingState subject={t('add.submitting.subject')} />
           ) : request.refusal === null ? null : (
             <ErrorState description={request.refusal} title={t('requests.refusal.title')} />
           )
         }
       >
-        <Button isPending={request.isPending} type="submit" variant="primary">
+        <Button
+          isDisabled={isResolutionBlocked}
+          isPending={request.isPending}
+          type="submit"
+          variant="primary"
+        >
           {submitLabel}
         </Button>
         <Button isDisabled={request.isPending} onPress={onClose} variant="ghost">

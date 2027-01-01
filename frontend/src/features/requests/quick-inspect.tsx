@@ -417,6 +417,7 @@ function InspectRequest({
     isComplete,
     isOperator,
     isResolutionPending,
+    isResolutionRefreshing,
     kindRemaining,
     left,
     libraryTarget,
@@ -454,7 +455,11 @@ function InspectRequest({
           ? t('requests.inspect.noParts')
           : null
         : blocked
-  const canRequest = canSubmit && !settled && title.requestable !== false && reason === null
+  const canRequest =
+    (canSubmit || (isOperator && isResolutionRefreshing)) &&
+    !settled &&
+    title.requestable !== false &&
+    reason === null
   const atLimit = left !== null && left < 1
 
   const operatorStatus =
@@ -527,7 +532,7 @@ function InspectRequest({
                 </RequestTitleLink>
               ) : (
                 <Button
-                  isDisabled={atLimit}
+                  isDisabled={atLimit || (isOperator && isResolutionRefreshing)}
                   isPending={request.isPending}
                   onPress={() => {
                     const selected = onlyPart === undefined ? [] : [onlyPart]
