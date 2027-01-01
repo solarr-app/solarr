@@ -941,17 +941,17 @@ export function toTag(row: TagResponse): TagRow {
 
 export function toLibraryRow(row: LibraryRowResponse): LibraryRow {
   return {
-    author: row.author,
+    author: row.author ?? null,
     fileCount: row.file_count,
     itemCount: row.item_count,
     key: row.key,
     kind: row.kind,
     missingCount: row.missing_count,
     monitored: row.monitored,
-    narrator: row.narrator,
+    narrator: row.narrator ?? null,
     owner: row.owner,
     poster: row.poster,
-    runtimeMinutes: row.runtime_minutes,
+    runtimeMinutes: row.runtime_minutes ?? null,
     target: row.target,
     title: row.title,
     tagIds: row.tag_ids ?? [],

@@ -11,6 +11,7 @@ import { resolveLibrary } from '../routing/remembered'
 import { hiddenLibraryColumns, type LibrarySearch, type LibraryView } from '../routing/state'
 import { expectNoAccessibilityViolations } from '../test/axe'
 import { setMedia } from '../test/media'
+import { mediaKinds, mediaKindsWithoutAudiobooks } from '../test/media-kinds'
 import { renderApp, sessionFor } from '../test/render'
 import { narrowDataQuery } from '../ui'
 import type { LibraryFieldId } from './library-fields'
@@ -683,13 +684,12 @@ test('every header and order choice is a whole-library sort the host catalog off
     within(screen.getByRole('columnheader', { name: /Monitoring/ })).queryByRole('button'),
   ).toBeNull()
 
-  // The order choice lists exactly the catalog's sortable fields this client names.
+  // The order choice lists exactly the catalog's sortable fields for this tab.
   await user.click(screen.getByRole('button', { name: /Order/ }))
   const options = (await screen.findAllByRole('option')).map((one) => one.textContent)
   expect(options).toEqual([
     'Title',
     'Year',
-    'Media type',
     'Items',
     'Files',
     'Missing',
@@ -735,7 +735,7 @@ function withViews(
  */
 function stubSavingHost() {
   let document: Record<string, unknown> = {
-    library: { default_layout: null, views: structuredClone(noViews) },
+    library: { default_layout: null, views: structuredClone(noViews), views_by_kind: {} },
     version: 1,
   }
   const merge = (target: unknown, patch: unknown): unknown => {
@@ -753,9 +753,28 @@ function stubSavingHost() {
   stubHost({
     '/api/v1/library': library,
     '/api/v1/session/preferences': async (request: Request) => {
-      const patch: unknown = await request.json()
+      const patch = (await request.json()) as {
+        library?: { views_by_kind?: Record<string, unknown> }
+      }
       saved.push(patch)
-      document = merge(document, patch) as Record<string, unknown>
+      const nextViewsByKind = {
+        ...((document.library as Record<string, unknown>).views_by_kind as Record<string, unknown>),
+      }
+      if (patch.library?.views_by_kind !== undefined) {
+        for (const [kind, value] of Object.entries(patch.library.views_by_kind)) {
+          nextViewsByKind[kind] = merge(nextViewsByKind[kind] ?? structuredClone(noViews), value)
+        }
+      }
+      document = {
+        ...(merge(document, patch) as Record<string, unknown>),
+        library: {
+          ...((merge(document, patch) as Record<string, unknown>).library as Record<
+            string,
+            unknown
+          >),
+          views_by_kind: nextViewsByKind,
+        },
+      }
       return Response.json(document)
     },
   })
@@ -779,15 +798,7 @@ test('table Options show, hide and reorder columns by keyboard, saving only the 
     <LibraryPage onSearch={vi.fn()} search={{ ...librarySearch, view: 'table' }} />,
   )
   await screen.findByText('Arrival')
-  expect(headers()).toEqual([
-    'Title',
-    'Year',
-    'Media type',
-    'Items',
-    'Files',
-    'Missing',
-    'Monitoring',
-  ])
+  expect(headers()).toEqual(['Title', 'Year', 'Items', 'Files', 'Missing', 'Monitoring'])
 
   // One Options control, at the toolbar's trailing edge.
   await user.click(screen.getByRole('button', { name: 'Options' }))
@@ -799,8 +810,10 @@ test('table Options show, hide and reorder columns by keyboard, saving only the 
   expect(saved).toEqual([
     {
       library: {
-        views: {
-          table: { columns: ['year', 'kind', 'items', 'files', 'missing', 'monitored', 'size'] },
+        views_by_kind: {
+          movie: {
+            table: { columns: ['year', 'items', 'files', 'missing', 'monitored', 'size'] },
+          },
         },
       },
     },
@@ -815,28 +828,22 @@ test('table Options show, hide and reorder columns by keyboard, saving only the 
   up.focus()
   await user.keyboard('{Enter}')
   await waitFor(() =>
-    expect(headers()).toEqual([
-      'Title',
-      'Media type',
-      'Items',
-      'Files',
-      'Missing',
-      'Size on disk',
-      'Monitoring',
-    ]),
+    expect(headers()).toEqual(['Title', 'Items', 'Files', 'Missing', 'Size on disk', 'Monitoring']),
   )
   expect(within(options).getByRole('button', { name: 'Move Size on disk up' })).toHaveFocus()
   await user.keyboard('{Enter}')
-  await waitFor(() => expect(headers()[5]).toBe('Missing'))
-  expect(within(options).getByText(/Size on disk moved to position 4 of 6/)).toBeInTheDocument()
+  await waitFor(() => expect(headers()[4]).toBe('Missing'))
+  expect(within(options).getByText(/Size on disk moved to position 3 of 5/)).toBeInTheDocument()
   expect(saved.at(-1)).toEqual({
     library: {
-      views: { table: { columns: ['kind', 'items', 'files', 'size', 'missing', 'monitored'] } },
+      views_by_kind: {
+        movie: { table: { columns: ['items', 'files', 'size', 'missing', 'monitored'] } },
+      },
     },
   })
   // At the top Up is disabled, so focus moves to the field's Down rather than
   // being lost with the disabled button.
-  for (const position of [3, 2, 1]) {
+  for (const position of [2, 1]) {
     await user.keyboard('{Enter}')
     await waitFor(() => expect(headers()[position]).toBe('Size on disk'))
   }
@@ -847,17 +854,11 @@ test('table Options show, hide and reorder columns by keyboard, saving only the 
   await expectNoAccessibilityViolations(container)
 
   await user.click(within(options).getByRole('button', { name: 'Use the built-in options' }))
-  expect(saved.at(-1)).toEqual({ library: { views: { table: { columns: null } } } })
+  expect(saved.at(-1)).toEqual({
+    library: { views_by_kind: { movie: { table: { columns: null } } } },
+  })
   await waitFor(() =>
-    expect(headers()).toEqual([
-      'Title',
-      'Year',
-      'Media type',
-      'Items',
-      'Files',
-      'Missing',
-      'Monitoring',
-    ]),
+    expect(headers()).toEqual(['Title', 'Year', 'Items', 'Files', 'Missing', 'Monitoring']),
   )
 })
 
@@ -928,7 +929,8 @@ function stubHeldSaves() {
     Response.json({
       library: {
         default_layout: null,
-        views: { ...structuredClone(noViews), table: { columns } },
+        views: structuredClone(noViews),
+        views_by_kind: { movie: { ...structuredClone(noViews), table: { columns } } },
       },
       version: 1,
     })
@@ -949,13 +951,13 @@ test('a later choice survives an earlier save answering first, and saves wait th
   // The second save is not sent until the first is answered.
   await waitFor(() => expect(held).toHaveLength(1))
 
-  const columns = ['year', 'kind', 'items', 'files', 'missing', 'monitored', 'rating']
+  const columns = ['year', 'items', 'files', 'missing', 'monitored', 'rating']
   held[0]?.answer(document(columns))
   await waitFor(() => expect(held).toHaveLength(2))
   // The first answer did not redraw the page without the second choice.
   expect(headers()).toEqual(expect.arrayContaining(['Rating', 'Path']))
   expect(held[1]?.body).toEqual({
-    library: { views: { table: { columns: [...columns, 'path'] } } },
+    library: { views_by_kind: { movie: { table: { columns: [...columns, 'path'] } } } },
   })
 
   held[1]?.answer(document([...columns, 'path']))
@@ -1008,7 +1010,9 @@ test('list Options pick the facts under each title and save only the list facts'
   expect(within(list.children[1] as HTMLElement).queryByText(/Rating/)).toBeNull()
   expect(saved.at(-1)).toEqual({
     library: {
-      views: { list: { facts: ['kind', 'files', 'missing', 'items', 'network', 'rating'] } },
+      views_by_kind: {
+        movie: { list: { facts: ['files', 'missing', 'items', 'network', 'rating'] } },
+      },
     },
   })
   expect(saved.every((body) => JSON.stringify(body).includes('"list"'))).toBe(true)
@@ -1032,9 +1036,9 @@ test('poster Options set the poster size and facts, each saving only its own key
   await waitFor(() => expect(within(grid).getAllByText('4.5GB on disk')).toHaveLength(2))
 
   expect(saved).toEqual([
-    { library: { views: { poster: { size: 'large' } } } },
-    { library: { views: { poster: { size: 'small' } } } },
-    { library: { views: { poster: { facts: ['size'] } } } },
+    { library: { views_by_kind: { movie: { poster: { size: 'large' } } } } },
+    { library: { views_by_kind: { movie: { poster: { size: 'small' } } } } },
+    { library: { views_by_kind: { movie: { poster: { facts: ['size'] } } } } },
   ])
 })
 
@@ -1077,7 +1081,9 @@ test('saved columns draw in their order, and a link putting columns away wins wi
   expect(onSearch).toHaveBeenCalledWith({ hidden: undefined })
   await waitFor(() => expect(saved).toHaveLength(1))
   expect(saved[0]).toEqual({
-    library: { views: { table: { columns: ['size', 'profile', 'year', 'rating'] } } },
+    library: {
+      views_by_kind: { movie: { table: { columns: ['size', 'profile', 'year', 'rating'] } } },
+    },
   })
   await expectNoAccessibilityViolations(container)
 })
@@ -1164,7 +1170,7 @@ test('the series whose numbering to review are asked of the host, and only of se
   const { paths } = stubHost({ '/api/v1/library': library })
   const user = userEvent.setup()
   function FilteredLibrary() {
-    const [search, setSearch] = useState<LibrarySearch>(librarySearch)
+    const [search, setSearch] = useState<LibrarySearch>({ ...librarySearch, kind: 'series' })
     return (
       <LibraryPage
         onSearch={(next) => setSearch((previous) => ({ ...previous, ...next }))}
@@ -1188,8 +1194,7 @@ test('the series whose numbering to review are asked of the host, and only of se
   await user.click(review)
   expect(review).toHaveAttribute('aria-pressed', 'false')
 
-  await user.click(screen.getByRole('button', { name: /Media type/ }))
-  await user.click(await screen.findByRole('option', { name: 'Movie' }))
+  await user.click(screen.getByRole('tab', { name: 'Movies' }))
   expect(screen.queryByRole('button', { name: 'Numbering to review' })).not.toBeInTheDocument()
 })
 
@@ -1258,12 +1263,12 @@ test('a phone reaches the titles first, with the folded filters counted on their
   await screen.findByText('Arrival')
   // Search stays in reach; the facets, chips and view controls are folded.
   expect(screen.getByRole('searchbox', { name: 'Search titles' })).toBeVisible()
-  expect(screen.queryByRole('button', { name: /Media type/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Monitoring/ })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /Missing files/ })).toBeNull()
   expect(screen.queryByRole('radiogroup', { name: 'Layout' })).toBeNull()
-  // Two narrowing filters are in force, and the control says so.
+  // One narrowing filter is in force (the active tab is visible above the bar).
   const toggle = screen.getByRole('button', { name: /Filters/ })
-  expect(toggle).toHaveAccessibleName('Filters 2 active')
+  expect(toggle).toHaveAccessibleName('Filters 1 active')
   expect(toggle).toHaveAttribute('aria-expanded', 'false')
   // The toggle names every region it hides, and each named region exists.
   const controlled = (toggle.getAttribute('aria-controls') ?? '')
@@ -1272,13 +1277,13 @@ test('a phone reaches the titles first, with the folded filters counted on their
   expect(controlled).toHaveLength(2)
   expect(controlled.every((region) => region !== null)).toBe(true)
   expect(controlled[0]).toContainElement(
-    screen.getByRole('button', { hidden: true, name: /Media type/ }),
+    screen.getByRole('button', { hidden: true, name: /Monitoring/ }),
   )
 
   await user.click(toggle)
 
   expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  expect(screen.getByRole('button', { name: /Media type/ })).toBeVisible()
+  expect(screen.getByRole('button', { name: /Monitoring/ })).toBeVisible()
   expect(screen.getByRole('button', { name: /Missing files/ })).toBeVisible()
   expect(screen.getByRole('radiogroup', { name: 'Layout' })).toBeInTheDocument()
 })
@@ -1290,7 +1295,8 @@ test('desktop shows every filter with no folding control', async () => {
   renderApp(<LibraryPage onSearch={vi.fn()} search={librarySearch} />)
 
   await screen.findByText('Arrival')
-  expect(screen.getByRole('button', { name: /Media type/ })).toBeInTheDocument()
+  expect(screen.getByRole('tablist', { name: 'Media type' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Monitoring/ })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: /^Filters/ })).toBeNull()
 })
 
@@ -1498,4 +1504,393 @@ test('a click that ends a text selection reads rather than toggles', async () =>
   fireEvent.click(facts)
   expect(screen.getByRole('checkbox', { name: 'Select Babylon 5' })).not.toBeChecked()
   globalThis.getSelection()?.removeAllRanges()
+})
+
+const catalogWithKinds = [
+  ...catalog.map((entry) => ({
+    ...entry,
+    media_kinds: entry.id === 'network' || entry.id === 'aired' ? ['movie', 'series'] : null,
+  })),
+  { ...field('author', 'text'), media_kinds: ['audiobook'] },
+  { ...field('narrator', 'text'), media_kinds: ['audiobook'] },
+  { ...field('runtime', 'duration', true), media_kinds: null },
+]
+
+function audiobookRow(key: string, title: string) {
+  return {
+    added: '2026-01-01T00:00:00Z',
+    author: 'Frank Herbert',
+    details: null,
+    file_count: 1,
+    item_count: 1,
+    key,
+    kind: 'audiobook',
+    last_aired: null,
+    missing_count: 0,
+    monitored: true,
+    narrator: 'Scott Brick',
+    network: null,
+    owner: 'audiobook',
+    poster: true,
+    quality_profile: 'Audio-HQ',
+    rating: 4.8,
+    release: null,
+    runtime_minutes: 970,
+    size_on_disk: 524_288_000,
+    status: 'Released',
+    tag_ids: [],
+    target: `audiobook/${key}`,
+    title,
+    year: 1965,
+  }
+}
+
+test('renders underline media-kind tabs in host order and omits KindFilter dropdown', async () => {
+  stubHost({
+    '/api/v1/library': onePage,
+    '/api/v1/library/fields': catalogWithKinds,
+    '/api/v1/media-kinds': [mediaKinds[1], mediaKinds[2], mediaKinds[0]],
+  })
+  const { container, unmount } = renderApp(
+    <LibraryPage onSearch={vi.fn()} search={{ ...librarySearch, kind: 'series' }} />,
+  )
+
+  const tablist = await screen.findByRole('tablist', { name: 'Media type' })
+  const tabs = within(tablist).getAllByRole('tab')
+  expect(tabs.map((tab) => tab.textContent)).toEqual(['TV', 'Audiobooks', 'Movies'])
+  expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+  expect(screen.queryByRole('button', { name: /Media type/ })).toBeNull()
+  await expectNoAccessibilityViolations(container)
+  unmount()
+
+  stubHost({
+    '/api/v1/library': onePage,
+    '/api/v1/library/fields': catalogWithKinds,
+    '/api/v1/media-kinds': [mediaKinds[0]],
+  })
+  renderApp(<LibraryPage onSearch={vi.fn()} search={{ ...librarySearch, kind: undefined }} />)
+  await screen.findByText('Arrival')
+  expect(screen.queryByRole('tablist', { name: 'Media type' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Media type/ })).toBeNull()
+})
+
+test('resolves unqualified ?query=dune and disabled ?kind=audiobook bookmarks to a single enabled kind while preserving query', async () => {
+  const { paths } = stubHost({
+    '/api/v1/library': onePage,
+    '/api/v1/library/fields': catalogWithKinds,
+    '/api/v1/media-kinds': mediaKindsWithoutAudiobooks,
+  })
+  const { unmount } = renderApp(
+    <LibraryPage
+      onSearch={vi.fn()}
+      search={{ ...librarySearch, kind: undefined, query: 'dune' }}
+    />,
+  )
+  await screen.findByText('Arrival')
+  const unqualified = new URL(
+    paths.findLast((path) => path.startsWith('/api/v1/library?'))!,
+    location.origin,
+  ).searchParams
+  expect(unqualified.get('kind')).toBe('movie')
+  expect(unqualified.get('query')).toBe('dune')
+  unmount()
+
+  paths.length = 0
+  renderApp(
+    <LibraryPage
+      onSearch={vi.fn()}
+      search={{ ...librarySearch, kind: 'audiobook', query: 'dune' }}
+    />,
+    {
+      session: {
+        ...sessionFor('admin'),
+        preferences: {
+          libraryLayout: null,
+          pages: {
+            ...noPageViews,
+            library: { ...noPageViews.library, kind: 'series' },
+          },
+        },
+      },
+    },
+  )
+  await screen.findByText('Arrival')
+  const disabled = new URL(
+    paths.findLast((path) => path.startsWith('/api/v1/library?'))!,
+    location.origin,
+  ).searchParams
+  expect(disabled.get('kind')).toBe('series')
+  expect(disabled.get('query')).toBe('dune')
+  expect(paths.some((path) => path.includes('kind=audiobook'))).toBe(false)
+})
+
+test('clears bulk selection when switching media-kind tabs or navigating back to another tab', async () => {
+  stubHost({
+    '/api/v1/library': onePage,
+    '/api/v1/library/fields': catalogWithKinds,
+    '/api/v1/media-kinds': mediaKinds,
+  })
+  const user = userEvent.setup()
+  function NavigableLibrary() {
+    const [history, setHistory] = useState<LibrarySearch[]>([
+      { ...librarySearch, kind: 'movie', view: 'list' },
+    ])
+    const current = history.at(-1)!
+    return (
+      <>
+        <button
+          onClick={() => setHistory((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev))}
+          type="button"
+        >
+          Back
+        </button>
+        <LibraryPage
+          onSearch={(next) => setHistory((prev) => [...prev, { ...current, ...next }])}
+          search={current}
+        />
+      </>
+    )
+  }
+
+  renderApp(<NavigableLibrary />)
+  await user.click(await screen.findByRole('checkbox', { name: /Select Arrival/ }))
+  expect(screen.getByText('1 title selected')).toBeInTheDocument()
+
+  await user.click(screen.getByRole('tab', { name: 'TV' }))
+  await waitFor(() => expect(screen.queryByText('1 title selected')).toBeNull())
+  expect(screen.getByRole('checkbox', { name: /Select Arrival/ })).not.toBeChecked()
+
+  await user.click(screen.getByRole('checkbox', { name: /Select Babylon 5/ }))
+  expect(screen.getByText('1 title selected')).toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Back' }))
+  await waitFor(() => expect(screen.queryByText('1 title selected')).toBeNull())
+  expect(screen.getByRole('checkbox', { name: /Select Babylon 5/ })).not.toBeChecked()
+})
+
+test('renders audiobooks with 1:1 square covers and Author · Narrator · Duration facts by default', async () => {
+  stubHost({
+    '/api/v1/library': {
+      items: [audiobookRow('dune', 'Dune')],
+      page: 1,
+      page_size: 50,
+      pages: 1,
+      total: 1,
+    },
+    '/api/v1/library/fields': catalogWithKinds,
+    '/api/v1/media-kinds': mediaKinds,
+  })
+  renderApp(
+    <LibraryPage
+      onSearch={vi.fn()}
+      search={{ ...librarySearch, kind: 'audiobook', view: 'poster' }}
+    />,
+  )
+
+  const cards = await screen.findByTestId('library-targets-posters')
+  const card = cards.children[0] as HTMLElement
+  expect(card.querySelector('[data-poster]')).toHaveClass('aspect-square')
+  expect(within(card).getByText('Frank Herbert')).toBeInTheDocument()
+  expect(within(card).getByText('Scott Brick')).toBeInTheDocument()
+  expect(within(card).getByText('16h 10m')).toBeInTheDocument()
+})
+
+test('falls back to audiobook defaults when legacy global poster.facts=["network"] filters to zero applicable fields, but preserves explicit legacy []', async () => {
+  stubHost({
+    '/api/v1/library': {
+      items: [audiobookRow('dune', 'Dune')],
+      page: 1,
+      page_size: 50,
+      pages: 1,
+      total: 1,
+    },
+    '/api/v1/library/fields': catalogWithKinds,
+    '/api/v1/media-kinds': mediaKinds,
+  })
+
+  const legacyNetwork = renderApp(
+    <LibraryPage
+      onSearch={vi.fn()}
+      search={{ ...librarySearch, kind: 'audiobook', view: 'poster' }}
+    />,
+    { session: withViews({ posterFacts: ['network'] }) },
+  )
+  const fallbackCards = await screen.findByTestId('library-targets-posters')
+  expect(
+    within(fallbackCards.children[0] as HTMLElement).getByText('Frank Herbert'),
+  ).toBeInTheDocument()
+  expect(
+    within(fallbackCards.children[0] as HTMLElement).getByText('Scott Brick'),
+  ).toBeInTheDocument()
+  expect(within(fallbackCards.children[0] as HTMLElement).getByText('16h 10m')).toBeInTheDocument()
+  legacyNetwork.unmount()
+
+  renderApp(
+    <LibraryPage
+      onSearch={vi.fn()}
+      search={{ ...librarySearch, kind: 'audiobook', view: 'poster' }}
+    />,
+    { session: withViews({ posterFacts: [] }) },
+  )
+  const emptyCards = await screen.findByTestId('library-targets-posters')
+  expect(within(emptyCards.children[0] as HTMLElement).queryByText('Frank Herbert')).toBeNull()
+  expect(within(emptyCards.children[0] as HTMLElement).queryByText('Scott Brick')).toBeNull()
+  expect(within(emptyCards.children[0] as HTMLElement).queryByText('16h 10m')).toBeNull()
+})
+
+test('saves LibraryOptions changes under library.views_by_kind[kind] without clobbering other kinds and hides inapplicable fields', async () => {
+  let document: Record<string, unknown> = {
+    library: {
+      default_layout: null,
+      views: structuredClone(noViews),
+      views_by_kind: {
+        movie: {
+          list: { facts: null },
+          poster: { facts: ['rating'], size: 'large' },
+          table: { columns: null },
+        },
+      },
+    },
+    version: 1,
+  }
+  const saved: unknown[] = []
+  stubHost({
+    '/api/v1/library': {
+      items: [audiobookRow('dune', 'Dune')],
+      page: 1,
+      page_size: 50,
+      pages: 1,
+      total: 1,
+    },
+    '/api/v1/library/fields': catalogWithKinds,
+    '/api/v1/media-kinds': mediaKinds,
+    '/api/v1/session/preferences': async (request: Request) => {
+      const patch = (await request.json()) as Record<string, unknown>
+      saved.push(patch)
+      const merge = (target: unknown, incoming: unknown): unknown => {
+        if (incoming === null || typeof incoming !== 'object' || Array.isArray(incoming)) {
+          return incoming
+        }
+        const out: Record<string, unknown> =
+          target !== null && typeof target === 'object' && !Array.isArray(target)
+            ? { ...(target as Record<string, unknown>) }
+            : {}
+        for (const [k, v] of Object.entries(incoming)) {
+          out[k] = v === null ? null : merge(out[k], v)
+        }
+        return out
+      }
+      const prevByKind = {
+        ...((document.library as Record<string, unknown>).views_by_kind as Record<string, unknown>),
+      }
+      const patchByKind = (patch.library as { views_by_kind?: Record<string, unknown> } | undefined)
+        ?.views_by_kind
+      if (patchByKind !== undefined) {
+        for (const [k, v] of Object.entries(patchByKind)) {
+          prevByKind[k] = merge(prevByKind[k] ?? structuredClone(noViews), v)
+        }
+      }
+      const mergedDoc = merge(document, patch) as Record<string, unknown>
+      document = {
+        ...mergedDoc,
+        library: {
+          ...(mergedDoc.library as Record<string, unknown>),
+          views_by_kind: prevByKind,
+        },
+      }
+      return Response.json(document)
+    },
+  })
+  const user = userEvent.setup()
+  renderApp(
+    <LibraryPage
+      onSearch={vi.fn()}
+      search={{ ...librarySearch, kind: 'audiobook', view: 'poster' }}
+    />,
+    {
+      session: {
+        ...sessionFor('admin'),
+        preferences: {
+          libraryLayout: null,
+          libraryViews: {
+            listFacts: null,
+            posterFacts: null,
+            posterSize: null,
+            tableColumns: null,
+          },
+          libraryViewsByKind: {
+            movie: {
+              listFacts: null,
+              posterFacts: ['rating'],
+              posterSize: 'large',
+              tableColumns: null,
+            },
+          },
+        },
+      },
+    },
+  )
+  await screen.findByText('Dune')
+  await user.click(screen.getByRole('button', { name: 'Options' }))
+  const options = await screen.findByRole('dialog', { name: 'Poster options' })
+  expect(within(options).queryByRole('checkbox', { name: 'Media type' })).toBeNull()
+  expect(within(options).queryByRole('checkbox', { name: 'Network or studio' })).toBeNull()
+  expect(within(options).queryByRole('checkbox', { name: 'Last aired or released' })).toBeNull()
+  expect(within(options).getByRole('checkbox', { name: 'Author' })).toBeChecked()
+  expect(within(options).getByRole('checkbox', { name: 'Narrator' })).toBeChecked()
+  expect(within(options).getByRole('checkbox', { name: 'Duration' })).toBeChecked()
+
+  await user.click(within(options).getByRole('checkbox', { name: 'Narrator' }))
+  await waitFor(() => expect(saved).toHaveLength(1))
+  expect(saved[0]).toEqual({
+    library: {
+      views_by_kind: {
+        audiobook: { poster: { facts: ['author', 'runtime'] } },
+      },
+    },
+  })
+  expect(
+    ((document.library as Record<string, unknown>).views_by_kind as Record<string, unknown>).movie,
+  ).toEqual({
+    list: { facts: null },
+    poster: { facts: ['rating'], size: 'large' },
+    table: { columns: null },
+  })
+})
+
+test('shows numberingSuggested chip only on series tab and shows kind-specific empty state when another kind has titles', async () => {
+  stubHost({
+    '/api/v1/library': (request) => {
+      const url = new URL(request.url)
+      const kind = url.searchParams.get('kind')
+      if (kind === 'audiobook') return Response.json(emptyLibrary)
+      return Response.json(onePage)
+    },
+    '/api/v1/library/fields': catalogWithKinds,
+    '/api/v1/media-kinds': mediaKinds,
+  })
+  const user = userEvent.setup()
+  const { unmount } = renderApp(<RoutedLibrary initial={{ ...librarySearch, kind: 'movie' }} />)
+  await screen.findByText('Arrival')
+  expect(screen.queryByRole('button', { name: 'Numbering to review' })).toBeNull()
+
+  await user.click(screen.getByRole('tab', { name: 'TV' }))
+  expect(await screen.findByRole('button', { name: 'Numbering to review' })).toBeInTheDocument()
+
+  await user.click(screen.getByRole('tab', { name: 'Audiobooks' }))
+  expect(await screen.findByText('No audiobooks in your library yet')).toBeInTheDocument()
+  expect(screen.queryByText('Nothing in the library yet')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Numbering to review' })).toBeNull()
+  unmount()
+
+  renderApp(
+    <LibraryPage
+      onSearch={vi.fn()}
+      search={{ ...librarySearch, kind: 'movie', numberingSuggested: true }}
+    />,
+  )
+  expect(await screen.findByRole('button', { name: 'Numbering to review' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
 })

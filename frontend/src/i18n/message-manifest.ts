@@ -123,6 +123,30 @@ export const messageDescriptors = {
     id: 'library.emptyLibrary.add',
     message: 'Add a title',
   }),
+  'library.emptyTab.title': defineMessage({
+    id: 'library.emptyTab.title',
+    message: 'No {kind} in your library yet',
+  }),
+  'library.emptyTab.description': defineMessage({
+    id: 'library.emptyTab.description',
+    message: 'Add one to see it here.',
+  }),
+  'library.kind.label': defineMessage({
+    id: 'library.kind.label',
+    message: 'Media type',
+  }),
+  'library.kind.switch.movie': defineMessage({
+    id: 'library.kind.switch.movie',
+    message: 'Movies',
+  }),
+  'library.kind.switch.series': defineMessage({
+    id: 'library.kind.switch.series',
+    message: 'TV',
+  }),
+  'library.kind.switch.audiobook': defineMessage({
+    id: 'library.kind.switch.audiobook',
+    message: 'Audiobooks',
+  }),
   'library.monitored': defineMessage({ id: 'library.monitored', message: 'Monitored' }),
   'library.notMonitored': defineMessage({ id: 'library.notMonitored', message: 'Not monitored' }),
   'library.title': defineMessage({ id: 'library.title', message: 'Combined library' }),
@@ -1143,6 +1167,21 @@ export const messageDescriptors = {
     message: 'path',
   }),
   'library.column.added': defineMessage({ id: 'library.column.added', message: 'Added' }),
+  'library.column.author': defineMessage({ id: 'library.column.author', message: 'Author' }),
+  'library.order.field.author': defineMessage({
+    id: 'library.order.field.author',
+    message: 'author',
+  }),
+  'library.column.narrator': defineMessage({ id: 'library.column.narrator', message: 'Narrator' }),
+  'library.order.field.narrator': defineMessage({
+    id: 'library.order.field.narrator',
+    message: 'narrator',
+  }),
+  'library.column.runtime': defineMessage({ id: 'library.column.runtime', message: 'Duration' }),
+  'library.order.field.runtime': defineMessage({
+    id: 'library.order.field.runtime',
+    message: 'duration',
+  }),
   'library.order.field.title': defineMessage({ id: 'library.order.field.title', message: 'title' }),
   'library.order.field.added': defineMessage({
     id: 'library.order.field.added',

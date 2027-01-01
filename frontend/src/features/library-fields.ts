@@ -29,6 +29,9 @@ export const libraryFieldIds = [
   'rating',
   'path',
   'added',
+  'author',
+  'narrator',
+  'runtime',
 ] as const
 
 export type LibraryFieldId = (typeof libraryFieldIds)[number]
@@ -41,20 +44,35 @@ export function isLibraryFieldId(value: string): value is LibraryFieldId {
   return known.has(value)
 }
 
+/** Narrow a catalog to fields applicable to one presentation kind (excluding `kind` itself). */
+export function fieldsForKind(
+  fields: readonly LibraryField[],
+  kind: string | undefined,
+): readonly LibraryField[] {
+  if (kind === undefined) return fields
+  return fields.filter(
+    (field) =>
+      field.id !== 'kind' && (field.mediaKinds === null || field.mediaKinds.includes(kind)),
+  )
+}
+
 /** Each field's name as a column header or option label. */
 export const fieldLabelKeys: Readonly<Record<LibraryFieldId, MessageKey>> = {
   added: 'library.column.added',
   aired: 'library.column.aired',
+  author: 'library.column.author',
   files: 'library.column.files',
   items: 'library.column.items',
   kind: 'library.column.kind',
   missing: 'library.column.missing',
   monitored: 'library.column.monitored',
+  narrator: 'library.column.narrator',
   network: 'library.column.network',
   path: 'library.column.path',
   profile: 'library.column.profile',
   rating: 'library.column.rating',
   release: 'library.column.release',
+  runtime: 'library.column.runtime',
   size: 'library.column.size',
   status: 'library.column.status',
   title: 'library.column.title',
@@ -65,16 +83,19 @@ export const fieldLabelKeys: Readonly<Record<LibraryFieldId, MessageKey>> = {
 export const fieldSentenceKeys: Readonly<Record<LibraryFieldId, MessageKey>> = {
   added: 'library.order.field.added',
   aired: 'library.order.field.aired',
+  author: 'library.order.field.author',
   files: 'library.order.field.files',
   items: 'library.order.field.items',
   kind: 'library.order.field.kind',
   missing: 'library.order.field.missing',
   monitored: 'library.order.field.monitored',
+  narrator: 'library.order.field.narrator',
   network: 'library.order.field.network',
   path: 'library.order.field.path',
   profile: 'library.order.field.profile',
   rating: 'library.order.field.rating',
   release: 'library.order.field.release',
+  runtime: 'library.order.field.runtime',
   size: 'library.order.field.size',
   status: 'library.order.field.status',
   title: 'library.order.field.title',

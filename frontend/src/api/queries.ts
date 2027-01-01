@@ -810,7 +810,7 @@ export const libraryFieldsQuery = () =>
         filterable: field.filterable,
         format: field.format,
         id: field.id,
-        mediaKinds: field.media_kinds,
+        mediaKinds: field.media_kinds ?? null,
         sortable: field.sortable,
       })),
     staleTime: Number.POSITIVE_INFINITY,

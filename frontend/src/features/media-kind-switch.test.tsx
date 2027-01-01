@@ -270,7 +270,7 @@ const librarySearch: LibrarySearch = {
   sort: 'title',
 }
 
-test('a filter on a kind that is off falls back to every kind', async () => {
+test('a filter on a kind that is off falls back to an enabled tab', async () => {
   const requests = stubHost({
     '/api/v1/library': titles,
     '/api/v1/library/fields': [],
@@ -278,14 +278,11 @@ test('a filter on a kind that is off falls back to every kind', async () => {
   })
   renderApp(<LibraryPage onSearch={vi.fn()} search={librarySearch} />)
 
-  await waitFor(() => expect(searches(requests, '/api/v1/library').at(-1)).toBeNull())
-  await userEvent.click(await screen.findByRole('button', { name: /Media type/ }))
-  expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
-    'All media',
-    'Movie',
-    'Series',
-  ])
-  expect(screen.getByRole('option', { name: 'All media' })).toHaveAttribute('aria-selected', 'true')
+  await waitFor(() => expect(searches(requests, '/api/v1/library').at(-1)).toBe('movie'))
+  const tablist = await screen.findByRole('tablist', { name: 'Media type' })
+  const tabs = within(tablist).getAllByRole('tab')
+  expect(tabs.map((tab) => tab.textContent)).toEqual(['Movies', 'TV'])
+  expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
 })
 
 test('a filter on a kind that only lacks searching is kept', async () => {
@@ -296,7 +293,8 @@ test('a filter on a kind that only lacks searching is kept', async () => {
   })
   renderApp(<LibraryPage onSearch={vi.fn()} search={librarySearch} />)
 
-  await screen.findByRole('button', { name: /Media type.*Audiobook|Audiobook.*Media type/ })
+  const tab = await screen.findByRole('tab', { name: 'Audiobooks' })
+  expect(tab).toHaveAttribute('aria-selected', 'true')
   expect(searches(requests, '/api/v1/library')).toEqual(['audiobook'])
 })
 

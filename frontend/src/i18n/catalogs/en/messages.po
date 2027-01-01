@@ -1745,6 +1745,11 @@ msgstr "Add one from the plugins installed on this host."
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.emptyTab.description"
+msgstr "Add one to see it here."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.tags.add"
 msgstr "Add tags"
 
@@ -2430,6 +2435,11 @@ msgstr "audiobooks"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.kind.switch.audiobook"
+msgstr "Audiobooks"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.audiobooks"
 msgstr "Audiobooks"
 
@@ -2457,6 +2467,16 @@ msgstr "Audiobooks (beta)"
 #: src/i18n/message-manifest.ts
 msgid "cleanup.connector.books"
 msgstr "Audiobookshelf connection"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.order.field.author"
+msgstr "author"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.column.author"
+msgstr "Author"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -4132,6 +4152,16 @@ msgstr "Due today"
 #: src/i18n/message-manifest.ts
 msgid "naming.style.duplicate"
 msgstr "Duplicate (S01E01 - S01E02 - S01E03)"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.order.field.runtime"
+msgstr "duration"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.column.runtime"
+msgstr "Duration"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -6040,6 +6070,11 @@ msgstr "media type"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.kind.label"
+msgstr "Media type"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.kind"
 msgstr "Media type"
 
@@ -6435,6 +6470,11 @@ msgstr "movies"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.kind.switch.movie"
+msgstr "Movies"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.movies"
 msgstr "Movies"
 
@@ -6550,6 +6590,16 @@ msgstr "Narrated by"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.order.field.narrator"
+msgstr "narrator"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.column.narrator"
+msgstr "Narrator"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "status.attention"
 msgstr "Needs attention"
 
@@ -6647,6 +6697,11 @@ msgstr "Next: {item} on {date}"
 #: src/i18n/message-manifest.ts
 msgid "naming.choice.no"
 msgstr "No — remove them"
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.emptyTab.title"
+msgstr "No {kind} in your library yet"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
@@ -12387,6 +12442,11 @@ msgstr "Try the import again"
 #: src/i18n/message-manifest.ts
 msgid "mediaKind.optional.hint"
 msgstr "Turning this off hides it and deletes nothing."
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.kind.switch.series"
+msgstr "TV"
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts

@@ -1745,6 +1745,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.emptyTab.description"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "target.tags.add"
 msgstr ""
 
@@ -2430,6 +2435,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.kind.switch.audiobook"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.audiobooks"
 msgstr ""
 
@@ -2456,6 +2466,16 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "cleanup.connector.books"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.order.field.author"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.column.author"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -4131,6 +4151,16 @@ msgstr "Due today"
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "naming.style.duplicate"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.order.field.runtime"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.column.runtime"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -6040,6 +6070,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.kind.label"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "filter.kind"
 msgstr ""
 
@@ -6435,6 +6470,11 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.kind.switch.movie"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "cleanup.preset.movies"
 msgstr ""
 
@@ -6550,6 +6590,16 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
+msgid "library.order.field.narrator"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.column.narrator"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
 msgid "status.attention"
 msgstr ""
 
@@ -6646,6 +6696,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "naming.choice.no"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.emptyTab.title"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -12386,6 +12441,11 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/i18n/message-manifest.ts
 msgid "mediaKind.optional.hint"
+msgstr ""
+
+#. js-lingui-explicit-id
+#: src/i18n/message-manifest.ts
+msgid "library.kind.switch.series"
 msgstr ""
 
 #. js-lingui-explicit-id

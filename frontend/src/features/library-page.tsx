@@ -9,38 +9,42 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react'
+import { Tab, TabList, TabPanel, Tabs as AriaTabs } from 'react-aria-components'
 
 import { targetPosterUrl } from '../api/artwork'
 import { BUILT_IN_LIBRARY_LAYOUT, useInterfacePreferences } from '../api/preferences'
-import { libraryInfiniteQuery, tagsQuery } from '../api/queries'
-import type { LibraryRow } from '../api/reads'
+import { libraryInfiniteQuery, libraryQuery, mediaKindsQuery, tagsQuery } from '../api/queries'
+import type { CoverAspect, LibraryRow, MediaKindRow } from '../api/reads'
 import { libraryRemovalsQuery, titlesBeingRemoved } from '../api/removals'
+import { useMediaQuery } from '../design/use-media-query'
 import { BulkEditPanel } from './bulk-edit'
 import { TagFilter } from './tag-filter'
 import {
   FilterBar,
   FilterCollapsible,
   FilesFilter,
-  KindFilter,
   MonitoredFilter,
   SortFilter,
   type LibrarySortValue,
 } from './filters'
 import { EmptyLibrary } from './empty-library'
-import { useShownSearch } from './media-kinds'
 import { ReadState } from './read-state'
 import { FieldCell, FieldFact, MonitoredPill, numericField } from './library-field-values'
 import {
   fieldLabelKeys,
   fieldSentenceKeys,
+  fieldsForKind,
   useLibraryFields,
   type LibraryField,
 } from './library-fields'
-import { LibraryOptions, resolveViews, type ResolvedViews } from './library-options'
+import { LibraryOptions, resolveViewsForKind, type ResolvedViews } from './library-options'
 import { usePermission } from '../shell/permissions'
 import type { MessageKey } from '../i18n/catalog'
+import { kindLabel, kindPlural } from '../i18n/host-words'
 import { useI18n, useTranslate, type Translate } from '../i18n/i18n-context'
+import { resolveLibraryKind } from '../routing/remembered'
 import {
+  addSearchDefaults,
   hiddenLibraryColumns,
   libraryHostFilters,
   librarySearchDefaults,
@@ -57,6 +61,8 @@ import {
   Fact,
   FactLine,
   Icon,
+  type IconName,
+  narrowDataQuery,
   Panel,
   Poster,
   RadioGroup,
@@ -69,34 +75,184 @@ export type LibraryPageProps = {
   onSearch: (next: Partial<LibrarySearch>) => void
 }
 
+const fallbackVideoViews = {
+  listFacts: ['files', 'missing'],
+  posterFacts: [],
+  tableColumns: ['year', 'items', 'files', 'missing', 'monitored'],
+} as const
+
+const fallbackMediaKinds: readonly MediaKindRow[] = [
+  {
+    acquisitionEnabled: true,
+    coverAspect: 'poster',
+    defaultLibraryViews: fallbackVideoViews,
+    enabled: true,
+    id: 'movie',
+    optional: false,
+    presentationKind: 'movie',
+    qualityDomain: 'video',
+  },
+  {
+    acquisitionEnabled: true,
+    coverAspect: 'poster',
+    defaultLibraryViews: fallbackVideoViews,
+    enabled: true,
+    id: 'tv',
+    optional: false,
+    presentationKind: 'series',
+    qualityDomain: 'video',
+  },
+]
+
+const kindSwitchKeys: Readonly<Record<string, MessageKey>> = {
+  audiobook: 'library.kind.switch.audiobook',
+  movie: 'library.kind.switch.movie',
+  series: 'library.kind.switch.series',
+}
+
+function kindIcon(kind: string): IconName | null {
+  if (kind === 'movie') return 'movie'
+  if (kind === 'series') return 'tv'
+  if (kind === 'audiobook') return 'audiobook'
+  return null
+}
+
+function kindTabLabel(t: Translate, kind: string): string {
+  const key = kindSwitchKeys[kind]
+  return key === undefined ? kindLabel(t, kind) : t(key)
+}
+
+function uniquePresentationKinds(kinds: readonly MediaKindRow[]): readonly MediaKindRow[] {
+  const seen = new Set<string>()
+  return kinds.filter((kind) => {
+    if (seen.has(kind.presentationKind)) return false
+    seen.add(kind.presentationKind)
+    return true
+  })
+}
+
+const sectionTabClass = [
+  '-mb-px flex cursor-pointer items-center gap-2 border-b-2 border-transparent py-2',
+  'text-body-sm whitespace-nowrap text-fg-secondary outline-none',
+  'transition-colors ease-standard duration-[var(--solarr-duration-fast)]',
+  'data-hovered:border-border-strong data-hovered:text-fg',
+  'data-selected:border-accent data-selected:font-semibold data-selected:text-accent',
+  'data-focus-visible:rounded-t-sm data-focus-visible:ring-2 data-focus-visible:ring-focus data-focus-visible:ring-inset',
+].join(' ')
+
 /**
- * The combined library.
+ * Underline section tabs for choosing the active media kind in Library,
+ * matching Discover's `KindTabs` visual grammar. Omitted when fewer than two
+ * kinds are enabled.
+ */
+function LibraryKindTabs({
+  activeKind,
+  children,
+  kinds,
+  onSelect,
+}: Readonly<{
+  activeKind: string | undefined
+  children: ReactNode
+  kinds: readonly MediaKindRow[] | undefined
+  onSelect: (kind: string) => void
+}>) {
+  const t = useTranslate()
+  const isNarrow = useMediaQuery(narrowDataQuery)
+  const stackClass = isNarrow ? 'flex flex-col gap-2' : 'grid grid-cols-[minmax(0,1fr)] gap-4'
+  if (kinds === undefined || kinds.length < 2 || activeKind === undefined) {
+    return <div className={stackClass}>{children}</div>
+  }
+  return (
+    <AriaTabs
+      className={`${stackClass} outline-none`}
+      keyboardActivation="manual"
+      onSelectionChange={(id) => onSelect(String(id))}
+      selectedKey={activeKind}
+    >
+      <div className="flex min-w-0 items-center justify-between gap-3 border-b border-border">
+        <TabList
+          aria-label={t('library.kind.label')}
+          className={
+            isNarrow
+              ? 'relative flex min-w-0 flex-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]'
+              : 'relative flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:thin]'
+          }
+        >
+          {kinds.map((entry) => {
+            const icon = kindIcon(entry.presentationKind)
+            return (
+              <Tab
+                className={`${sectionTabClass} ${isNarrow ? 'flex-1 justify-center px-2' : 'shrink-0 px-3'}`}
+                id={entry.presentationKind}
+                key={entry.presentationKind}
+              >
+                {icon === null ? null : <Icon className="size-4 shrink-0" name={icon} />}
+                <span>{kindTabLabel(t, entry.presentationKind)}</span>
+              </Tab>
+            )
+          })}
+        </TabList>
+      </div>
+      <TabPanel
+        className={
+          isNarrow
+            ? 'flex min-w-0 flex-col gap-2 outline-none'
+            : 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 outline-none'
+        }
+        id={activeKind}
+      >
+        {children}
+      </TabPanel>
+    </AriaTabs>
+  )
+}
+
+/**
+ * The library, browsed one media kind at a time.
  *
- * Movies and series are one list with a media-kind facet, and the host owns the
- * filtering, ordering and paging: the list scrolls without end, but the page
- * asks the host for one more page only as the reader nears the bottom, so it
- * holds what was scrolled through and never the whole collection.
- *
- * Three layouts draw those rows — rows, a table and cover art — and the
- * choice is URL state, so a link reproduces what the sender was looking at.
- * The route fills in what a URL leaves out from what the reader last chose
- * here (ADR-0068), and remembers each change made on the page.
+ * Each enabled media kind sits behind an underline tab (matching Discover),
+ * while the host owns the filtering, ordering and paging: the list scrolls
+ * without end, asking the host for one more page only as the reader nears the
+ * bottom. Three layouts draw those rows — rows, a table and cover art — and
+ * the route fills in what a URL leaves out from what the reader last chose
+ * here (ADR-0068).
  */
 export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
-  const search = useShownSearch(asked)
   const t = useTranslate()
   const update = onSearch
-  const query = useInfiniteQuery(libraryInfiniteQuery(libraryHostFilters(search)))
+  const preferences = useInterfacePreferences()
+  const kindsQuery = useQuery(mediaKindsQuery())
+  const hostKinds =
+    kindsQuery.data === undefined
+      ? kindsQuery.isFetched
+        ? fallbackMediaKinds
+        : undefined
+      : uniquePresentationKinds(kindsQuery.data)
+  const enabledPresentationKinds = hostKinds?.map((entry) => entry.presentationKind)
+  const activeKind =
+    hostKinds === undefined
+      ? undefined
+      : resolveLibraryKind(asked.kind, preferences?.pages?.library.kind, enabledPresentationKinds)
+  const activeMediaKind = hostKinds?.find((entry) => entry.presentationKind === activeKind)
+  const coverAspect: CoverAspect = activeMediaKind?.coverAspect ?? 'poster'
+  const search: LibrarySearch = { ...asked, kind: activeKind }
+  const query = useInfiniteQuery({
+    ...libraryInfiniteQuery(libraryHostFilters(search)),
+    enabled: hostKinds !== undefined,
+  })
   const tags = useQuery(tagsQuery())
   // A layout change is not a new question: the rows already loaded are redrawn.
   const relayout = onSearch
-  const preferences = useInterfacePreferences()
   // The route resolves the layout (ADR-0068); a bare search is the built-in one.
   const view = search.view ?? BUILT_IN_LIBRARY_LAYOUT
-  const fields = useLibraryFields()
+  const allFields = useLibraryFields()
+  const fields = fieldsForKind(allFields, activeKind)
   // A link's own put-away columns win for this visit, as its `view` does.
-  const resolved = resolveViews(
-    fields,
+  const resolved = resolveViewsForKind(
+    allFields,
+    activeKind,
+    activeMediaKind?.defaultLibraryViews,
+    preferences?.libraryViewsByKind,
     preferences?.libraryViews,
     search.hidden === undefined ? null : hiddenLibraryColumns(search.hidden),
   )
@@ -104,9 +260,17 @@ export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
   // review step names the titles a person is about to change and a row that
   // paged out of view still has to be nameable.
   const [selected, setSelected] = useState<readonly LibraryRow[]>([])
+  const [selectedKind, setSelectedKind] = useState(activeKind)
   // The title last toggled, which a Shift-click ranges from (Radarr's
   // `lastToggled`). Held here so every way the selection clears forgets it.
   const anchor = useRef<string | null>(null)
+  if (selectedKind !== activeKind) {
+    setSelectedKind(activeKind)
+    if (selected.length > 0) setSelected([])
+  }
+  useEffect(() => {
+    anchor.current = null
+  }, [activeKind])
   // Selection exists for the bulk edit, which is a library write (ADR-0054).
   const canManage = usePermission('library.manage')
   // Only the titles: a file more deleted, every second, draws no row again.
@@ -121,165 +285,212 @@ export function LibraryPage({ onSearch, search: asked }: LibraryPageProps) {
   if (selected.some((row) => removing.has(row.target)))
     setSelected(selected.filter((row) => !removing.has(row.target)))
 
+  const filtered =
+    search.query !== undefined ||
+    search.monitored !== undefined ||
+    (search.missingOnly ?? false) ||
+    (search.cutoffUnmet ?? false) ||
+    (search.numberingSuggested ?? false) ||
+    (search.tagIds ?? []).length > 0
+
+  const loadedItems =
+    query.data === undefined ? [] : distinctRows(query.data.pages.flatMap((page) => page.items))
+  const checkOtherKinds =
+    query.data !== undefined &&
+    !filtered &&
+    loadedItems.length === 0 &&
+    activeKind !== undefined &&
+    hostKinds !== undefined &&
+    hostKinds.length > 1
+  const anyLibrary = useQuery({
+    ...libraryQuery({ page: 1, pageSize: 1 }),
+    enabled: checkOtherKinds,
+  })
+  const otherKindsState = !checkOtherKinds
+    ? 'none'
+    : !anyLibrary.isFetched
+      ? 'checking'
+      : (anyLibrary.data?.total ?? 0) > 0
+        ? 'has-other'
+        : 'empty'
+
+  const selectKind = (nextKind: string) => {
+    if (nextKind === activeKind) return
+    update({
+      kind: nextKind,
+      ...(nextKind === 'series' ? {} : { numberingSuggested: undefined }),
+    })
+  }
+
   return (
     <Panel title={t('library.title')} titleHidden>
-      <FilterBar
-        collapsible={{
-          // Narrowing filters only: order and layout rearrange, they do not hide rows.
-          activeCount:
-            Number(search.kind !== undefined) +
-            Number(search.monitored !== undefined) +
-            Number(search.missingOnly ?? false) +
-            Number(search.cutoffUnmet ?? false) +
-            Number(search.numberingSuggested ?? false) +
-            (search.tagIds ?? []).length,
-        }}
-        chips={
-          <>
-            <FilesFilter
-              cutoffUnmet={search.cutoffUnmet ?? false}
-              missingOnly={search.missingOnly ?? false}
-              onChange={update}
-            />
-            <TagFilter
-              onChange={(tagIds) => update({ tagIds })}
-              selected={search.tagIds ?? []}
-              tags={tags}
-            />
-            {/* Only a series can be numbered in several ways; a filter in force always shows. */}
-            {(search.numberingSuggested ?? false) ||
-            (canManage && (search.kind === undefined || search.kind === 'series')) ? (
-              <Button
-                isSelected={search.numberingSuggested ?? false}
-                onPress={() =>
-                  update({
-                    numberingSuggested: search.numberingSuggested === true ? undefined : true,
-                  })
-                }
-                variant="secondary"
-              >
-                {t('filter.numberingSuggested')}
-              </Button>
-            ) : null}
-          </>
-        }
-        view={
-          <>
-            <Button
-              isSelected={search.descending}
-              onPress={() => update({ descending: !search.descending })}
-              variant="secondary"
+      {hostKinds === undefined ? (
+        <ReadState
+          data={undefined}
+          error={null}
+          isPending
+          onRetry={() => void kindsQuery.refetch()}
+          pending={view === 'poster' ? 'posters' : 'rows'}
+          subject={t('library.pending')}
+        >
+          {() => null}
+        </ReadState>
+      ) : (
+        <LibraryKindTabs activeKind={activeKind} kinds={hostKinds} onSelect={selectKind}>
+          <FilterBar
+            collapsible={{
+              // Narrowing filters only: order and layout rearrange, they do not hide rows.
+              activeCount:
+                Number(search.monitored !== undefined) +
+                Number(search.missingOnly ?? false) +
+                Number(search.cutoffUnmet ?? false) +
+                Number(search.numberingSuggested ?? false) +
+                (search.tagIds ?? []).length,
+            }}
+            chips={
+              <>
+                <FilesFilter
+                  cutoffUnmet={search.cutoffUnmet ?? false}
+                  missingOnly={search.missingOnly ?? false}
+                  onChange={update}
+                />
+                <TagFilter
+                  onChange={(tagIds) => update({ tagIds })}
+                  selected={search.tagIds ?? []}
+                  tags={tags}
+                />
+                {/* Only a series can be numbered in several ways; a filter in force always shows. */}
+                {(search.numberingSuggested ?? false) || (canManage && activeKind === 'series') ? (
+                  <Button
+                    isSelected={search.numberingSuggested ?? false}
+                    onPress={() =>
+                      update({
+                        numberingSuggested: search.numberingSuggested === true ? undefined : true,
+                      })
+                    }
+                    variant="secondary"
+                  >
+                    {t('filter.numberingSuggested')}
+                  </Button>
+                ) : null}
+              </>
+            }
+            view={
+              <>
+                <Button
+                  isSelected={search.descending}
+                  onPress={() => update({ descending: !search.descending })}
+                  variant="secondary"
+                >
+                  {search.descending ? null : <Icon className="size-4 shrink-0" name="sort" />}
+                  {t('filter.descending')}
+                </Button>
+                <RadioGroup
+                  label={t('library.view')}
+                  labelHidden
+                  onChange={(next: LibraryView) => relayout({ view: next })}
+                  options={libraryViews.map((one) => ({ label: t(viewKeys[one]), value: one }))}
+                  value={view}
+                />
+                {preferences === null ? null : (
+                  <LibraryOptions
+                    catalog={fields}
+                    kind={activeKind}
+                    // Choosing here replaces a link's put-away columns with the
+                    // reader's own saved choice.
+                    onChanged={() => {
+                      if (search.hidden !== undefined) relayout({ hidden: undefined })
+                    }}
+                    resolved={resolved}
+                    view={view}
+                  />
+                )}
+              </>
+            }
+          >
+            <div
+              className="grid w-full items-start gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(18rem,2fr)_repeat(2,minmax(0,1fr))]"
+              data-testid="library-filter-fields"
             >
-              {search.descending ? null : <Icon className="size-4 shrink-0" name="sort" />}
-              {t('filter.descending')}
-            </Button>
-            <RadioGroup
-              label={t('library.view')}
-              labelHidden
-              onChange={(next: LibraryView) => relayout({ view: next })}
-              options={libraryViews.map((one) => ({ label: t(viewKeys[one]), value: one }))}
-              value={view}
+              <SearchForm onSearch={(query) => update({ query })} value={search.query} />
+              <FilterCollapsible>
+                <MonitoredFilter
+                  onChange={(monitored) => update({ monitored })}
+                  value={search.monitored}
+                />
+                <SortFilter
+                  fields={fields}
+                  onChange={(field) =>
+                    update({ descending: field.descendingFirst, sort: field.id })
+                  }
+                  value={search.sort}
+                />
+              </FilterCollapsible>
+            </div>
+          </FilterBar>
+          {canManage ? (
+            <BulkEditPanel
+              onClear={() => {
+                anchor.current = null
+                setSelected([])
+              }}
+              onStarted={(targets) => {
+                // Also what the rule above drops, unless the removal is over before
+                // this page draws it running.
+                const started = new Set(targets)
+                if (anchor.current !== null && started.has(anchor.current)) anchor.current = null
+                // Only those: a title chosen while the start was on its way stays.
+                setSelected((current) => current.filter((row) => !started.has(row.target)))
+              }}
+              selection={selected}
             />
-            {preferences === null ? null : (
-              <LibraryOptions
-                catalog={fields}
-                // Choosing here replaces a link's put-away columns with the
-                // reader's own saved choice.
-                onChanged={() => {
-                  if (search.hidden !== undefined) relayout({ hidden: undefined })
-                }}
+          ) : null}
+          <ReadState
+            data={query.data}
+            // A later page that failed keeps the rows already loaded; its retry is
+            // at the end of the list.
+            // A failed refetch of loaded rows keeps them too: they are older, not gone.
+            error={query.data === undefined ? query.error : null}
+            isPending={query.isPending}
+            onRetry={() => void query.refetch()}
+            // The skeleton takes the shape the chosen layout will draw.
+            pending={view === 'poster' ? 'posters' : 'rows'}
+            subject={t('library.pending')}
+          >
+            {(loaded) => (
+              <Rows
+                activeKind={activeKind}
+                aspect={coverAspect}
+                filtered={filtered}
+                anchor={anchor}
+                fields={fields}
+                otherKindsState={otherKindsState}
                 resolved={resolved}
+                descending={search.descending}
+                sort={search.sort}
+                onOrder={(next) => update(next)}
+                more={{
+                  failed: query.isFetchNextPageError,
+                  hasMore: query.hasNextPage,
+                  isBusy: query.isFetching,
+                  isLoading: query.isFetchingNextPage,
+                  // Never cancel a refetch of the loaded rows: its answer, say the
+                  // edit just made on a title, would be dropped for the old rows.
+                  load: () => void query.fetchNextPage({ cancelRefetch: false }),
+                  paged: loaded.pages.length > 1,
+                }}
+                onSelect={canManage ? setSelected : null}
+                items={distinctRows(loaded.pages.flatMap((page) => page.items))}
+                // The newest answer's count: the library may have changed since page one.
+                total={loaded.pages.at(-1)?.total ?? 0}
+                removing={removing}
+                selected={selected}
                 view={view}
               />
             )}
-          </>
-        }
-      >
-        <div
-          className="grid w-full items-start gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(18rem,2fr)_repeat(3,minmax(0,1fr))]"
-          data-testid="library-filter-fields"
-        >
-          <SearchForm onSearch={(query) => update({ query })} value={search.query} />
-          <FilterCollapsible>
-            <KindFilter onChange={(kind) => update({ kind })} value={search.kind} />
-            <MonitoredFilter
-              onChange={(monitored) => update({ monitored })}
-              value={search.monitored}
-            />
-            <SortFilter
-              fields={fields}
-              onChange={(field) => update({ descending: field.descendingFirst, sort: field.id })}
-              value={search.sort}
-            />
-          </FilterCollapsible>
-        </div>
-      </FilterBar>
-      {canManage ? (
-        <BulkEditPanel
-          onClear={() => {
-            anchor.current = null
-            setSelected([])
-          }}
-          onStarted={(targets) => {
-            // Also what the rule above drops, unless the removal is over before
-            // this page draws it running.
-            const started = new Set(targets)
-            if (anchor.current !== null && started.has(anchor.current)) anchor.current = null
-            // Only those: a title chosen while the start was on its way stays.
-            setSelected((current) => current.filter((row) => !started.has(row.target)))
-          }}
-          selection={selected}
-        />
-      ) : null}
-      <ReadState
-        data={query.data}
-        // A later page that failed keeps the rows already loaded; its retry is
-        // at the end of the list.
-        // A failed refetch of loaded rows keeps them too: they are older, not gone.
-        error={query.data === undefined ? query.error : null}
-        isPending={query.isPending}
-        onRetry={() => void query.refetch()}
-        // The skeleton takes the shape the chosen layout will draw.
-        pending={view === 'poster' ? 'posters' : 'rows'}
-        subject={t('library.pending')}
-      >
-        {(loaded) => (
-          <Rows
-            filtered={
-              search.query !== undefined ||
-              search.kind !== undefined ||
-              search.monitored !== undefined ||
-              (search.missingOnly ?? false) ||
-              (search.cutoffUnmet ?? false) ||
-              (search.numberingSuggested ?? false) ||
-              (search.tagIds ?? []).length > 0
-            }
-            anchor={anchor}
-            fields={fields}
-            resolved={resolved}
-            descending={search.descending}
-            sort={search.sort}
-            onOrder={(next) => update(next)}
-            more={{
-              failed: query.isFetchNextPageError,
-              hasMore: query.hasNextPage,
-              isBusy: query.isFetching,
-              isLoading: query.isFetchingNextPage,
-              // Never cancel a refetch of the loaded rows: its answer, say the
-              // edit just made on a title, would be dropped for the old rows.
-              load: () => void query.fetchNextPage({ cancelRefetch: false }),
-              paged: loaded.pages.length > 1,
-            }}
-            onSelect={canManage ? setSelected : null}
-            items={distinctRows(loaded.pages.flatMap((page) => page.items))}
-            // The newest answer's count: the library may have changed since page one.
-            total={loaded.pages.at(-1)?.total ?? 0}
-            removing={removing}
-            selected={selected}
-            view={view}
-          />
-        )}
-      </ReadState>
+          </ReadState>
+        </LibraryKindTabs>
+      )}
     </Panel>
   )
 }
@@ -358,6 +569,10 @@ function distinctRows(rows: readonly LibraryRow[]): readonly LibraryRow[] {
 }
 
 type RowsProps = {
+  /** Active presentation kind for this tab, when resolved. */
+  activeKind: string | undefined
+  /** Cover frame ratio for the active media kind. */
+  aspect: CoverAspect
   /** Every row loaded so far, in the host's order. */
   items: readonly LibraryRow[]
   /** The host's count of every title that matches, loaded or not. */
@@ -365,6 +580,8 @@ type RowsProps = {
   more: MoreRows
   /** Whether any narrowing filter is set, so an empty list means "no match". */
   filtered: boolean
+  /** Whether other media kinds hold titles when this unfiltered tab is empty. */
+  otherKindsState: 'none' | 'checking' | 'has-other' | 'empty'
   view: LibraryView
   /** What each layout draws: the table's columns, the facts, the poster size. */
   resolved: ResolvedViews
@@ -379,13 +596,14 @@ type RowsProps = {
   removing: ReadonlySet<string>
   /** Null for a role with no bulk edit to select for. */
   onSelect: ((selection: readonly LibraryRow[]) => void) | null
-  /** Whether the empty library may offer the add. */
   /** The title a Shift-click ranges from; the page resets it when the selection clears. */
   anchor: { current: string | null }
 }
 
 function Rows({
+  activeKind,
   anchor,
+  aspect,
   descending,
   fields,
   filtered,
@@ -393,6 +611,7 @@ function Rows({
   more,
   onOrder,
   onSelect,
+  otherKindsState,
   removing,
   resolved,
   selected,
@@ -401,12 +620,34 @@ function Rows({
   view,
 }: Readonly<RowsProps>) {
   const t = useTranslate()
+  const canAdd = usePermission('library.manage')
   const navigate = useNavigate()
   const boxHint = useId()
   if (items.length === 0) {
+    if (filtered) return <EmptyState title={t('library.empty')} />
+    if (otherKindsState === 'checking') return null
+    if (otherKindsState === 'has-other' && activeKind !== undefined) {
+      return (
+        <EmptyState
+          action={
+            canAdd ? (
+              <Link
+                className="text-body-sm text-accent underline"
+                search={{ ...addSearchDefaults, kind: activeKind }}
+                to="/add"
+              >
+                {t('library.emptyLibrary.add')}
+              </Link>
+            ) : undefined
+          }
+          description={t('library.emptyTab.description')}
+          title={t('library.emptyTab.title', { kind: kindPlural(t, activeKind) })}
+        />
+      )
+    }
     // An unfiltered empty library is the home of a new host: say so and offer
     // the add, rather than suggesting a filter hid something.
-    return filtered ? <EmptyState title={t('library.empty')} /> : <EmptyLibrary />
+    return <EmptyLibrary />
   }
   const chosen = new Set(selected.map((row) => row.target))
   const selectable = items.filter((row) => !removing.has(row.target))
@@ -517,6 +758,7 @@ function Rows({
         <ul className="grid list-none gap-0 p-0" data-testid="library-targets">
           {items.map((row) => (
             <LibraryItem
+              aspect={aspect}
               describedBy={boxHint}
               facts={resolved.listFacts}
               key={row.target}
@@ -565,6 +807,7 @@ function Rows({
         >
           {items.map((row) => (
             <PosterCard
+              aspect={aspect}
               describedBy={boxHint}
               facts={resolved.posterFacts}
               key={row.target}
@@ -831,6 +1074,7 @@ function YearLabel({ row }: Readonly<{ row: LibraryRow }>) {
 }
 
 type LibraryItemProps = {
+  aspect: CoverAspect
   row: LibraryRow
   /** The facts under the title, in the reader's order. */
   facts: readonly LibraryField[]
@@ -870,6 +1114,7 @@ function openOnEnter(onOpen: () => void) {
 const pickingClass = 'cursor-pointer select-none [&_label]:cursor-pointer'
 
 function LibraryItem({
+  aspect,
   describedBy,
   facts,
   onOpen,
@@ -911,6 +1156,7 @@ function LibraryItem({
         <TargetArtLink row={row} selecting={onPick !== null}>
           <Poster
             alt={row.title}
+            aspect={aspect}
             src={row.poster ? targetPosterUrl(row.owner, row.key) : null}
             size="sm"
           />
@@ -950,6 +1196,7 @@ function LibraryItem({
  * line, however long one title is.
  */
 function PosterCard({
+  aspect,
   describedBy,
   facts,
   onOpen,
@@ -977,6 +1224,7 @@ function PosterCard({
         <TargetArtLink row={row} selecting={onPick !== null}>
           <Poster
             alt={row.title}
+            aspect={aspect}
             className={[
               'rounded-none border-0 shadow-none transition-transform duration-[var(--solarr-duration-slow)] ease-standard group-hover/card:scale-[1.03]',
               removing ? 'opacity-50' : '',

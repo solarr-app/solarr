@@ -16,7 +16,8 @@ test('the library keeps one scroll place per view, whichever entry reaches it', 
   )
   // A different filter, order or layout is a different view and starts fresh.
   const base = scrollRestorationKey(at('/library', {}))
-  expect(scrollRestorationKey(at('/library', { kind: 'movie' }))).not.toBe(base)
+  expect(scrollRestorationKey(at('/library', { kind: 'movie' }))).toBe(base)
+  expect(scrollRestorationKey(at('/library', { kind: 'series' }))).not.toBe(base)
   expect(scrollRestorationKey(at('/library', { sort: 'year' }))).not.toBe(base)
   // The list scrolls rather than pages, so an old link's page is the same view.
   expect(scrollRestorationKey(at('/library', { page: 2 }))).toBe(base)
