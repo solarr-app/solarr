@@ -223,8 +223,11 @@ def test_newznab_read_nfo_parses_xml_nfo_and_item_with_conservative_attrs() -> N
     ],
 )
 def test_newznab_falls_back_from_getnfo_to_info_and_locks_mode(
-    first_status: int, first_body: bytes
+    first_status: int, first_body: bytes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    from solarr.builtins import _newznab
+
+    monkeypatch.setattr(_newznab, "_NFO_FALLBACK_DELAY", 0.0)
     calls: list[str] = []
 
     class Handler(QuietHandler):
@@ -250,7 +253,12 @@ def test_newznab_falls_back_from_getnfo_to_info_and_locks_mode(
     assert first.lead_narrator == second.lead_narrator == "Scott Brick"
 
 
-def test_newznab_stops_asking_when_both_endpoints_unsupported_and_keeps_active_on_300() -> None:
+def test_newznab_stops_asking_when_both_endpoints_unsupported_and_keeps_active_on_300(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from solarr.builtins import _newznab
+
+    monkeypatch.setattr(_newznab, "_NFO_FALLBACK_DELAY", 0.0)
     calls: list[str] = []
     mode = ["missing"]
 
@@ -691,6 +699,7 @@ def _judge(
     *,
     max_nfo_lookups: int = 10,
     policy: DecisionPolicy | None = None,
+    clock: Callable[[], float] | None = None,
 ) -> tuple[ReleaseJudge, AcquisitionStore]:
     database = tmp_path / "library.db"
     migrate(database)
@@ -698,6 +707,9 @@ def _judge(
     store = AcquisitionStore(engine)
     files = ItemFileStore(engine)
     chosen = _audiobook_policy() if policy is None else policy
+    kwargs: dict[str, Any] = {}
+    if clock is not None:
+        kwargs["clock"] = clock
     judge = ReleaseJudge(
         module_for=lambda owner: module if owner == module.owner else None,
         policy_for=lambda _target: chosen,
@@ -705,6 +717,7 @@ def _judge(
         store=store,
         files=files,
         max_nfo_lookups=max_nfo_lookups,
+        **kwargs,
     )
     return judge, store
 
@@ -994,7 +1007,12 @@ def _dummy_record(target: LibraryTarget, item_keys: tuple[str, ...]) -> Any:
     return AcquisitionRecord("1", target, item_keys, AcquisitionState.FAILED, "Dune", "")
 
 
-def test_newznab_404_on_both_endpoints_returns_missing_without_disabling() -> None:
+def test_newznab_404_on_both_endpoints_returns_missing_without_disabling(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from solarr.builtins import _newznab
+
+    monkeypatch.setattr(_newznab, "_NFO_FALLBACK_DELAY", 0.0)
     calls: list[tuple[str, str]] = []
     mode = ["missing"]
 
@@ -1022,7 +1040,12 @@ def test_newznab_404_on_both_endpoints_returns_missing_without_disabling() -> No
     assert calls == [("getnfo", "1"), ("info", "1"), ("getnfo", "2")]
 
 
-def test_newznab_conflicting_body_and_attr_facts_cancel_and_501_xml_is_unsupported() -> None:
+def test_newznab_conflicting_body_and_attr_facts_cancel_and_501_xml_is_unsupported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from solarr.builtins import _newznab
+
+    monkeypatch.setattr(_newznab, "_NFO_FALLBACK_DELAY", 0.0)
     conflict_xml = b"""<?xml version="1.0"?>
 <rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
   <channel>
@@ -1088,3 +1111,303 @@ def test_torrent_releases_never_trigger_nfo_reads_and_forget_blocks_stale_writeb
     release_wait.set()
     worker.join(timeout=5)
     assert cache.cached("ix", req) is None
+
+
+def test_judge_exhausted_network_budget_still_applies_later_cached_nfo(tmp_path: Path) -> None:
+    record = _running(_book("dune", narrator="Scott Brick"), 1262)
+    module = AudiobookModule("audiobook", (record,))
+    best = _usenet_release(
+        title="Frank Herbert - Dune [FLAC]", guid="best", download_url="http://x/1"
+    )
+    low = _usenet_release(title="Frank Herbert - Dune [MP3]", guid="low", download_url="http://x/2")
+    cache = NfoCache(NfoPolicy(min_interval=0.0))
+    cache.read("ix", low, 5.0, lambda _b: ReleaseNfo("ok", lead_narrator="Simon Vance"), "IX")
+    indexers = _HarnessIndexers(
+        releases={"ix": (low, best)},
+        nfos={("ix", "best"): ReleaseNfo("ok", lead_narrator="Scott Brick")},
+        nfo_calls=[],
+        cache=cache,
+    )
+    # 1) Exhausted operation_guard (31.0s <= NFO_MIN_OPERATION_HEADROOM).
+    judge_op, _ = _judge(tmp_path / "op", module, indexers)
+    assessment_op = judge_op.assess(record.target, ("default",), operation_guard=lambda: 31.0)
+    by_guid_op = {entry.release.guid: entry for entry in assessment_op.graded}
+    assert indexers.nfo_calls == []
+    assert by_guid_op["low"].grade is None
+    assert by_guid_op["low"].category is RejectionCategory.MISMATCH
+    assert "Simon Vance" in by_guid_op["low"].reason
+
+    # 2) Exhausted pass_deadline.
+    ticks = iter([0.0, 20.0, 20.0])
+    judge_pass, _ = _judge(tmp_path / "pass", module, indexers, clock=lambda: next(ticks, 20.0))
+    assessment_pass = judge_pass.assess(
+        record.target, ("default",), supplied=((low, "ix"), (best, "ix"))
+    )
+    by_guid_pass = {entry.release.guid: entry for entry in assessment_pass.graded}
+    assert indexers.nfo_calls == []
+    assert by_guid_pass["low"].grade is None
+    assert by_guid_pass["low"].category is RejectionCategory.MISMATCH
+    assert "Simon Vance" in by_guid_pass["low"].reason
+
+
+def test_newznab_code_300_nfo_not_available_stays_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from solarr.builtins import _newznab
+
+    monkeypatch.setattr(_newznab, "_NFO_FALLBACK_DELAY", 0.0)
+    calls: list[tuple[str, str]] = []
+    mode = ["missing"]
+
+    class Handler(QuietHandler):
+        def do_GET(self) -> None:
+            query = dict(parse_qsl(urlparse(self.path).query))
+            calls.append((query["t"], query["id"]))
+            if mode[0] == "missing":
+                body = b'<error code="300" description="NFO not available"/>'
+            else:
+                body = b"Narrator: Scott Brick"
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    with serve(Handler) as url:
+        adapter = NewznabIndexer({"url": url, "api_key": "k"}, protocol="usenet")
+        assert adapter.read_nfo(_usenet_release(guid="1"), 5.0).status == "missing"
+        mode[0] = "ok"
+        assert adapter.read_nfo(_usenet_release(guid="2"), 5.0) == ReleaseNfo(
+            "ok", lead_narrator="Scott Brick"
+        )
+
+    assert calls == [("getnfo", "1"), ("getnfo", "2")]
+
+
+def test_nfo_cache_queued_reads_do_not_bypass_replacement_cooldown() -> None:
+    from threading import Event, Thread
+
+    now = [100.0]
+    first_entered, release_first = Event(), Event()
+    queued_done = Event()
+    invoked: list[str] = []
+    cache = NfoCache(NfoPolicy(clock=lambda: now[0], pause=lambda _s: None, min_interval=0.0))
+    r1 = _usenet_release(guid="1")
+    r2 = _usenet_release(guid="2")
+    r3 = _usenet_release(guid="3")
+
+    def slow_first(_budget: float) -> ReleaseNfo:
+        first_entered.set()
+        assert release_first.wait(5)
+        return ReleaseNfo("ok", lead_narrator="Scott Brick")
+
+    def queued_invoke(_budget: float) -> ReleaseNfo:
+        invoked.append("queued")
+        return ReleaseNfo("ok", lead_narrator="Simon Vance")
+
+    t1 = Thread(target=lambda: cache.read("ix", r1, 5.0, slow_first, "IX"))
+    t2 = Thread(
+        target=lambda: (
+            cache.read("ix", r2, 5.0, queued_invoke, "IX"),
+            queued_done.set(),
+        )
+    )
+    t1.start()
+    assert first_entered.wait(5)
+    t2.start()
+    # Give t2 a moment to block on state.lock, then replace state and install cooldown.
+    import time
+
+    time.sleep(0.05)
+    cache.forget("ix")
+    assert (
+        cache.read(
+            "ix", r3, 5.0, lambda _b: ReleaseNfo("rate_limited", retry_after_seconds=80.0), "IX"
+        )
+        is None
+    )
+    release_first.set()
+    t1.join(timeout=5)
+    t2.join(timeout=5)
+    assert queued_done.is_set()
+    assert invoked == []
+
+    # Same protection across pause() sleep when forget() happens mid-pause.
+    pause_entered, release_pause = Event(), Event()
+
+    def blocking_pause(_seconds: float) -> None:
+        pause_entered.set()
+        assert release_pause.wait(5)
+
+    p_cache = NfoCache(NfoPolicy(clock=lambda: now[0], pause=blocking_pause, min_interval=1.0))
+    assert p_cache.read("ix", r1, 5.0, lambda _b: ReleaseNfo("ok", lead_narrator="A B"), "IX")
+    p_invoked: list[str] = []
+
+    def p_invoke(_budget: float) -> ReleaseNfo:
+        p_invoked.append("paused-queued")
+        return ReleaseNfo("ok", lead_narrator="C D")
+
+    tp = Thread(target=lambda: p_cache.read("ix", r2, 5.0, p_invoke, "IX"))
+    tp.start()
+    assert pause_entered.wait(5)
+    p_cache.forget("ix")
+    release_pause.set()
+    tp.join(timeout=5)
+    assert p_invoked == []
+
+
+def test_newznab_probe_fallback_pacing_and_hour_long_retry_after(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from solarr.builtins import _newznab
+
+    slept: list[float] = []
+    monkeypatch.setattr(_newznab, "_NFO_FALLBACK_DELAY", 1.0)
+    monkeypatch.setattr(_newznab, "sleep", lambda seconds: slept.append(seconds))
+    calls: list[str] = []
+    responses: list[tuple[int, dict[str, str], bytes]] = [
+        (200, {}, b'<error code="202" description="No such function"/>'),
+        (200, {}, b"<nfo>Narrator: Scott Brick</nfo>"),
+        (429, {"Retry-After": "3600"}, b""),
+    ]
+
+    class Handler(QuietHandler):
+        def do_GET(self) -> None:
+            query = dict(parse_qsl(urlparse(self.path).query))
+            calls.append(query["t"])
+            code, headers, body = responses.pop(0)
+            self.send_response(code)
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    with serve(Handler) as url:
+        adapter = NewznabIndexer({"url": url, "api_key": "k"}, protocol="usenet")
+        assert adapter.read_nfo(_usenet_release(guid="1"), 5.0) == ReleaseNfo(
+            "ok", lead_narrator="Scott Brick"
+        )
+        assert slept == [1.0]
+        assert calls == ["getnfo", "info"]
+
+        limited = adapter.read_nfo(_usenet_release(guid="2"), 5.0)
+        assert limited == ReleaseNfo("rate_limited", retry_after_seconds=3600.0)
+
+        # Tight budget <= fallback delay aborts before sending info, yet remembers info mode.
+        tight_adapter = NewznabIndexer({"url": url, "api_key": "k"}, protocol="usenet")
+        responses.append((200, {}, b'<error code="202" description="No such function"/>'))
+        with pytest.raises(TimeoutError):
+            tight_adapter.read_nfo(_usenet_release(guid="3"), 0.5)
+        assert tight_adapter._nfo_mode == "info"
+
+    # Host NfoCache honors the full 3600s cooldown without clamping to 900s.
+    now = [100.0]
+    cache = NfoCache(NfoPolicy(clock=lambda: now[0], pause=lambda _s: None, min_interval=0.0))
+    r1 = _usenet_release(guid="rl-1")
+    r2 = _usenet_release(guid="rl-2")
+    assert cache.read("ix", r1, 5.0, lambda _b: limited, "IX") is None
+    now[0] += 1800.0
+    later_calls: list[str] = []
+    assert (
+        cache.read(
+            "ix",
+            r2,
+            5.0,
+            lambda _b: (later_calls.append("called"), ReleaseNfo("ok"))[1],
+            "IX",
+        )
+        is None
+    )
+    assert later_calls == []
+    now[0] += 1801.0
+    assert cache.read("ix", r2, 5.0, lambda _b: ReleaseNfo("ok"), "IX") == ReleaseNfo("ok")
+
+
+def test_full_cast_description_merges_personal_nfo_narrator(tmp_path: Path) -> None:
+    plain = _running(_book("dune", narrator="Scott Brick"), 1262)
+    plain_module = AudiobookModule("audiobook", (plain,))
+    full_cast_release = replace(_usenet_release(guid="fc-1"), lead_narrator="Full Cast")
+    indexers = _HarnessIndexers(
+        releases={"ix": (full_cast_release,)},
+        nfos={("ix", "fc-1"): ReleaseNfo("ok", lead_narrator="Simon Vance")},
+        nfo_calls=[],
+        cache=NfoCache(NfoPolicy(min_interval=0.0)),
+    )
+    judge, _ = _judge(tmp_path / "plain", plain_module, indexers)
+    assessment = judge.assess(plain.target, ("default",))
+    assert indexers.nfo_calls == [("ix", "fc-1")]
+    assert assessment.graded[0].grade is None
+    assert "Simon Vance" in assessment.graded[0].reason
+
+    drama = replace(
+        _book("drama", "Dune [Dramatized Adaptation]", narrator="Ann Lee", asin="B0DRAMA001"),
+        publisher="GraphicAudio",
+    )
+    drama_module = AudiobookModule("audiobook", (drama,))
+    drama_release = replace(_usenet_release(guid="fc-2"), lead_narrator="Full Cast")
+    drama_indexers = _HarnessIndexers(
+        releases={"ix": (drama_release,)},
+        nfos={("ix", "fc-2"): ReleaseNfo("ok", lead_narrator="Ann Lee")},
+        nfo_calls=[],
+        cache=NfoCache(NfoPolicy(min_interval=0.0)),
+    )
+    drama_judge, _ = _judge(tmp_path / "drama", drama_module, drama_indexers)
+    drama_assessment = drama_judge.assess(drama.target, ("default",))
+    assert drama_indexers.nfo_calls == [("ix", "fc-2")]
+    assert drama_assessment.graded[0].grade is not None
+
+
+def test_newznab_multi_item_selection_and_large_body_attr_conflict() -> None:
+    unrelated_multi = b"""<?xml version="1.0"?>
+<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+  <channel>
+    <item>
+      <guid>other-a</guid>
+      <description><![CDATA[Narrator: Scott Brick]]></description>
+    </item>
+    <item>
+      <guid>other-b</guid>
+      <description><![CDATA[Duration: 12:00:00]]></description>
+    </item>
+  </channel>
+</rss>"""
+    matched_multi = b"""<?xml version="1.0"?>
+<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+  <channel>
+    <item>
+      <guid>wrong-id</guid>
+      <description><![CDATA[Narrator: Simon Vance]]></description>
+    </item>
+    <item>
+      <newznab:attr name="guid" value="target-id"/>
+      <description><![CDATA[Narrator: Scott Brick
+Duration: 10:00:00]]></description>
+    </item>
+  </channel>
+</rss>"""
+    huge_desc = "x" * 70000
+    huge_conflict = (
+        '<?xml version="1.0"?>'
+        '<rss xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">'
+        "<channel><item>"
+        f"<description><![CDATA[Narrator: Simon Vance\n{huge_desc}]]></description>"
+        '<newznab:attr name="narrator" value="Scott Brick"/>'
+        "</item></channel></rss>"
+    ).encode()
+    payloads = [unrelated_multi, matched_multi, huge_conflict]
+
+    class Handler(QuietHandler):
+        def do_GET(self) -> None:
+            body = payloads.pop(0)
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    with serve(Handler) as url:
+        adapter = NewznabIndexer({"url": url, "api_key": "k"}, protocol="usenet")
+        assert adapter.read_nfo(_usenet_release(guid="target-id"), 5.0) == ReleaseNfo("missing")
+        assert adapter.read_nfo(_usenet_release(guid="target-id"), 5.0) == ReleaseNfo(
+            "ok", lead_narrator="Scott Brick", runtime_minutes=600
+        )
+        assert adapter.read_nfo(_usenet_release(guid="conflict-id"), 5.0) == ReleaseNfo("ok")

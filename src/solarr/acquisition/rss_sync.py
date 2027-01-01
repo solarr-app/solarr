@@ -41,7 +41,7 @@ from solarr.media import (
     ReleaseReading,
 )
 from solarr.plugins.channel import PluginStarting, PluginUnavailable
-from solarr.plugins.indexers import NfoSources, merge_release_nfo
+from solarr.plugins.indexers import NfoSources
 from solarr.policy.decision import feed_since, revision_bar, revision_key
 from solarr.policy.season_packs import PackUpgradeMode, PackUpgradeRule
 from solarr.quality.definitions import VIDEO_DOMAIN
@@ -515,7 +515,7 @@ class RssSync:
                                     skip_indexers.add(source)
                                     continue
                             if nfo.status == "ok":
-                                enriched = merge_release_nfo(release, nfo)
+                                enriched = enricher.apply_release_nfo(release, nfo)
                                 if enriched != release:
                                     release = enriched
                                     claims = coordinator.resolve(

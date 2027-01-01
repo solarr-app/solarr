@@ -15,6 +15,7 @@ from .reader import ReleaseReader, ReleaseReading, require_video_detail
 
 if TYPE_CHECKING:
     from solarr.media.info import MediaFacts
+    from solarr_plugin_api import Release, ReleaseNfo
 
     from .content import ImportUnit
 
@@ -291,3 +292,5 @@ class ReleaseEnrichingModule(Protocol):
     ) -> bool: ...
 
     def needs_discovery_nfo(self, claims: frozenset[MediaClaim]) -> bool: ...
+
+    def apply_release_nfo(self, release: Release, nfo: ReleaseNfo) -> Release: ...

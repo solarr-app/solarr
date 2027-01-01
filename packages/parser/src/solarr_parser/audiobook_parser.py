@@ -737,12 +737,11 @@ class AudiobookDescription:
 
 _MAX_DESCRIPTION_CHARS = 8192
 _MAX_NFO_CHARS = 65536
-_NFO_BORDER_LEFT_RE = re.compile(r"^[\s\u2500-\u259f|*+=~#]+")
-_NFO_BORDER_RIGHT_RE = re.compile(r"[\s\u2500-\u259f|*+=~#]+$")
+_NFO_BORDER_CHARS = frozenset("|*+=~#" + "".join(chr(code) for code in range(0x2500, 0x25A0)))
 _NFO_LEADER_RE = re.compile(
-    r"(\w(?:\(s\)|\(in\))?)(?:\.[^\S\n]+|[^\S\n]*)\.{2,}[^\S\n]*:?[^\S\n]*(?=[^\s.])"
+    r"(\w(?:\(s\)|\(in\))?)(?:\.[^\S\n]++|[^\S\n]*+)\.{2,}+(?:[^\S\n]*+:)?[^\S\n]*+(?=[^\s.])"
 )
-_NFO_HTML_TAG = re.compile(r"</?[A-Za-z][A-Za-z0-9]*(?:\s[^<>]*)?/?>")
+_NFO_HTML_TAG = re.compile(r"</?[A-Za-z][A-Za-z0-9]*+(?:\s[^<>]*+)?/?>")
 _NAME_PARTICLES = frozenset({"van", "von", "de", "der", "den", "la", "le", "da", "del", "di", "du"})
 _PLACEHOLDER_NARRATORS = frozenset(
     {
@@ -756,6 +755,21 @@ _PLACEHOLDER_NARRATORS = frozenset(
         "see below",
         "see above",
         "see nfo",
+        "see description",
+        "see details",
+        "see info",
+        "see inside",
+        "see notes",
+        "see text",
+        "to be announced",
+        "to be confirmed",
+        "to be determined",
+        "the author",
+        "the authors",
+        "the narrator",
+        "the cast",
+        "the publisher",
+        "same as author",
         "unknown narrator",
         "unknown reader",
         "unknown artist",
@@ -764,23 +778,25 @@ _PLACEHOLDER_NARRATORS = frozenset(
         "various artists",
         "no narrator",
         "no info",
+        "no data",
+        "no credit",
         "none listed",
         "none stated",
     }
 )
 _NFO_NARRATOR = re.compile(
-    r"(?:^|[.!?]\s+|\n\s*)"
-    r"(?:(?i:read\s+by|narrated\s+by|performed\s+by|voiced\s+by|gelesen\s+von|lu\s+par|le[íi]do\s+por)[^\S\n]*[:=]?"
-    r"|(?i:narrator(?:\(s\)|s)?|narr\.?|reader(?:\(s\)|s)?|sprecher(?:\(in\)|in)?|narrateur|narrador)[^\S\n]*[:=])"
-    r"[^\S\n]*(?P<name>[^\n,;(\[{|/\u2500-\u259f]{3,80}?)"
-    r"(?=\s+(?:and|&|und|et|y|\+)\s+|[,;(\[{|/\n\u2500-\u259f]|\.{2,}|(?<![A-Z])\.(?:\s|$)|$)"
+    r"(?:^|[.!?]\s++|\n\s*+)"
+    r"(?:(?i:read\s++by|narrated\s++by|performed\s++by|voiced\s++by|gelesen\s++von|lu\s++par|le[íi]do\s++por)[^\S\n]*+[:=]?"
+    r"|(?i:narrator(?:\(s\)|s)?|narr\.?|reader(?:\(s\)|s)?|sprecher(?:\(in\)|in)?|narrateur|narrador)[^\S\n]*+[:=])"
+    r"[^\S\n]*+(?P<name>[^\n,;(\[{|/\u2500-\u259f]{3,80}?)"
+    r"(?=\s++(?:and|&|und|et|y|\+)\s++|[,;(\[{|/\n\u2500-\u259f]|\.{2,}|(?<![A-Z])\.(?:\s|$)|$)"
 )
 _NFO_RUNTIME_LABEL = re.compile(
-    r"(?:^|[.!?]\s+|\n\s*)"
-    r"(?i:runtime|running\s+time|length|duration|playing\s+time|play\s+time"
-    r"|total\s+(?:time|length|runtime|duration)|audio\s+length|laufzeit|spieldauer"
+    r"(?:^|[.!?]\s++|\n\s*+)"
+    r"(?i:runtime|running\s++time|length|duration|playing\s++time|play\s++time"
+    r"|total\s++(?:time|length|runtime|duration)|audio\s++length|laufzeit|spieldauer"
     r"|dur[ée]e|duraci[óo]n)"
-    r"[^\S\n]*[:=]?[^\S\n]*(?:~|(?i:approx\.?|ca\.?)[^\S\n]+)?(?P<rest>[^\n]{2,120})"
+    r"[^\S\n]*+[:=]?[^\S\n]*+(?:~|(?i:approx\.?|ca\.?)[^\S\n]++)?(?P<rest>[^\n]{2,120})"
 )
 _NFO_DURATION = re.compile(
     r"(?<![A-Za-z0-9])(?:"
@@ -806,6 +822,16 @@ def _plain_description(description: str) -> str:
     return unescape(text).replace("\xa0", " ").strip()
 
 
+def _strip_nfo_borders(line: str) -> str:
+    start = 0
+    end = len(line)
+    while start < end and (line[start].isspace() or line[start] in _NFO_BORDER_CHARS):
+        start += 1
+    while end > start and (line[end - 1].isspace() or line[end - 1] in _NFO_BORDER_CHARS):
+        end -= 1
+    return line[start:end]
+
+
 def _plain_nfo(text: str) -> str:
     cleaned = text[:_MAX_NFO_CHARS].replace("\r\n", "\n").replace("\r", "\n")
     cleaned = _DESCRIPTION_BREAK.sub("\n", cleaned)
@@ -814,7 +840,7 @@ def _plain_nfo(text: str) -> str:
     cleaned = unescape(cleaned).replace("\xa0", " ")
     lines: list[str] = []
     for raw_line in cleaned.split("\n"):
-        line = _NFO_BORDER_RIGHT_RE.sub("", _NFO_BORDER_LEFT_RE.sub("", raw_line))
+        line = _strip_nfo_borders(raw_line)
         if line:
             line = _NFO_LEADER_RE.sub(r"\1: ", line, count=1)
         lines.append(line)
@@ -827,7 +853,7 @@ def _valid_narrator_name(name: str) -> bool:
     words = name.split()
     if not 2 <= len(words) <= 6:
         return False
-    if words[0].casefold() in {"not", "unknown", "none", "various"}:
+    if words[0].casefold() in {"not", "unknown", "none", "various", "uncredited", "multiple"}:
         return False
     for index, word in enumerate(words):
         letters = word.replace("-", "").replace("'", "").replace("’", "").replace(".", "")

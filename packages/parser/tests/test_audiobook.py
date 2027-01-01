@@ -230,7 +230,33 @@ def test_parse_nfo_multilingual_duplicates_conflicts_and_cap() -> None:
     )
 
     # Placeholder narrator labels, trailing ellipsis, and questioned abridged fields.
-    for placeholder in ("Not Stated", "Not Listed", "See Below", "Unknown Artist"):
+    for placeholder in (
+        "Not Stated",
+        "Not Listed",
+        "See Below",
+        "Unknown Artist",
+        "See Description",
+        "To Be Announced",
+        "The Author",
+        "Uncredited Narrator",
+        "Multiple Narrators",
+    ):
         assert audiobook_parser.parse_nfo(f"Narrator: {placeholder}").lead_narrator == ""
     assert audiobook_parser.parse_nfo("Narrator: Scott Brick...").lead_narrator == "Scott Brick"
     assert audiobook_parser.parse_nfo("Audio: Unabridged? No").abridged is None
+
+
+def test_parse_nfo_stays_linear_on_long_whitespace_and_dot_runs() -> None:
+    from time import monotonic
+
+    cases = [
+        ("a" + " " * 60000 + "b", ""),
+        ("a" + "." * 20000 + " " * 20000, ""),
+        ("Narrator: Scott Brick\n" + "a" + " " * 40000 + "b", "Scott Brick"),
+    ]
+    for sample, expected_narrator in cases:
+        started = monotonic()
+        parsed = audiobook_parser.parse_nfo(sample)
+        elapsed = monotonic() - started
+        assert parsed.lead_narrator == expected_narrator
+        assert elapsed < 0.5, f"parse_nfo took {elapsed:.3f}s"

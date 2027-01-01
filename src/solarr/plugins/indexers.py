@@ -9,7 +9,7 @@ from typing import cast, override
 from urllib.parse import urlsplit
 
 from solarr.host import WriteCoordinator
-from solarr.plugins._nfo import NfoCache, NfoPolicy, NfoSources, merge_release_nfo
+from solarr.plugins._nfo import NfoCache, NfoPolicy, NfoSources
 from solarr.plugins.channel import PluginChannel, PluginStarting, PluginUnavailable
 from solarr.plugins.lifecycle import InstanceStatus, PluginInstanceService, PreparedPlugin
 from solarr.plugins.provider_status import ProviderStatusService
@@ -25,7 +25,7 @@ from solarr_plugin_api import (
     ReleaseNfo,
 )
 
-__all__ = ["IndexerService", "InstanceStatus", "NfoPolicy", "NfoSources", "merge_release_nfo"]
+__all__ = ["IndexerService", "InstanceStatus", "NfoPolicy", "NfoSources"]
 
 logger = logging.getLogger(__name__)
 

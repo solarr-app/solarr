@@ -1620,6 +1620,8 @@ def test_stated_lead_narrator_uses_fits_and_settles_production_and_preference() 
     )
     drama_module = _module(drama)
     assert _offered(drama_module, name, key="drama")[1] is not None
+    for partial in ("A. Lee", "A Lee", "Ann L.", "Ann Ann"):
+        assert _offered(drama_module, name, key="drama", lead_narrator=partial)[1] is not None
     assert _offered(drama_module, name, key="drama", lead_narrator="Ann Lee") == (None, None)
     assert _offered(drama_module, name, key="drama", asin="B0DRAMA001") == (None, None)
 

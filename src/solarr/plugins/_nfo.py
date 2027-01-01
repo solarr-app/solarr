@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections import OrderedDict
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from threading import Lock
 from time import monotonic, sleep
 from typing import Protocol, runtime_checkable
@@ -13,7 +13,7 @@ from typing import Protocol, runtime_checkable
 from solarr_parser import audiobook_parser
 from solarr_plugin_api import Release, ReleaseNfo
 
-__all__ = ["NfoCache", "NfoPolicy", "NfoSources", "merge_release_nfo"]
+__all__ = ["NfoCache", "NfoPolicy", "NfoSources"]
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ class NfoPolicy:
     missing_ttl: float = 6 * 60 * 60.0
     unsupported_ttl: float = 7 * 24 * 60 * 60.0
     default_cooldown: float = 60.0
-    max_cooldown: float = 900.0
+    max_cooldown: float = 24 * 60 * 60.0
     max_entries: int = 2048
 
 
@@ -40,33 +40,6 @@ class NfoSources(Protocol):
     def cached_nfo(self, key: str, release: Release) -> ReleaseNfo | None: ...
 
     def read_nfo(self, key: str, release: Release, timeout: float = 5.0) -> ReleaseNfo | None: ...
-
-
-def merge_release_nfo(release: Release, nfo: ReleaseNfo) -> Release:
-    """Fill blank/None audiobook metadata fields on ``release`` from ``nfo``."""
-
-    if nfo.status != "ok":
-        return release
-    lead = release.lead_narrator or nfo.lead_narrator
-    runtime = (
-        release.runtime_minutes if release.runtime_minutes is not None else nfo.runtime_minutes
-    )
-    abridged = release.abridged if release.abridged is not None else nfo.abridged
-    asin = release.asin or nfo.asin
-    if (lead, runtime, abridged, asin) == (
-        release.lead_narrator,
-        release.runtime_minutes,
-        release.abridged,
-        release.asin,
-    ):
-        return release
-    return replace(
-        release,
-        lead_narrator=lead,
-        runtime_minutes=runtime,
-        abridged=abridged,
-        asin=asin,
-    )
 
 
 def _normalize_nfo(nfo: ReleaseNfo) -> ReleaseNfo:
@@ -200,6 +173,8 @@ class NfoCache:
         try:
             now = self._policy.clock()
             with self._guard:
+                if self._indexers.get(key) is not state:
+                    return None
                 hit = self._lookup_locked(cache_key, now)
                 if hit is not None:
                     return hit
@@ -215,11 +190,18 @@ class NfoCache:
             if remaining <= 0:
                 return None
             with self._guard:
+                if self._indexers.get(key) is not state:
+                    return None
                 state.next_request_at = self._policy.clock() + self._policy.min_interval
             raw = invoke(remaining)
+            now = self._policy.clock()
+            with self._guard:
+                if self._indexers.get(key) is state:
+                    state.next_request_at = max(
+                        state.next_request_at, now + self._policy.min_interval
+                    )
             if raw is None:
                 return None
-            now = self._policy.clock()
             if raw.status == "unsupported":
                 with self._guard:
                     if self._indexers.get(key) is state:

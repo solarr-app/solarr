@@ -18,6 +18,8 @@ from solarr_plugin_api import (
     IndexerQuery,
     MetadataIdentifier,
     MetadataResult,
+    Release,
+    ReleaseNfo,
 )
 
 from ._audiobook_files import (
@@ -43,6 +45,7 @@ from ._audiobook_naming import (
     render_layout,
     render_unit_layout,
 )
+from ._audiobook_productions import only_states_a_production
 from ._audiobook_reader import (
     DEFAULT_AUDIOBOOK_READER,
     GENERIC_TRACK_STEM_RE,
@@ -369,6 +372,39 @@ class AudiobookModule:
             None,
         )
         return False if name is None else self._books().needs_discovery_nfo(keys, name)
+
+    def apply_release_nfo(self, release: Release, nfo: ReleaseNfo) -> Release:
+        """Fill missing or production-only audiobook metadata fields on ``release``."""
+
+        if nfo.status != "ok":
+            return release
+        if (
+            nfo.lead_narrator
+            and not only_states_a_production(nfo.lead_narrator)
+            and (not release.lead_narrator or only_states_a_production(release.lead_narrator))
+        ):
+            lead = nfo.lead_narrator
+        else:
+            lead = release.lead_narrator
+        runtime = (
+            release.runtime_minutes if release.runtime_minutes is not None else nfo.runtime_minutes
+        )
+        abridged = release.abridged if release.abridged is not None else nfo.abridged
+        asin = release.asin or nfo.asin
+        if (lead, runtime, abridged, asin) == (
+            release.lead_narrator,
+            release.runtime_minutes,
+            release.abridged,
+            release.asin,
+        ):
+            return release
+        return replace(
+            release,
+            lead_narrator=lead,
+            runtime_minutes=runtime,
+            abridged=abridged,
+            asin=asin,
+        )
 
     def wanted_exclusions(self, target: LibraryTarget, today: date) -> WantedExclusions:
         record = self._state(target).record

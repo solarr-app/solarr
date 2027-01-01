@@ -1050,13 +1050,16 @@ class BookIndex:
             return None
         lead = name.stated.lead_narrator
         lead_words, lead_initials = name_parts(lead) if lead else ((), ())
+        lead_set = frozenset(lead_words)
         if (
             lead
             and not only_states_a_production(lead)
-            and len(lead_words) > 1
+            and len(lead_set) > 1
             and any(
                 len(person) > 1
                 and _significant(person) not in indexed.authors
+                and _significant(person) <= lead_set
+                and len(lead_set & set(person)) >= min(2, len(set(person)))
                 and set(lead_initials) <= set(person)
                 and _fits(lead, person)
                 for person in indexed.narrator_words

@@ -36,7 +36,7 @@ from solarr.media import (
     presented_items,
 )
 from solarr.plugins.channel import PluginStarting, PluginUnavailable
-from solarr.plugins.indexers import IndexerService, NfoSources, merge_release_nfo
+from solarr.plugins.indexers import IndexerService, NfoSources
 from solarr.plugins.registry import ActivationError
 from solarr.policy.decision import (
     DecisionPolicy,
@@ -640,6 +640,7 @@ class ReleaseJudge:
         wanted = frozenset(items)
         pass_deadline = self._clock() + NFO_PASS_LIMIT
         skip_indexers: set[str] = set()
+        network_exhausted = False
         lookups = 0
         updated: dict[int, tuple[Release, str]] = {}
         for index, entry in enumerate(graded):
@@ -663,18 +664,24 @@ class ReleaseJudge:
                 continue
             nfo = self._indexers.cached_nfo(entry.indexer, entry.release)
             if nfo is None:
-                if entry.indexer in skip_indexers or lookups >= self._max_nfo_lookups:
+                if (
+                    network_exhausted
+                    or entry.indexer in skip_indexers
+                    or lookups >= self._max_nfo_lookups
+                ):
                     continue
                 if operation_guard is not None:
                     remaining_op = operation_guard()
                     if remaining_op <= NFO_MIN_OPERATION_HEADROOM:
-                        break
+                        network_exhausted = True
+                        continue
                     op_budget = remaining_op - NFO_MIN_OPERATION_HEADROOM
                 else:
                     op_budget = NFO_REQUEST_TIMEOUT
                 pass_left = pass_deadline - self._clock()
                 if pass_left <= 0:
-                    break
+                    network_exhausted = True
+                    continue
                 budget = min(NFO_REQUEST_TIMEOUT, pass_left, op_budget)
                 lookups += 1
                 nfo = self._indexers.read_nfo(entry.indexer, entry.release, timeout=budget)
@@ -682,7 +689,7 @@ class ReleaseJudge:
                     skip_indexers.add(entry.indexer)
                     continue
             if nfo.status == "ok":
-                merged = merge_release_nfo(entry.release, nfo)
+                merged = module.apply_release_nfo(entry.release, nfo)
                 if merged != entry.release:
                     updated[index] = (merged, entry.indexer)
         if not updated:

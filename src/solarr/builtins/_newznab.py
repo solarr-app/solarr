@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from time import sleep
 from typing import Literal
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -32,6 +33,7 @@ from ._http import (
     deadline_budget,
     read_capped,
     read_response,
+    remaining_timeout,
     require_http_url,
 )
 
@@ -44,7 +46,9 @@ _MAX_NFO_BYTES = 256 * 1024
 #: Bound error bodies inspected on non-2xx NFO responses.
 _MAX_ERROR_BODY_BYTES = 4096
 #: Clamp indexer-requested Retry-After cooldowns.
-_MAX_RETRY_AFTER_SECONDS = 900.0
+_MAX_RETRY_AFTER_SECONDS = 24 * 60 * 60.0
+#: Pause between probing getnfo and falling back to info on the same indexer.
+_NFO_FALLBACK_DELAY = 1.0
 #: The longest configurable timeout: a challenge solver behind the indexer may
 #: take 60 seconds by default before the indexer itself answers.
 _MAX_TIMEOUT = 90.0
@@ -169,7 +173,7 @@ class NewznabIndexer:
             if self._nfo_mode == "getnfo":
                 status, payload, retry_after = self._fetch_nfo_endpoint("getnfo", item_id)
                 if status == "ok":
-                    return _parse_nfo_payload(payload)
+                    return _parse_nfo_payload(payload, item_id)
                 if status == "rate_limited":
                     return ReleaseNfo("rate_limited", retry_after_seconds=retry_after)
                 if status in {"missing", "not_found"}:
@@ -177,7 +181,7 @@ class NewznabIndexer:
                 return self._try_info_endpoint(item_id)
             status, payload, retry_after = self._fetch_nfo_endpoint("info", item_id)
             if status == "ok":
-                return _parse_nfo_payload(payload)
+                return _parse_nfo_payload(payload, item_id)
             if status == "rate_limited":
                 return ReleaseNfo("rate_limited", retry_after_seconds=retry_after)
             if status in {"missing", "not_found"}:
@@ -189,7 +193,7 @@ class NewznabIndexer:
         status, payload, retry_after = self._fetch_nfo_endpoint("getnfo", item_id)
         if status == "ok":
             self._nfo_mode = "getnfo"
-            return _parse_nfo_payload(payload)
+            return _parse_nfo_payload(payload, item_id)
         if status == "missing":
             self._nfo_mode = "getnfo"
             return ReleaseNfo("missing")
@@ -198,21 +202,20 @@ class NewznabIndexer:
         return self._try_info_endpoint(item_id, getnfo_unsupported=status == "unsupported")
 
     def _try_info_endpoint(self, item_id: str, *, getnfo_unsupported: bool = True) -> ReleaseNfo:
+        if getnfo_unsupported:
+            self._nfo_mode = "info"
+        _pause_nfo_fallback()
         status, payload, retry_after = self._fetch_nfo_endpoint("info", item_id)
         if status == "ok":
             self._nfo_mode = "info"
-            return _parse_nfo_payload(payload)
+            return _parse_nfo_payload(payload, item_id)
         if status == "missing":
             self._nfo_mode = "info"
             return ReleaseNfo("missing")
         if status == "rate_limited":
-            if getnfo_unsupported:
-                self._nfo_mode = "info"
             return ReleaseNfo("rate_limited", retry_after_seconds=retry_after)
         if status == "not_found":
             # A 404 on a single item does not prove the indexer lacks NFO support.
-            if getnfo_unsupported:
-                self._nfo_mode = "info"
             return ReleaseNfo("missing")
         if getnfo_unsupported:
             self._nfo_mode = "unsupported"
@@ -577,34 +580,53 @@ def _error_message(root: ElementTree.Element) -> str | None:
     return f"{description} (code {code})" if code else description
 
 
+def _pause_nfo_fallback() -> None:
+    if _NFO_FALLBACK_DELAY <= 0:
+        return
+    remaining = remaining_timeout(_NFO_FALLBACK_DELAY + 1.0)
+    if remaining <= _NFO_FALLBACK_DELAY:
+        raise TimeoutError("external call deadline exceeded")
+    sleep(_NFO_FALLBACK_DELAY)
+
+
 def _classify_xml_error(
     root: ElementTree.Element, *, http_status: int | None = None
 ) -> Literal["unsupported", "rate_limited", "missing", "error"]:
     code = (root.attrib.get("code") or "").strip()
     description = (root.attrib.get("description") or "").strip().casefold()
-    if code in {"202", "203", "102"} or any(
+    if code in {"202", "203", "102"}:
+        return "unsupported"
+    if code == "300":
+        return "missing"
+    if any(
+        phrase in description
+        for phrase in ("request limit", "rate limit", "too many requests", "limit reached")
+    ):
+        return "rate_limited"
+    if any(
         phrase in description
         for phrase in (
             "no such function",
-            "not available",
+            "function not available",
             "not supported",
             "unsupported",
             "not implemented",
         )
     ):
         return "unsupported"
-    if http_status == 501 and not any(
-        phrase in description
-        for phrase in ("request limit", "rate limit", "too many requests", "limit reached")
-    ):
+    if http_status == 501:
         return "unsupported"
-    if code in {"429", "500", "501"} or any(
-        phrase in description
-        for phrase in ("request limit", "rate limit", "too many requests", "limit reached")
-    ):
+    if code in {"429", "500", "501"}:
         return "rate_limited"
-    if code == "300" or any(
-        phrase in description for phrase in ("no such item", "not found", "no nfo")
+    if any(
+        phrase in description
+        for phrase in (
+            "no such item",
+            "not found",
+            "no nfo",
+            "nfo not available",
+            "item not available",
+        )
     ):
         return "missing"
     return "error"
@@ -679,7 +701,32 @@ def _decode_nfo(payload: bytes) -> str:
         return payload.decode("cp437", errors="replace")
 
 
-def _parse_nfo_payload(payload: bytes) -> ReleaseNfo:
+def _item_release_ids(item: ElementTree.Element) -> frozenset[str]:
+    found: set[str] = set()
+
+    def record(raw: str | None, prefixes: tuple[str, ...], *, allow_last: bool = False) -> None:
+        if not raw or not raw.strip():
+            return
+        value = raw.strip()
+        if value.casefold().startswith(("http://", "https://")):
+            if extracted := _id_from_url(value, prefixes, allow_last=allow_last):
+                found.add(extracted.casefold())
+        elif cleaned := _clean_release_id(value):
+            found.add(cleaned.casefold())
+
+    for child in item:
+        child_tag = child.tag.rsplit("}", 1)[-1]
+        if child_tag == "attr" and (child.attrib.get("name") or "").strip().casefold() == "guid":
+            record(child.attrib.get("value"), ("getnzb", "details", "nzb"), allow_last=True)
+        elif child_tag == "enclosure":
+            record(child.attrib.get("url"), ("getnzb", "details", "nzb"))
+    record(item.findtext("guid"), ("getnzb", "details", "nzb"), allow_last=True)
+    record(item.findtext("link"), ("getnzb", "details", "nzb"))
+    record(item.findtext("comments"), ("details", "release"))
+    return frozenset(found)
+
+
+def _parse_nfo_payload(payload: bytes, item_id: str) -> ReleaseNfo:
     text = _decode_nfo(payload)
     body = text
     attr_lines: list[str] = []
@@ -693,6 +740,12 @@ def _parse_nfo_payload(payload: bytes) -> ReleaseNfo:
             if tag == "nfo":
                 body = "".join(root.itertext())
             elif items := root.findall(".//item"):
+                if len(items) > 1:
+                    wanted = item_id.casefold()
+                    matched = [item for item in items if wanted in _item_release_ids(item)]
+                    if len(matched) != 1:
+                        return ReleaseNfo("missing")
+                    items = matched
                 sections: list[str] = []
                 for item in items:
                     description = item.findtext("description") or ""
@@ -720,8 +773,10 @@ def _parse_nfo_payload(payload: bytes) -> ReleaseNfo:
                         elif name == "abridged":
                             attr_lines.append(f"Abridged: {value}")
                 body = "\n".join(sections)
-    # Parse body and conservative attributes together so conflicting values cancel out.
-    combined = "\n".join(part for part in (body, *attr_lines) if part.strip())
+    # Place structured attributes before the description so a 64 KiB body cannot push
+    # conflicting attribute evidence past the parser cap.
+    attr_lines = list(dict.fromkeys(attr_lines))
+    combined = "\n".join(part for part in (*attr_lines, body) if part.strip())
     parsed = (
         audiobook_parser.parse_nfo(combined)
         if combined
