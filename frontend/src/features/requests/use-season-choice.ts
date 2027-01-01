@@ -7,9 +7,11 @@ import type { TitleRequest } from './title-request'
 export type SeasonChoice = {
   /** The reader's own request for a season, by its key. */
   requestedByPart: ReadonlyMap<string, OwnRequest>
-  /** Seasons there is still something to ask for of. */
+  /** Seasons individually refused by the host for this held title. */
+  refusedParts: ReadonlySet<string>
+  /** Seasons there is still something to ask for or add of. */
   open: readonly RequestablePart[]
-  /** Whether any of them may be asked for now. */
+  /** Whether any of them may be chosen right now. */
   canChoose: boolean
   /** What the reader picked, in the order of the seasons. */
   chosen: readonly RequestablePart[]
@@ -31,10 +33,12 @@ export function useSeasonChoice(title: RequestableTitle, request: TitleRequest):
     if (row.part !== null) requestedByPart.set(row.part, row)
   }
   const open = (title.parts ?? []).filter(
-    (part) => !requestedByPart.has(part.key) && !isCompleteHolding(part.holding),
+    (part) =>
+      !requestedByPart.has(part.key) &&
+      !isCompleteHolding(part.holding) &&
+      !request.refusedParts.has(part.key),
   )
-  const canChoose =
-    title.requestable && request.canSubmit && request.blocked === null && open.length > 0
+  const canChoose = title.requestable && request.canChooseSeasons && open.length > 0
   const chosen = canChoose ? open.filter((part) => picked.includes(part.key)) : []
   const due = chosen.length === 0 && canChoose && open.length === 1 ? open : chosen
   const clear = () => setPicked([])
@@ -46,6 +50,7 @@ export function useSeasonChoice(title: RequestableTitle, request: TitleRequest):
     due,
     isOverLimit: request.left !== null && due.length > request.left,
     open,
+    refusedParts: request.refusedParts,
     requestedByPart,
     submit: () =>
       request.submit(

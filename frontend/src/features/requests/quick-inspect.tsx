@@ -13,10 +13,12 @@ import type { MessageKey } from '../../i18n/catalog'
 import { kindLabel } from '../../i18n/host-words'
 import { useTranslate } from '../../i18n/i18n-context'
 import type { DiscoverSearch } from '../../routing/state'
-import { BottomSheet, Button, Fact, FactLine, Icon } from '../../ui'
+import { usePermission } from '../../shell/permissions'
+import { BottomSheet, Button, Fact, FactLine, Icon, PendingState } from '../../ui'
 import { CandidateCredits } from '../add-page'
 import { ReadState } from '../read-state'
 import { titleWithYear } from '../subject'
+import { AddRequestModal } from './add-request-modal'
 import {
   primaryLinkClass,
   Rating,
@@ -25,15 +27,25 @@ import {
   secondaryLinkClass,
 } from './request-cells'
 import {
+  HoldingMark,
   isCompleteHolding,
   isNotFound,
+  isSourceUnavailable,
+  OperatorTargetStatusBadge,
   remainingLabel,
   RequestStatusLabel,
   rollUpRequests,
   titleLoadFailure,
   TitleStateBadge,
+  unavailableReasonMessage,
 } from './request-status'
-import { TitleRequestOutcome, useTitleRequest, wholeRequestLabel } from './title-request'
+import { DefaultsUnsetNotice, OpenInLibraryLink } from './title-action'
+import {
+  TitleRequestOutcome,
+  useOperatorResolution,
+  useTitleRequest,
+  wholeActionLabel,
+} from './title-request'
 
 type InspectMode = 'drawer' | 'sheet'
 
@@ -179,17 +191,21 @@ function InspectContent({
 >) {
   const t = useTranslate()
   const { kind, namespace, value } = candidate
+  const canReadLibrary = usePermission('library.read')
+  const { operatorTarget } = useOperatorResolution(kind, namespace, value, canReadLibrary)
   const titleQuery = useQuery(requestableTitleQuery(kind, namespace, value))
   const title = titleQuery.data
   const isDrawer = mode === 'drawer'
   const trailerId = title?.trailerId ?? null
   const overview = title?.overview.trim() || candidate.overview
 
-  // A whole title's own request says more than a badge: a date, whom to ask.
+  // Reconciled operator status takes precedence over cached discovery holding/request badges.
   const wholeRequest =
     title?.parts === null ? title.requests.find((row) => row.status !== 'removed') : undefined
   const state =
-    wholeRequest === undefined ? (
+    operatorTarget !== null ? (
+      <OperatorTargetStatusBadge soFar={operatorTarget.soFar} status={operatorTarget.status} />
+    ) : wholeRequest === undefined ? (
       <TitleStateBadge
         holding={title === undefined ? candidate.holding : title.holding}
         requestStatus={
@@ -391,31 +407,85 @@ function InspectRequest({
   const t = useTranslate()
   const remaining = useQuery(remainingRequestsQuery())
   const request = useTitleRequest(title, remaining.data)
-  const { activeRequests, blocked, canRemove, canSubmit, kindRemaining, left } = request
+  const [modalParts, setModalParts] = useState<readonly RequestablePart[] | null>(null)
+  const {
+    activeRequests,
+    blocked,
+    canConfigure,
+    canRemove,
+    canSubmit,
+    isComplete,
+    isOperator,
+    isResolutionPending,
+    kindRemaining,
+    left,
+    libraryTarget,
+    needsAddModal,
+    needsDefaults,
+    operatorTarget,
+    refusedParts,
+    resolutionError,
+    retryResolution,
+    unavailableReason,
+  } = request
 
   const openParts = (title.parts ?? []).filter(
     (part) =>
-      !isCompleteHolding(part.holding) && !activeRequests.some((row) => row.part === part.key),
+      !isCompleteHolding(part.holding) &&
+      !activeRequests.some((row) => row.part === part.key) &&
+      !refusedParts.has(part.key),
   )
   const settled =
-    title.parts === null
-      ? activeRequests.length > 0 || isCompleteHolding(title.holding)
-      : openParts.length === 0
+    title.parts === null ? activeRequests.length > 0 || isComplete : openParts.length === 0
   const [onlyPart] = openParts
+  const openAddModal = (parts: readonly RequestablePart[]) => {
+    request.resetError()
+    setModalParts(parts)
+  }
 
   // Why there is no button, where neither a badge nor a request says it.
   // Viewers are read-only rather than blocked.
   const reason = !canRemove
     ? null
-    : title.requestable === false && !isCompleteHolding(title.holding)
+    : title.requestable === false && !isComplete
       ? t('requests.inspect.notRequestable')
       : settled
-        ? title.parts?.length === 0 && title.holding === null
+        ? title.parts?.length === 0 && title.holding === null && libraryTarget === null
           ? t('requests.inspect.noParts')
           : null
         : blocked
   const canRequest = canSubmit && !settled && title.requestable !== false && reason === null
   const atLimit = left !== null && left < 1
+
+  const operatorStatus =
+    isOperator && isResolutionPending ? (
+      <PendingState subject={t('requests.operator.checking')} />
+    ) : isOperator && resolutionError !== null ? (
+      <div className="grid gap-2">
+        <p className="text-body text-fg-secondary">
+          {isSourceUnavailable(resolutionError)
+            ? t('requests.sourceUnavailable')
+            : t('requests.operator.resolveFailed')}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onPress={retryResolution} variant="secondary">
+            {t('state.error.retry')}
+          </Button>
+          {libraryTarget === null ? null : <OpenInLibraryLink target={libraryTarget} />}
+        </div>
+      </div>
+    ) : isOperator && unavailableReason !== null ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-body text-fg-secondary">
+          {unavailableReasonMessage(t, unavailableReason)}
+        </p>
+        {libraryTarget === null ? null : <OpenInLibraryLink target={libraryTarget} />}
+      </div>
+    ) : isOperator && needsDefaults ? (
+      <div className="text-body text-fg-secondary">
+        <DefaultsUnsetNotice canConfigure={canConfigure} />
+      </div>
+    ) : null
 
   return (
     <>
@@ -427,34 +497,72 @@ function InspectRequest({
       >
         <TitleRequestOutcome request={request} />
       </div>
-      {reason === null ? null : <p className="text-body text-fg-secondary">{reason}</p>}
-      {canRequest ? (
-        <div className="grid" data-half="">
-          {openParts.length > 1 ? (
-            <RequestTitleLink className={primaryLinkClass} from={from} title={title}>
-              {t('requests.inspect.chooseSeasons')}
-            </RequestTitleLink>
-          ) : (
-            <Button
-              isDisabled={atLimit}
-              isPending={request.isPending}
-              onPress={() =>
-                request.submit(onlyPart === undefined ? [] : [onlyPart.key], onRequested)
-              }
-              variant="primary"
-            >
-              {onlyPart === undefined
-                ? wholeRequestLabel(t, title.kind)
-                : t('requests.inspect.requestPart', { part: onlyPart.label })}
-            </Button>
-          )}
-        </div>
-      ) : null}
-      {canRequest && kindRemaining !== undefined ? (
-        <p className="order-last tabular-nums text-body-sm text-fg-muted">
-          {atLimit ? t('requests.title.noneLeft') : remainingLabel(t, kindRemaining)}
-        </p>
-      ) : null}
+      {operatorStatus !== null ? (
+        operatorStatus
+      ) : (
+        <>
+          {reason === null ? null : <p className="text-body text-fg-secondary">{reason}</p>}
+          {isComplete && libraryTarget !== null ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {operatorTarget !== null ? (
+                <OperatorTargetStatusBadge
+                  soFar={operatorTarget.soFar}
+                  status={operatorTarget.status}
+                />
+              ) : (
+                <HoldingMark holding={title.holding} />
+              )}
+              <OpenInLibraryLink target={libraryTarget} />
+            </div>
+          ) : libraryTarget !== null ? (
+            <div className="grid" data-half="">
+              <OpenInLibraryLink target={libraryTarget} />
+            </div>
+          ) : null}
+          {canRequest ? (
+            <div className="grid" data-half="">
+              {openParts.length > 1 ? (
+                <RequestTitleLink className={primaryLinkClass} from={from} title={title}>
+                  {t('requests.inspect.chooseSeasons')}
+                </RequestTitleLink>
+              ) : (
+                <Button
+                  isDisabled={atLimit}
+                  isPending={request.isPending}
+                  onPress={() => {
+                    const selected = onlyPart === undefined ? [] : [onlyPart]
+                    if (needsAddModal) {
+                      openAddModal(selected)
+                    } else {
+                      request.submit(onlyPart === undefined ? [] : [onlyPart.key], onRequested)
+                    }
+                  }}
+                  variant="primary"
+                >
+                  {onlyPart === undefined
+                    ? wholeActionLabel(t, title.kind, isOperator)
+                    : t(isOperator ? 'requests.operator.addPart' : 'requests.inspect.requestPart', {
+                        part: onlyPart.label,
+                      })}
+                </Button>
+              )}
+            </div>
+          ) : null}
+          {canRequest && !isOperator && kindRemaining !== undefined ? (
+            <p className="order-last tabular-nums text-body-sm text-fg-muted">
+              {atLimit ? t('requests.title.noneLeft') : remainingLabel(t, kindRemaining)}
+            </p>
+          ) : null}
+        </>
+      )}
+      <AddRequestModal
+        isOpen={modalParts !== null}
+        onClose={() => setModalParts(null)}
+        onSubmitted={onRequested}
+        parts={modalParts ?? []}
+        request={request}
+        title={title}
+      />
     </>
   )
 }

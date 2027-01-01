@@ -1,5 +1,12 @@
 import { codedRefusal, HostError } from '../../api/host-error'
-import type { OwnRequest, RemainingRequests, RequestHolding, RequestStatus } from '../../api/reads'
+import type {
+  OperatorTargetStatus,
+  OwnRequest,
+  RemainingRequests,
+  RequestHolding,
+  RequestStatus,
+  UnavailableReason,
+} from '../../api/reads'
 import type { MessageKey } from '../../i18n/catalog'
 import { kindLabel } from '../../i18n/host-words'
 import { type Translate, useI18n, useTranslate } from '../../i18n/i18n-context'
@@ -268,6 +275,57 @@ function titleState(
     return ['requests.status.requested', 'idle']
   }
   return null
+}
+
+const operatorStatusMeta: Readonly<
+  Record<OperatorTargetStatus, { key: MessageKey; tone: StatusTone }>
+> = {
+  available: { key: 'requests.status.available', tone: 'ok' },
+  downloading: { key: 'requests.status.downloading', tone: 'active' },
+  monitored: { key: 'requests.operator.status.monitored', tone: 'idle' },
+  partly_available: { key: 'requests.status.partlyAvailable', tone: 'attention' },
+  removing: { key: 'requests.operator.status.removing', tone: 'attention' },
+  searching: { key: 'requests.status.searching', tone: 'active' },
+  unmonitored: { key: 'requests.operator.status.unmonitored', tone: 'idle' },
+}
+
+/** Reconciled live library status pill for operators and viewers across all 7 states. */
+export function OperatorTargetStatusBadge({
+  soFar = false,
+  status,
+}: Readonly<{
+  soFar?: boolean | undefined
+  status: OperatorTargetStatus
+}>) {
+  const t = useTranslate()
+  const meta = operatorStatusMeta[status]
+  const key = status === 'available' && soFar ? 'requests.status.availableSoFar' : meta.key
+  return (
+    <StatusPill isPulsing={meta.tone === 'active'} tone={meta.tone}>
+      {t(key)}
+    </StatusPill>
+  )
+}
+
+/** Splits a resolved `owner/key` target string into route params, or returns null. */
+export function parseOperatorTarget(target: string | null): { owner: string; key: string } | null {
+  if (target === null) return null
+  const slash = target.indexOf('/')
+  if (slash <= 0 || slash >= target.length - 1) return null
+  return { key: target.slice(slash + 1), owner: target.slice(0, slash) }
+}
+
+const unavailableReasonKeys: Readonly<Record<UnavailableReason, MessageKey>> = {
+  ambiguous: 'requests.operator.unavailable.ambiguous',
+  kind_off: 'requests.operator.unavailable.kindOff',
+  refused: 'requests.operator.unavailable.refused',
+  removing: 'requests.operator.unavailable.removing',
+  unbridged: 'requests.operator.unavailable.unbridged',
+}
+
+/** Short non-destructive sentence explaining why an operator cannot add this title. */
+export function unavailableReasonMessage(t: Translate, reason: UnavailableReason): string {
+  return t(unavailableReasonKeys[reason])
 }
 
 /** Whether the host has no such title. */
