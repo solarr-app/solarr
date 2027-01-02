@@ -180,6 +180,40 @@ def test_the_language_tokens_follow_upstreams_rules(
     assert _render(template, facts) == expected
 
 
+def test_audio_only_container_language_feeds_mediainfo_audio_language_tokens() -> None:
+    german = read_probe(
+        {
+            "format": {"format_name": "mov,mp4,m4a,3gp,3g2,mj2", "tags": {"LANGUAGE": "German"}},
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "audio",
+                    "codec_name": "aac",
+                    "tags": {"language": "und"},
+                }
+            ],
+        }
+    )
+    english = read_probe(
+        {
+            "format": {"format_name": "mov,mp4,m4a,3gp,3g2,mj2", "tags": {"LANGUAGE": "English"}},
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "audio",
+                    "codec_name": "aac",
+                    "tags": {"language": "und"},
+                }
+            ],
+        }
+    )
+
+    assert _render("{MediaInfo AudioLanguages}", german) == "[DE]"
+    assert _render("{MediaInfo AudioLanguagesAll}", german) == "[DE]"
+    assert _render("{MediaInfo AudioLanguages}", english) == ""
+    assert _render("{MediaInfo AudioLanguagesAll}", english) == "[EN]"
+
+
 def test_the_video_codec_follows_the_release_title_when_the_stream_does_not_say() -> None:
     facts = MediaFacts("matroska", 1.0, VideoTrack("h264"))
 
@@ -517,7 +551,7 @@ def _stored(path: Path, facts: MediaFacts) -> MediaInfoReading:
         str(path),
         status.st_size,
         status.st_mtime_ns,
-        2,
+        MEDIA_INFO_REVISION,
         datetime.now(UTC),
         facts.to_json(),
         None,

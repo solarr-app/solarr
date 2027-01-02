@@ -605,6 +605,21 @@ def test_iso639_1_names_each_tabled_language_once() -> None:
             assert Language.from_iso639(code) is not None
 
 
+def test_iso639_2_names_each_tabled_language_once() -> None:
+    assert Language.ENGLISH.iso639_2 == "eng"
+    assert Language.GERMAN.iso639_2 == "deu"
+    assert Language.FRENCH.iso639_2 == "fra"
+    assert Language.PORTUGUESE_BRAZIL.iso639_2 == "por"
+    assert Language.FLEMISH.iso639_2 == "nld"
+    assert Language.UNKNOWN.iso639_2 is None
+    assert Language.ORIGINAL.iso639_2 is None
+    for language in Language:
+        code = language.iso639_2
+        if code is not None:
+            assert len(code) == 3
+            assert Language.from_iso639(code) is not None
+
+
 def test_parse_season_title_reads_a_season_named_by_its_title() -> None:
     release = sp.parse_season_title("[Group] Series Title Curse (BD 1080p) [ABCD1234].mkv")
     assert release is not None

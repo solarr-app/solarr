@@ -22,4 +22,4 @@ def original_language(stated: str) -> Language | None:
     try:
         return Language(name)
     except ValueError:
-        return Language.from_iso639(name)
+        return Language.from_iso639(name.replace("_", "-"))

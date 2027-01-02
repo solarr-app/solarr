@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Event
 from time import monotonic, sleep
-from typing import cast
+from typing import cast, override
 
 import pytest
 from fastapi import FastAPI
@@ -244,7 +244,7 @@ def test_read_probe_extracts_bounded_audio_tags_and_from_stored_reads_legacy_rev
     del legacy["tags"]
     stored = MediaFacts.from_stored(json.dumps(legacy))
     assert stored is not None and stored.tags == ()
-    assert MEDIA_INFO_REVISION == 2
+    assert MEDIA_INFO_REVISION == 3
 
 
 @pytest.mark.parametrize(
@@ -1169,18 +1169,18 @@ def _iter_mp4_boxes(data: bytes) -> list[tuple[bytes, int, int, bytes]]:
     return boxes
 
 
-def _append_itunes_asin_atom(path: Path, asin: str) -> None:
+def _append_itunes_freeform_atom(path: Path, name: str, value: str) -> None:
     import struct
 
     raw = path.read_bytes()
     top = _iter_mp4_boxes(raw)
-    names = [name for name, _, _, _ in top]
+    names = [box_name for box_name, _, _, _ in top]
     assert names.index(b"moov") > names.index(b"mdat"), "expected moov after mdat"
     freeform = _mp4_box(
         b"----",
         _mp4_full_box(b"mean", 0, b"com.apple.iTunes")
-        + _mp4_full_box(b"name", 0, b"ASIN")
-        + _mp4_full_box(b"data", 1, struct.pack(">I", 0) + asin.encode("utf-8")),
+        + _mp4_full_box(b"name", 0, name.encode("utf-8"))
+        + _mp4_full_box(b"data", 1, struct.pack(">I", 0) + value.encode("utf-8")),
     )
 
     def patch_ilst(ilst_payload: bytes) -> bytes:
@@ -1239,6 +1239,10 @@ def _append_itunes_asin_atom(path: Path, asin: str) -> None:
     path.write_bytes(rebuilt)
 
 
+def _append_itunes_asin_atom(path: Path, asin: str) -> None:
+    _append_itunes_freeform_atom(path, "ASIN", asin)
+
+
 def test_read_probe_extracts_chapters_and_normalizes_m4b_asin_aliases() -> None:
     calls: list[Sequence[str]] = []
 
@@ -1263,7 +1267,7 @@ def test_read_probe_extracts_chapters_and_normalizes_m4b_asin_aliases() -> None:
     assert "-show_chapters" in calls[0]
     assert facts.chapters == 3
     assert dict(facts.tags)["asin"] == "B00AUDIBLE"
-    assert MEDIA_INFO_REVISION == 2
+    assert MEDIA_INFO_REVISION == 3
     assert MediaFacts.from_json(facts.to_json()) == facts
     assert MediaFacts.from_stored(facts.to_json()) == facts
 
@@ -1631,3 +1635,178 @@ def test_warning_retry_never_promotes_to_unreadable_video(tmp_path: Path) -> Non
         FfprobeReader(str(executable)).read(book)
 
     assert type(raised.value) is ValueError
+
+
+@pytest.mark.parametrize(
+    ("container_tags", "expected_tag", "expected_track"),
+    [
+        ({"LANGUAGE": "English"}, "English", "eng"),
+        ({"language": "German"}, "German", "deu"),
+        ({"LANGUAGE": "French"}, "French", "fra"),
+        ({"LANGUAGE": "en"}, "en", "eng"),
+        ({"LANGUAGE": "de"}, "de", "deu"),
+        ({"LANGUAGE": "en-US"}, "en-US", "eng"),
+        ({"LANGUAGE": "en_US"}, "en_US", "eng"),
+        ({"LANGUAGE": "pt-BR"}, "pt-BR", "por"),
+        ({"LANGUAGE": "ger"}, "ger", "deu"),
+        ({"LANGUAGE": "fre"}, "fre", "fra"),
+        ({"LANGUAGE": "deu"}, "deu", "deu"),
+        ({"TLAN": "Spanish"}, "Spanish", "spa"),
+        ({"lang": "Japanese"}, "Japanese", "jpn"),
+        ({"lang": "French", "LANGUAGE": "English"}, "English", "eng"),
+    ],
+)
+@pytest.mark.parametrize("stream_language", ["", "und", "UND"])
+def test_audio_only_und_or_empty_stream_falls_back_to_container_language(
+    container_tags: dict[str, object],
+    expected_tag: str,
+    expected_track: str,
+    stream_language: str,
+) -> None:
+    stream_tags = {"language": stream_language} if stream_language else {}
+    facts = read_probe(
+        {
+            "format": {"format_name": "mov,mp4,m4a,3gp,3g2,mj2", "tags": container_tags},
+            "streams": [
+                _stream(0, "audio", codec_name="aac", tags=stream_tags),
+                _cover(1, "mjpeg"),
+            ],
+        }
+    )
+
+    assert facts.video is None
+    assert dict(facts.tags)["language"] == expected_tag
+    assert facts.audio[0].language == expected_track
+
+
+@pytest.mark.parametrize("unknown_tag", ["Klingon", "und", "unknown", "original", "xx"])
+@pytest.mark.parametrize("stream_language", ["", "und"])
+def test_unknown_container_language_is_preserved_in_tags_without_mislabelling_stream(
+    unknown_tag: str, stream_language: str
+) -> None:
+    stream_tags = {"language": stream_language} if stream_language else {}
+    facts = read_probe(
+        {
+            "format": {"format_name": "mov,mp4,m4a,3gp,3g2,mj2", "tags": {"LANGUAGE": unknown_tag}},
+            "streams": [_stream(0, "audio", codec_name="aac", tags=stream_tags)],
+        }
+    )
+
+    assert dict(facts.tags)["language"] == unknown_tag
+    assert facts.audio[0].language == stream_language
+
+
+def test_explicit_stream_language_takes_precedence_over_container_language() -> None:
+    facts = read_probe(
+        {
+            "format": {"format_name": "mov,mp4,m4a,3gp,3g2,mj2", "tags": {"LANGUAGE": "German"}},
+            "streams": [
+                _stream(0, "audio", codec_name="aac", tags={"language": "eng"}),
+                _stream(1, "audio", codec_name="aac", tags={"language": "und"}),
+            ],
+        }
+    )
+
+    assert dict(facts.tags)["language"] == "German"
+    assert [track.language for track in facts.audio] == ["eng", "deu"]
+
+
+def test_video_file_audio_streams_never_inherit_container_language() -> None:
+    facts = read_probe(
+        {
+            "format": {"format_name": "matroska,webm", "tags": {"LANGUAGE": "English"}},
+            "streams": [
+                _stream(0, "video", codec_name="h264", width=1920, height=1080),
+                _stream(1, "audio", codec_name="aac", tags={"language": "und"}),
+                _stream(2, "audio", codec_name="aac"),
+                _stream(3, "audio", codec_name="aac", tags={"language": "jpn"}),
+            ],
+        }
+    )
+
+    assert facts.video is not None
+    assert dict(facts.tags)["language"] == "English"
+    assert [track.language for track in facts.audio] == ["und", "", "jpn"]
+
+
+def test_revision_2_audio_reading_is_served_and_reanalysed_at_revision_3(tmp_path: Path) -> None:
+    book = tmp_path / "book.m4b"
+    book.write_bytes(b"m4b")
+    status = os.stat(book)
+    old_facts = MediaFacts(
+        "mov,mp4,m4a,3gp,3g2,mj2", 60.0, None, (AudioTrack("aac", language="und"),)
+    )
+    new_facts = MediaFacts(
+        "mov,mp4,m4a,3gp,3g2,mj2",
+        60.0,
+        None,
+        (AudioTrack("aac", language="eng"),),
+        tags=(("language", "English"),),
+    )
+
+    class _FixedReader(_Reader):
+        @override
+        def read(self, path: Path, *, timeout: float | None = None) -> MediaFacts:
+            self.limits.append(timeout)
+            self.read_paths.append(path)
+            return new_facts
+
+    reader = _FixedReader()
+    service, store = _analysis(tmp_path, [str(book)], reader, [datetime.now(UTC)])
+    store.save(
+        MediaInfoReading(
+            str(book),
+            status.st_size,
+            status.st_mtime_ns,
+            2,
+            datetime.now(UTC),
+            old_facts.to_json(),
+            None,
+        )
+    )
+
+    # Prior revision-2 reading remains available until re-analysis runs.
+    assert service.stored_facts(str(book)) == old_facts
+    assert service.analyse(str(book)) is True
+    assert reader.read_paths == [book]
+    stored = store.all()[str(book)]
+    assert stored.revision == MEDIA_INFO_REVISION == 3
+    assert service.stored_facts(str(book)) == new_facts
+
+
+@pytest.mark.skipif(
+    shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,
+    reason="needs ffmpeg and ffprobe",
+)
+def test_ffprobe_reads_real_m4b_container_language_when_audio_stream_is_und(
+    tmp_path: Path,
+) -> None:
+    book = tmp_path / "book.m4b"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "anullsrc=r=22050:cl=mono:d=0.2",
+            "-map",
+            "0:a",
+            "-c:a",
+            "aac",
+            "-metadata:s:a:0",
+            "language=und",
+            str(book),
+        ],
+        check=True,
+        timeout=60,
+    )
+    _append_itunes_freeform_atom(book, "LANGUAGE", "English")
+
+    facts = FfprobeReader(shutil.which("ffprobe") or "ffprobe").read(book)
+
+    assert facts.video is None
+    assert dict(facts.tags)["language"] == "English"
+    assert [track.language for track in facts.audio] == ["eng"]

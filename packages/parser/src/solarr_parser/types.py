@@ -277,6 +277,12 @@ class Language(StrEnum):
         ISO table does not name (``UNKNOWN``, ``ORIGINAL``)."""
         return next((entry[0] for entry in ISO_LANGUAGES if entry[4] is self), None)
 
+    @property
+    def iso639_2(self) -> str | None:
+        """The language's ISO 639-2/T code (``eng``), or None for one upstream's
+        ISO table does not name (``UNKNOWN``, ``ORIGINAL``)."""
+        return next((entry[2] for entry in ISO_LANGUAGES if entry[4] is self), None)
+
 
 # ISO 639 codes are attributes of the languages themselves, so their tables
 # sit beside the enum: this module stays a leaf that imports nothing else from

@@ -59,10 +59,14 @@ Sonarr `develop` (Radarr shares the code), `MediaFiles/MediaInfo/`:
    2026-12-28). Among several other video streams `mjpeg`/`png` are still
    passed over as upstream does. Also kept, for the host only: the tags
    `title`, `artist`, `album`, `album_artist`, `composer`, `genre`, `date`,
-   `disc`, `track`, `asin`, `isbn`, `publisher` and `comment`, one line of at
-   most 1024 characters each, from the container; an Ogg audio file keeps them
-   on its stream, so there alone the first audio stream's are read too. No API answers them. They do not bump the schema revision: an
-   earlier reading has none until its file changes.
+   `disc`, `track`, `asin`, `isbn`, `publisher`, `comment`, `track_total`,
+   `disc_total` and `language`, one line of at most 1024 characters each, from
+   the container; an Ogg audio file keeps them on its stream, so there alone
+   the first audio stream's are read too. No API answers them. For audio-only
+   files (`video is None`), an audio stream whose language is unset or `und`
+   inherits the container's `language` tag normalized to ISO 639-2/T when the
+   parser knows it; explicit non-`und` stream languages and video files' audio
+   tracks are left untouched (amended 2027-01-02).
 2. **Storage.** A host table `media_info`, one row per managed file path, with
    the size and modification time it was analysed at, a schema revision, the
    facts as JSON and the last error. Keyed by path because several items can
@@ -171,3 +175,7 @@ Sonarr `develop` (Radarr shares the code), `MediaFiles/MediaInfo/`:
 - Revision 2 adds the video stream's `stereo_mode` for `{MediaInfo 3D}`, so the
   hourly pass reads earlier files again. Their readings are served meanwhile, so
   an older 3D movie's name and facts omit 3D only until its re-read.
+- Revision 3 preserves container-level `language` tags and fills unset/`und`
+  audio-only stream languages from them, so existing audio readings stored with
+  `language: "und"` re-analyse on the hourly pass while their prior readings
+  continue to be served meanwhile.

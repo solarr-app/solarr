@@ -92,6 +92,7 @@ normalize_episode_title(title) -> str
 normalize_imdb_id(imdb_id) -> str | None
 Language.from_iso639(code) -> Language | None
 Language.iso639_1 -> str | None
+Language.iso639_2 -> str | None
 ```
 
 All types are frozen, slotted dataclasses; `parse()` returns `None` for

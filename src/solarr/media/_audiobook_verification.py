@@ -14,6 +14,7 @@ from pathlib import Path
 from solarr.media.info import MediaFacts
 from solarr.quality.definitions import AUDIOBOOK_DEFINITIONS, grade_audio_facts
 from solarr.quality.languages import original_language
+from solarr_parser import Language
 
 from ._audiobook_files import (
     DISC_FOLDER_RE,
@@ -508,12 +509,17 @@ def _other_recording(
 
 
 def _other_language(probed: Sequence[MediaFacts], edition: str) -> str | None:
-    stated = {
-        language
-        for facts in probed
-        for track in facts.audio
-        if (language := original_language(track.language)) is not None
-    }
+    stated: set[Language] = set()
+    for facts in probed:
+        tracks = {
+            language
+            for track in facts.audio
+            if (language := original_language(track.language)) is not None
+        }
+        if tracks:
+            stated |= tracks
+        elif (tag := original_language(dict(facts.tags).get("language", ""))) is not None:
+            stated.add(tag)
     wanted = original_language(edition)
     if len(stated) != 1 or wanted is None or wanted in stated:
         return None

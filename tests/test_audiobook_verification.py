@@ -17,7 +17,7 @@ from solarr.media import (
     MediaItem,
     UnitCompleteness,
 )
-from solarr.media.info import AudioTrack, MediaFacts
+from solarr.media.info import AudioTrack, MediaFacts, read_probe
 
 ROOT = Path("/downloads/release")
 ASIN = "B002V1OF70"
@@ -679,6 +679,54 @@ def test_the_language_of_the_files(edition: str, stated: list[str], refusal: str
     parts = [_facts(SECONDS / len(stated), language=code) for code in stated]
 
     assert _verify(_book(language=edition), parts)[1] == refusal
+
+
+@pytest.mark.parametrize(
+    ("edition", "stream_language", "tag_language", "refusal"),
+    [
+        ("english", "und", "German", "it is in german"),
+        ("english", "", "German", "it is in german"),
+        ("german", "und", "English", "it is in english"),
+        ("english", "und", "English", None),
+        ("german", "und", "de", None),
+        ("english", "und", "de_DE", "it is in german"),
+        ("english", "und", "Klingon", None),
+        ("english", "und", "und", None),
+        # Explicit non-und stream language takes precedence over a conflicting container tag.
+        ("english", "eng", "German", None),
+        ("german", "eng", "German", "it is in english"),
+    ],
+)
+def test_the_language_falls_back_to_container_tags_when_stream_is_und(
+    edition: str, stream_language: str, tag_language: str, refusal: str | None
+) -> None:
+    part = _facts(SECONDS, {"language": tag_language}, language=stream_language)
+
+    assert _verify(_book(language=edition), [part])[1] == refusal
+
+
+def test_probed_m4b_with_und_stream_and_container_language_is_verified() -> None:
+    german_m4b = read_probe(
+        {
+            "format": {
+                "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+                "duration": str(SECONDS),
+                "tags": {"LANGUAGE": "German"},
+            },
+            "streams": [
+                {
+                    "index": 0,
+                    "codec_type": "audio",
+                    "codec_name": "aac",
+                    "bit_rate": "64000",
+                    "tags": {"language": "und"},
+                }
+            ],
+        }
+    )
+
+    assert _verify(_book(language="english"), [german_m4b], suffix="m4b")[1] == "it is in german"
+    assert _verify(_book(language="german"), [german_m4b], suffix="m4b")[1] is None
 
 
 @pytest.mark.parametrize(

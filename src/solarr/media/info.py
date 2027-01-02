@@ -25,6 +25,8 @@ from threading import Event
 from time import monotonic
 from typing import Any, cast
 
+from solarr.quality.languages import original_language
+
 __all__ = [
     "FFPROBE_ENVIRONMENT",
     "MEDIA_INFO_REVISION",
@@ -65,7 +67,7 @@ VIDEO_SUFFIXES = frozenset(
 FFPROBE_ENVIRONMENT = "SOLARR_FFPROBE"
 #: Raised when what is stored changes shape, so older rows are read again
 #: (upstream's ``CURRENT_MEDIA_INFO_SCHEMA_REVISION``).
-MEDIA_INFO_REVISION = 2
+MEDIA_INFO_REVISION = 3
 #: Seconds all of one file's ffprobe runs may take together. Upstream sets
 #: none; this one only bounds a probe that never ends, since a shutdown
 #: cancels a running probe on its own. The deeper probe reads up to 150 MB,
@@ -88,6 +90,7 @@ _INTERLACED = frozenset({"tt", "bb", "tb", "bt"})
 _TAG_NAMES = (
     "title", "artist", "album", "album_artist", "composer", "genre", "date",
     "disc", "track", "asin", "isbn", "publisher", "comment", "track_total", "disc_total",
+    "language",
 )  # fmt: skip
 _TAG_ALIASES = {
     "audible_asin": "asin",
@@ -96,6 +99,8 @@ _TAG_ALIASES = {
     "totaltracks": "track_total",
     "disctotal": "disc_total",
     "totaldiscs": "disc_total",
+    "lang": "language",
+    "tlan": "language",
 }
 #: Characters kept of one tag value: room for any title or list of authors and
 #: the start of a long description, while a hostile file cannot swell its row.
@@ -260,6 +265,13 @@ def _tag_value(value: object) -> str:
         for character in value.lstrip()[:_TAG_LIMIT]
     )
     return line.strip()
+
+
+def _iso639_2_language(stated: str) -> str:
+    """Normalize a container language tag to ISO 639-2/T, or empty when unknown."""
+
+    language = original_language(stated)
+    return "" if language is None or language.iso639_2 is None else language.iso639_2
 
 
 def _kept_tags(*sections: Json) -> tuple[tuple[str, str], ...]:
@@ -466,6 +478,15 @@ def read_probe(document: Json, frame: Json | None = None) -> MediaFacts:
     duration = (
         _duration(video_stream) or _duration(audio_streams[0] if audio_streams else None) or general
     )
+    # Ogg (Vorbis, Opus) keeps a file's comments on its stream. Elsewhere a
+    # stream's tags name the track ("Commentary"), not the file.
+    stream_comments = audio_streams[:1] if container == "ogg" and video_stream is None else []
+    tags = _kept_tags(format_section, *stream_comments)
+    # Audio-only containers (notably Audible/M4B files) often leave the MP4
+    # stream header language as ``und`` or unset while declaring the book's
+    # language in a container tag. Inherit that only when there is no video
+    # stream, so multi-track video audio is never mislabeled.
+    fallback_language = _iso639_2_language(dict(tags).get("language", "")) if video is None else ""
     audio = tuple(
         AudioTrack(
             _text(stream.get("codec_name")),
@@ -474,10 +495,15 @@ def read_probe(document: Json, frame: Json | None = None) -> MediaFacts:
             _int(stream.get("channels")),
             _text(stream.get("channel_layout")),
             _bitrate(stream),
-            _tag(stream, "language"),
+            (
+                fallback_language
+                if fallback_language and stream_language.casefold() in ("", "und")
+                else stream_language
+            ),
             _title(stream),
         )
         for stream in audio_streams
+        for stream_language in (_tag(stream, "language"),)
     )
     subtitles = tuple(
         SubtitleTrack(
@@ -490,10 +516,6 @@ def read_probe(document: Json, frame: Json | None = None) -> MediaFacts:
         for stream in _streams(document, "subtitle")
         if _tag(stream, "language")
     )
-    # Ogg (Vorbis, Opus) keeps a file's comments on its stream. Elsewhere a
-    # stream's tags name the track ("Commentary"), not the file.
-    stream_comments = audio_streams[:1] if container == "ogg" and video_stream is None else []
-    tags = _kept_tags(format_section, *stream_comments)
     raw_chapters = document.get("chapters")
     chapters = (
         sum(1 for entry in cast(list[object], raw_chapters) if isinstance(entry, dict))
